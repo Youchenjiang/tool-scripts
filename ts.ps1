@@ -14,7 +14,8 @@ param(
     [Parameter(Position = 1)]
     [string]$Target = "",
 
-    [string]$Out = ""
+    [string]$Out = "",
+    [switch]$All
 )
 
 $OutputEncoding = [System.Text.Encoding]::UTF8
@@ -110,7 +111,7 @@ switch ($Command.ToLower()) {
     "pack" {
         $bundler = Join-Path $RepoRoot "common\engine\bundle.ps1"
         $outDir = if ($Out) { $Out } else { Join-Path $RepoRoot "dist" }
-        if (-not $Target -or $Target -eq "--all" -or $Target -eq "all") {
+        if ($All -or -not $Target -or $Target -eq "--all" -or $Target -eq "all") {
             & $bundler -All -OutputDir $outDir
         } else {
             & $bundler -Tool $Target -OutputDir $outDir
