@@ -1,6 +1,6 @@
-# ==============================================================================
+﻿# ==============================================================================
 # @tool-id: ghidra-bootstrapper
-# @version: 2.0.0
+# @version: 2.1.0
 # @use: Downloader, JavaEnv, Shortcut, Tui
 # Ghidra SRE 12.2 + JDK 25 LTS Automated Installer & Zero-Console Bootstrapper
 # ==============================================================================
@@ -23,12 +23,14 @@ foreach ($__mod in @("Downloader", "JavaEnv", "Shortcut", "Tui")) {
 }
 #endregion CommonLibLoader
 
+$global:GhidraDir = $InstallDir
+
 function Install-GhidraDistribution {
     param([string]$TargetDir)
 
     if (Test-Path "$TargetDir\ghidraRun.bat") {
         Write-TuiInfo "Ghidra already exists at: $TargetDir"
-        return
+        return $true
     }
 
     Write-TuiStep "Downloading Ghidra 12.2 (Official Release for JDK 25)..."
@@ -41,7 +43,7 @@ function Install-GhidraDistribution {
     $zipPath = Join-Path $parentDir "ghidra_download.zip"
 
     $ok = Invoke-ResilientDownload -Url $url -OutFile $zipPath -MinBytes (200 * 1024 * 1024)
-    if (-not $ok) { throw "Failed to download Ghidra 12.2." }
+    if (-not $ok) { Write-TuiErr "Failed to download Ghidra 12.2."; return $false }
 
     Write-TuiStep "Extracting archive to target directory..."
     Expand-ArchiveFast -ArchivePath $zipPath -DestinationPath $parentDir | Out-Null
@@ -54,6 +56,7 @@ function Install-GhidraDistribution {
     }
 
     Write-TuiInfo "Extracted and configured target directory: $TargetDir"
+    return $true
 }
 
 function Configure-GhidraLaunchers {
@@ -112,23 +115,58 @@ call "%~dp0ghidraRun.bat" %*
     Write-TuiInfo "Created Ghidra.vbs (silent background wrapper)"
 }
 
-Write-TuiBanner -Title "Ghidra SRE 12.2 + JDK 25 Bootstrapper"
-
-$jdk = Find-JavaJdk -MinMajorVersion 25
-if (-not $jdk) {
-    $jdk = Install-AdoptiumJdk -MajorVersion 25 -TargetBaseDir "C:\MyAPP\Dev\Env" -SetUserJavaHome
-}
-if (-not $jdk) {
-    Write-TuiErr "Unable to provision JDK 25+."
-    exit 1
+function Register-GhidraShortcuts {
+    $targetVbs = Join-Path $global:GhidraDir "Ghidra.vbs"
+    $iconPath = Join-Path $global:GhidraDir "support\ghidra.ico"
+    New-DualShortcuts -ShortcutName "Ghidra" -TargetPath "wscript.exe" -Arguments "`"$targetVbs`"" -WorkingDirectory $global:GhidraDir -IconPath $iconPath -Description "Ghidra Software Reverse Engineering Framework" | Out-Null
 }
 
-Write-TuiInfo "Using JDK $($jdk.Version) at: $($jdk.Home)"
-Install-GhidraDistribution -TargetDir $InstallDir
-Configure-GhidraLaunchers -TargetDir $InstallDir -JdkPath $jdk.Home
+function Run-FullSetup {
+    $jdk = Find-JavaJdk -MinMajorVersion 25
+    if (-not $jdk) {
+        $jdk = Install-AdoptiumJdk -MajorVersion 25 -TargetBaseDir "C:\MyAPP\Dev\Env" -SetUserJavaHome
+    }
+    if (-not $jdk) {
+        Write-TuiErr "無法取得 JDK 25+，中止安裝。"
+        return
+    }
+    Write-TuiInfo "使用 JDK $($jdk.Version): $($jdk.Home)"
+    if (-not (Install-GhidraDistribution -TargetDir $global:GhidraDir)) { return }
+    Configure-GhidraLaunchers -TargetDir $global:GhidraDir -JdkPath $jdk.Home
+    Register-GhidraShortcuts
+    Write-TuiInfo "Ghidra 12.2 一鍵自動化配置完成！"
+}
 
-$targetVbs = Join-Path $InstallDir "Ghidra.vbs"
-$iconPath = Join-Path $InstallDir "support\ghidra.ico"
-New-DualShortcuts -ShortcutName "Ghidra" -TargetPath "wscript.exe" -Arguments "`"$targetVbs`"" -WorkingDirectory $InstallDir -IconPath $iconPath -Description "Ghidra Software Reverse Engineering Framework" | Out-Null
+Invoke-TuiMenuLoop -Title "Ghidra SRE 12.2 + JDK 25 一鍵維護工具箱" -GetStatusItems {
+    $jdk = Find-JavaJdk -MinMajorVersion 25
+    $ghidraReady = Test-Path (Join-Path $global:GhidraDir "ghidraRun.bat")
+    $vbsReady = Test-Path (Join-Path $global:GhidraDir "Ghidra.vbs")
+    $sc = Test-DualShortcuts -ShortcutName "Ghidra"
 
-Write-TuiInfo "Ghidra 12.2 setup completed successfully!"
+    @(
+        @{ Label = "Ghidra 目錄"; Value = $global:GhidraDir; Color = "Cyan" },
+        @{ Label = "JDK 25+"; Value = $(if ($jdk) { "[已就緒] JDK $($jdk.Version) @ $($jdk.Home)" } else { "[未安裝] 需部署 OpenJDK 25 LTS" }); Color = $(if ($jdk) { "Green" } else { "Red" }) },
+        @{ Label = "主程式狀態"; Value = $(if ($ghidraReady) { "[已就緒] ghidraRun.bat" } else { "[未下載] 尚未部署 Ghidra 12.2" }); Color = $(if ($ghidraReady) { "Green" } else { "Yellow" }) },
+        @{ Label = "靜音啟動器"; Value = $(if ($vbsReady) { "[已就緒] Ghidra.vbs (無黑窗)" } else { "[未建立]" }); Color = $(if ($vbsReady) { "Green" } else { "Yellow" }) },
+        @{ Label = "系統捷徑"; Value = $(if ($sc.Desktop -or $sc.StartMenu) { "[已就緒]" } else { "[未建立]" }); Color = $(if ($sc.Desktop -or $sc.StartMenu) { "Green" } else { "Yellow" }) }
+    )
+} -Options @(
+    @{ Key = "1"; Label = "一鍵全自動完整配置 (JDK 25 + Ghidra 12.2 + 捷徑)"; Color = "Cyan"; Action = { Run-FullSetup } },
+    @{ Key = "2"; Label = "修復 launch.properties (No BOM) 與靜音啟動器"; Color = "White"; Action = {
+        $jdk = Find-JavaJdk -MinMajorVersion 25
+        if ($jdk -and (Test-Path (Join-Path $global:GhidraDir "ghidraRun.bat"))) {
+            Configure-GhidraLaunchers -TargetDir $global:GhidraDir -JdkPath $jdk.Home
+        } else {
+            Write-TuiErr "缺少 JDK 25+ 或 Ghidra 主程式！"
+        }
+    } },
+    @{ Key = "3"; Label = "重新建立桌面與開始功能表捷徑"; Color = "White"; Action = { Register-GhidraShortcuts } },
+    @{ Key = "4"; Label = "直接啟動 Ghidra 12.2 (無黑窗)"; Color = "Green"; Action = {
+        $vbs = Join-Path $global:GhidraDir "Ghidra.vbs"
+        if (Test-Path $vbs) { Start-Process "wscript.exe" "`"$vbs`"" -WorkingDirectory $global:GhidraDir; Write-TuiInfo "已啟動 Ghidra 12.2！" } else { Write-TuiErr "尚未生成 Ghidra.vbs！" }
+    } },
+    @{ Key = "5"; Label = "變更 / 重新指定 Ghidra 目錄"; Color = "Yellow"; Action = {
+        $custom = Read-Host "請輸入新的 Ghidra 目錄 (例如 C:\MyAPP\Sec\Ghidra)"
+        if ($custom) { $global:GhidraDir = $custom.Trim().Trim('"'); Write-TuiInfo "已切換目錄至：$global:GhidraDir" }
+    } }
+)
