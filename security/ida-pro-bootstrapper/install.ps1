@@ -449,11 +449,6 @@ function Show-Menu {
             Write-Host "無效選項，請重新輸入。" -ForegroundColor Red
         }
     }
-        "0" { return }
-        default {
-            Write-Host "無效選項，請重新輸入。" -ForegroundColor Red
-        }
-    }
 }
 
 Show-Menu
