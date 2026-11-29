@@ -1,9 +1,10 @@
 ﻿# ==============================================================================
 # tool-scripts Master CLI (ts.ps1)
 # Commands:
+#   ts [menu]                    - Interactive master console
 #   ts doctor | check            - Full environment & tool health check
 #   ts list | ls                 - List all tools across 6 categories
-#   ts install <tool>            - Run/install a tool
+#   ts install | run <tool>      - Run any PS1/Python/Node tool with auto sandbox
 #   ts pack <tool|--all> [-Out]  - Bundle into single-file .ps1 + polyglot .bat
 # ==============================================================================
 [CmdletBinding()]
@@ -15,7 +16,10 @@ param(
     [string]$Target = "",
 
     [string]$Out = "",
-    [switch]$All
+    [switch]$All,
+
+    [Parameter(ValueFromRemainingArguments = $true)]
+    [string[]]$ExtraArgs
 )
 
 $OutputEncoding = [System.Text.Encoding]::UTF8
@@ -29,9 +33,113 @@ foreach ($mod in @("Downloader", "JavaEnv", "CondaEnv", "Shortcut", "Tui")) {
 
 $Categories = @("ai", "automation", "data", "media", "security", "text")
 $ToolAliases = @{
-    "burp"   = "security\burpsuite-pro-installer\install.ps1"
-    "ida"    = "security\ida-pro-bootstrapper\install.ps1"
-    "ghidra" = "security\ghidra-bootstrapper\install.ps1"
+    "burp"   = "security\burpsuite-pro-installer"
+    "ida"    = "security\ida-pro-bootstrapper"
+    "ghidra" = "security\ghidra-bootstrapper"
+}
+
+function Resolve-ToolDirectory {
+    param([string]$Name)
+    if (-not $Name) { return $null }
+    $key = $Name.ToLower()
+    if ($ToolAliases.ContainsKey($key)) {
+        return Join-Path $RepoRoot $ToolAliases[$key]
+    }
+    foreach ($cat in $Categories) {
+        $candidate = Join-Path (Join-Path $RepoRoot $cat) $Name
+        if (Test-Path $candidate -PathType Container) { return $candidate }
+    }
+    return $null
+}
+
+function Get-ToolRuntimeInfo {
+    param([string]$ToolDir)
+
+    $psEntry = Join-Path $ToolDir "install.ps1"
+    if (Test-Path $psEntry) {
+        $head = Get-Content $psEntry -TotalCount 8 -ErrorAction SilentlyContinue
+        $badge = if ($head -match '@use:') { "Bundler-Ready" } else { "PS1" }
+        return @{ Runtime = "ps1"; Entry = $psEntry; Badge = $badge }
+    }
+
+    $pyFiles = Get-ChildItem -Path $ToolDir -Filter "*.py" -File -ErrorAction SilentlyContinue
+    if ($pyFiles -and $pyFiles.Count -gt 0) {
+        $entry = $pyFiles | Where-Object { $_.Name -in @("main.py", "app.py", "run.py") } | Select-Object -First 1
+        if (-not $entry) { $entry = $pyFiles | Select-Object -First 1 }
+        return @{ Runtime = "python"; Entry = $entry.FullName; Badge = "Python" }
+    }
+
+    $jsFiles = Get-ChildItem -Path $ToolDir -Include "*.mjs", "*.js" -File -ErrorAction SilentlyContinue
+    if ((Test-Path (Join-Path $ToolDir "package.json")) -or ($jsFiles -and $jsFiles.Count -gt 0)) {
+        $entry = $jsFiles | Where-Object { $_.Name -in @("index.mjs", "index.js", "main.js", "cli.js") } | Select-Object -First 1
+        if (-not $entry -and $jsFiles) { $entry = $jsFiles | Select-Object -First 1 }
+        return @{ Runtime = "node"; Entry = $(if ($entry) { $entry.FullName } else { $null }); Badge = "Node.js" }
+    }
+
+    return @{ Runtime = "unknown"; Entry = $null; Badge = "Other" }
+}
+
+function Invoke-ToolRunner {
+    param(
+        [string]$ToolName,
+        [string[]]$ForwardArgs = @()
+    )
+
+    $toolDir = Resolve-ToolDirectory -Name $ToolName
+    if (-not $toolDir) {
+        Write-TuiErr "找不到工具：$ToolName"
+        return 1
+    }
+
+    $info = Get-ToolRuntimeInfo -ToolDir $toolDir
+    switch ($info.Runtime) {
+        "ps1" {
+            & $info.Entry @ForwardArgs
+            return $LASTEXITCODE
+        }
+        "python" {
+            $prefix = Join-Path $toolDir ".conda"
+            $pythonExe = New-ProjectCondaEnv -PrefixPath $prefix -PythonVersion "3.11"
+            if (-not $pythonExe) { return 1 }
+
+            $reqFile = Join-Path $toolDir "requirements.txt"
+            $stamp = Join-Path $prefix ".ts-reqs-ok"
+            if (Test-Path $reqFile) {
+                $needsInstall = (-not (Test-Path $stamp)) -or ((Get-Item $reqFile).LastWriteTime -gt (Get-Item $stamp).LastWriteTime)
+                if ($needsInstall) {
+                    Write-TuiStep "偵測到 requirements.txt，正在安裝相依套件至隔離 .conda..."
+                    & $pythonExe -m pip install -r $reqFile --no-warn-script-location
+                    if ($LASTEXITCODE -ne 0) { Write-TuiErr "pip install 失敗。"; return 1 }
+                    New-Item -ItemType File -Path $stamp -Force | Out-Null
+                }
+            }
+
+            $pyLibParent = Join-Path $RepoRoot "common\lib"
+            $env:PYTHONPATH = if ($env:PYTHONPATH) { "$pyLibParent;$($env:PYTHONPATH)" } else { $pyLibParent }
+            $env:PYTHONUTF8 = "1"
+            & $pythonExe $info.Entry @ForwardArgs
+            return $LASTEXITCODE
+        }
+        "node" {
+            if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+                Write-TuiErr "未安裝 Node.js，無法執行此工具。"
+                return 1
+            }
+            $pkgJson = Join-Path $toolDir "package.json"
+            if ((Test-Path $pkgJson) -and -not (Test-Path (Join-Path $toolDir "node_modules"))) {
+                Write-TuiStep "正在執行 npm install..."
+                Push-Location $toolDir
+                try { & npm install } finally { Pop-Location }
+            }
+            if (-not $info.Entry) { Write-TuiErr "找不到 Node.js 進入點檔案。"; return 1 }
+            & node $info.Entry @ForwardArgs
+            return $LASTEXITCODE
+        }
+        default {
+            Write-TuiErr "無法識別此工具的執行環境：$toolDir"
+            return 1
+        }
+    }
 }
 
 function Invoke-TsDoctor {
@@ -75,13 +183,14 @@ function Invoke-TsList {
         $tools = Get-ChildItem -Path $catDir -Directory | Sort-Object Name
         Write-Host "`n[$cat] ($($tools.Count) tools)" -ForegroundColor Cyan
         foreach ($t in $tools) {
-            $psEntry = Join-Path $t.FullName "install.ps1"
-            $tag = ""
-            if (Test-Path $psEntry) {
-                $head = Get-Content $psEntry -TotalCount 8 -ErrorAction SilentlyContinue
-                if ($head -match '@use:') { $tag = " [Bundler-Ready]" } else { $tag = " [PS1]" }
+            $info = Get-ToolRuntimeInfo -ToolDir $t.FullName
+            $color = switch ($info.Badge) {
+                "Bundler-Ready" { "Green" }
+                "Python"        { "Yellow" }
+                "Node.js"       { "DarkCyan" }
+                default         { "Gray" }
             }
-            Write-Host "  - $($t.Name)$tag" -ForegroundColor $(if ($tag -match "Bundler") { "Green" } else { "Gray" })
+            Write-Host "  - $($t.Name) [$($info.Badge)]" -ForegroundColor $color
         }
     }
     Write-Host ""
@@ -94,19 +203,10 @@ switch ($Command.ToLower()) {
     { $_ -in @("list", "ls") } {
         Invoke-TsList
     }
-    "install" {
-        if (-not $Target) { Write-TuiErr "請指定工具名稱，例如: ts install ida"; exit 1 }
-        $resolved = if ($ToolAliases.ContainsKey($Target.ToLower())) {
-            Join-Path $RepoRoot $ToolAliases[$Target.ToLower()]
-        } else {
-            $found = Get-ChildItem -Path $RepoRoot -Recurse -Filter "install.ps1" | Where-Object { $_.Directory.Name -eq $Target } | Select-Object -First 1
-            if ($found) { $found.FullName } else { $null }
-        }
-        if (-not $resolved -or -not (Test-Path $resolved)) {
-            Write-TuiErr "找不到工具：$Target"
-            exit 1
-        }
-        & $resolved
+    { $_ -in @("install", "run") } {
+        if (-not $Target) { Write-TuiErr "請指定工具名稱，例如: ts run pdf-contrast-enhancer"; exit 1 }
+        $code = Invoke-ToolRunner -ToolName $Target -ForwardArgs $ExtraArgs
+        exit $code
     }
     "pack" {
         $bundler = Join-Path $RepoRoot "common\engine\bundle.ps1"
@@ -130,9 +230,9 @@ switch ($Command.ToLower()) {
             )
         } -Options @(
             @{ Key = "1"; Label = "全機環境健檢 (ts doctor)"; Color = "Cyan"; Action = { Invoke-TsDoctor } },
-            @{ Key = "2"; Label = "啟動 Burp Suite Pro 工具箱"; Color = "White"; Action = { & (Join-Path $RepoRoot $ToolAliases["burp"]) } },
-            @{ Key = "3"; Label = "啟動 IDA Pro 9.1 工具箱"; Color = "White"; Action = { & (Join-Path $RepoRoot $ToolAliases["ida"]) } },
-            @{ Key = "4"; Label = "啟動 Ghidra 12.2 工具箱"; Color = "White"; Action = { & (Join-Path $RepoRoot $ToolAliases["ghidra"]) } },
+            @{ Key = "2"; Label = "啟動 Burp Suite Pro 工具箱"; Color = "White"; Action = { Invoke-ToolRunner -ToolName "burp" | Out-Null } },
+            @{ Key = "3"; Label = "啟動 IDA Pro 9.1 工具箱"; Color = "White"; Action = { Invoke-ToolRunner -ToolName "ida" | Out-Null } },
+            @{ Key = "4"; Label = "啟動 Ghidra 12.2 工具箱"; Color = "White"; Action = { Invoke-ToolRunner -ToolName "ghidra" | Out-Null } },
             @{ Key = "5"; Label = "一鍵熔合打包全部單檔至 dist\ (ts pack --all)"; Color = "Yellow"; Action = { & (Join-Path $RepoRoot "common\engine\bundle.ps1") -All -OutputDir (Join-Path $RepoRoot "dist") } },
             @{ Key = "6"; Label = "列出全倉庫 6 大領域所有工具 (ts list)"; Color = "Gray"; Action = { Invoke-TsList } }
         )
@@ -141,8 +241,8 @@ switch ($Command.ToLower()) {
         Write-TuiBanner -Title "tool-scripts Master CLI (ts)"
         Write-Host "  ts                     開啟互動式總控台選單" -ForegroundColor Cyan
         Write-Host "  ts doctor              全機環境健檢 (JDK 21/25, Conda, aria2c, 捷徑)" -ForegroundColor Cyan
-        Write-Host "  ts list                列出全倉庫 6 大領域所有工具" -ForegroundColor White
-        Write-Host "  ts install <tool>      啟動指定工具 (burp / ida / ghidra)" -ForegroundColor Green
+        Write-Host "  ts list                列出全倉庫 6 大領域所有工具 (PS1 / Python / Node.js)" -ForegroundColor White
+        Write-Host "  ts run <tool> [args]   啟動任何 PS1/Python/Node 工具 (自動建置 .conda/npm)" -ForegroundColor Green
         Write-Host "  ts pack <tool|--all>   熔合打包為單一 .ps1 + 雙棲 .bat (免 zip)" -ForegroundColor Yellow
         Write-Host ""
     }
