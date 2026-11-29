@@ -28,4 +28,5 @@ jobs:
           files: |
             dist/*.ps1
             dist/*.bat
+            dist/*.py
           generate_release_notes: true
