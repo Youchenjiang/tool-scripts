@@ -1,4 +1,7 @@
 ﻿# ==============================================================================
+# @tool-id: ts
+# @version: 2.0.0
+# @use: Downloader, JavaEnv, CondaEnv, Shortcut, Tui
 # tool-scripts Master CLI (ts.ps1)
 # Commands:
 #   ts [menu]                    - Interactive master console
@@ -25,11 +28,14 @@ param(
 $OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-$RepoRoot = $PSScriptRoot
+$RepoRoot = if ($PSScriptRoot) { $PSScriptRoot } elseif ($env:TS_POLYGLOT_DIR) { $env:TS_POLYGLOT_DIR.TrimEnd('\') } else { (Get-Location).Path }
+
+#region CommonLibLoader
 foreach ($mod in @("Downloader", "JavaEnv", "CondaEnv", "Shortcut", "Tui")) {
     $p = Join-Path $RepoRoot "common\lib\ps\$mod.ps1"
     if (Test-Path $p) { . $p }
 }
+#endregion CommonLibLoader
 
 $Categories = @("ai", "automation", "data", "media", "security", "text")
 $ToolAliases = @{
@@ -87,6 +93,20 @@ function Invoke-ToolRunner {
 
     $toolDir = Resolve-ToolDirectory -Name $ToolName
     if (-not $toolDir) {
+        # Remote fallback when ts.ps1 is executed standalone via irm | iex
+        $releaseBase = "https://github.com/Youchenjiang/tool-scripts/releases/latest/download"
+        $shortName = $ToolName.ToLower()
+        if ($shortName -in @("burp", "ida", "ghidra")) {
+            Write-TuiStep "正在從 GitHub Releases 載入 $shortName ..."
+            Invoke-Expression (Invoke-RestMethod "$releaseBase/$shortName.ps1")
+            return 0
+        }
+        Write-TuiStep "正在嘗試從 GitHub Releases 下載 $ToolName.bat ..."
+        $tmpBat = Join-Path $env:TEMP "$ToolName.bat"
+        if (Invoke-ResilientDownload -Url "$releaseBase/$ToolName.bat" -OutFile $tmpBat -ForceStandard) {
+            & $tmpBat @ForwardArgs
+            return $LASTEXITCODE
+        }
         Write-TuiErr "找不到工具：$ToolName"
         return 1
     }
