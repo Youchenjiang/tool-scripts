@@ -252,7 +252,7 @@ function Invoke-BundlePyTool {
 }
 
 if ($All) {
-    $psCandidates = Get-ChildItem -Path $RepoRoot -Recurse -Filter "install.ps1" -File | Where-Object {
+    $psCandidates = Get-ChildItem -Path $RepoRoot -Recurse -Filter "*.ps1" -File | Where-Object {
         $_.FullName -notlike "*\dist\*" -and $_.FullName -notlike "*\common\*"
     }
     foreach ($c in $psCandidates) {
@@ -262,13 +262,20 @@ if ($All) {
         }
     }
 
-    $pyCandidates = Get-ChildItem -Path $RepoRoot -Recurse -Filter "*.py" -File | Where-Object {
-        $_.FullName -notlike "*\dist\*" -and $_.FullName -notlike "*\common\*" -and $_.FullName -notlike "*\.conda\*"
-    }
-    foreach ($c in $pyCandidates) {
-        $text = [System.IO.File]::ReadAllText($c.FullName, [System.Text.Encoding]::UTF8)
-        if ($text -match '(?m)^#\s*@use-py:') {
-            Invoke-BundlePyTool -EntryScriptPath $c.FullName -DestDir $OutputDir
+    foreach ($cat in $Categories) {
+        $catDir = Join-Path $RepoRoot $cat
+        if (-not (Test-Path $catDir)) { continue }
+        Get-ChildItem -Path $catDir -Directory | ForEach-Object {
+            $pyFiles = Get-ChildItem -Path $_.FullName -Filter "*.py" -File -ErrorAction SilentlyContinue
+            if (-not $pyFiles -or $pyFiles.Count -eq 0) { return }
+            $tagged = $pyFiles | Where-Object {
+                ([System.IO.File]::ReadAllText($_.FullName, [System.Text.Encoding]::UTF8)) -match '(?m)^#\s*@use-py:'
+            } | Select-Object -First 1
+            if ($tagged) {
+                Invoke-BundlePyTool -EntryScriptPath $tagged.FullName -DestDir $OutputDir
+            } elseif ($pyFiles.Count -eq 1) {
+                Invoke-BundlePyTool -EntryScriptPath $pyFiles[0].FullName -DestDir $OutputDir
+            }
         }
     }
 } elseif ($Tool) {
