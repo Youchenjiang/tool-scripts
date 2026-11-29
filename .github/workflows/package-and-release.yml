@@ -1,0 +1,31 @@
+name: Package and Release Single-File Scripts
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bundle-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Bundle all declarative tools into single-file .ps1 and polyglot .bat
+        shell: powershell
+        run: |
+          .\ts.bat pack --all
+          Get-ChildItem -Path .\dist
+
+      - name: Publish single-file assets to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.ps1
+            dist/*.bat
+          generate_release_notes: true
