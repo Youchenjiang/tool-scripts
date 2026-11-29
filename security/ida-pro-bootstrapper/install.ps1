@@ -1,5 +1,5 @@
 ﻿# ==============================================================================
-# @tool-id: ida-pro-bootstrapper
+# @tool-id: ida
 # @version: 2.0.0
 # @use: CondaEnv, Shortcut, PathScanner, Tui
 # IDA Professional 9.1 - 一鍵自動化安裝、環境配置與維護工具箱

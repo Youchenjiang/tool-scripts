@@ -1,5 +1,5 @@
 ﻿# ==============================================================================
-# @tool-id: ghidra-bootstrapper
+# @tool-id: ghidra
 # @version: 2.1.0
 # @use: Downloader, JavaEnv, Shortcut, Tui
 # Ghidra SRE 12.2 + JDK 25 LTS Automated Installer & Zero-Console Bootstrapper

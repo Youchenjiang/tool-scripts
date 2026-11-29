@@ -1,5 +1,5 @@
 ﻿# ==============================================================================
-# @tool-id: burpsuite-pro-installer
+# @tool-id: burp
 # @version: 2.0.0
 # @use: Downloader, JavaEnv, Shortcut, Tui
 # Burp Suite Pro - 一鍵自動化安裝、配置與維護腳本
