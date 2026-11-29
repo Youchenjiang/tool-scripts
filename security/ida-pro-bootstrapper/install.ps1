@@ -15,17 +15,86 @@ if (-not $ScriptDir) { $ScriptDir = (Get-Location).Path }
 
 # 自動判斷 IDA 安裝目錄
 function Resolve-IdaDir {
-    if ($IdaPath) { return (Resolve-Path $IdaPath.Trim('"')).Path }
-    if (Test-Path (Join-Path $ScriptDir "ida.exe")) { return $ScriptDir }
-    $candidates = @(
-        "C:\MyAPP\Sec\IDA Professional 9.1",
-        "C:\Program Files\IDA Professional 9.1",
-        "C:\Program Files\IDA Pro 9.1"
-    )
-    foreach ($c in $candidates) {
-        if (Test-Path (Join-Path $c "ida.exe")) { return $c }
+    # 0. 參數指定
+    if ($IdaPath) {
+        $trimmed = $IdaPath.Trim('"')
+        if (Test-Path (Join-Path $trimmed "ida.exe")) {
+            return (Resolve-Path $trimmed).Path
+        }
     }
-    return $ScriptDir
+
+    # 1. 當前腳本所在目錄 (若腳本直接放置於 IDA 根目錄中)
+    if (Test-Path (Join-Path $ScriptDir "ida.exe")) {
+        return $ScriptDir
+    }
+
+    # 2. Windows 登錄檔 (Uninstall 資訊)
+    $uninstallPaths = @(
+        "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*",
+        "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*",
+        "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*"
+    )
+    foreach ($regPath in $uninstallPaths) {
+        $items = Get-ItemProperty $regPath -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "*IDA*" }
+        foreach ($item in $items) {
+            if ($item.InstallLocation -and (Test-Path (Join-Path $item.InstallLocation "ida.exe"))) {
+                return (Resolve-Path $item.InstallLocation).Path
+            }
+        }
+    }
+
+    # 3. Windows 登錄檔 (Hex-Rays 歷史紀錄)
+    $hexRays = Get-ItemProperty "HKCU:\Software\Hex-Rays\IDA" -ErrorAction SilentlyContinue
+    if ($hexRays) {
+        if ($hexRays.InputDirectory -and (Test-Path (Join-Path $hexRays.InputDirectory "ida.exe"))) {
+            return (Resolve-Path $hexRays.InputDirectory).Path
+        }
+        if ($hexRays.Python3TargetDLL) {
+            $pyDir = Split-Path $hexRays.Python3TargetDLL -Parent
+            if ($pyDir -like "*\.conda*") { $pyDir = Split-Path $pyDir -Parent }
+            if (Test-Path (Join-Path $pyDir "ida.exe")) {
+                return (Resolve-Path $pyDir).Path
+            }
+        }
+    }
+
+    # 4. 全磁碟常見路徑啟發式掃描
+    $drives = Get-PSDrive -PSProvider FileSystem | Select-Object -ExpandProperty Root
+    $patterns = @(
+        "MyAPP\Sec\IDA*",
+        "MyAPP\IDA*",
+        "Program Files\IDA*",
+        "Program Files (x86)\IDA*",
+        "IDA*",
+        "Tools\IDA*",
+        "Sec\IDA*"
+    )
+    foreach ($d in $drives) {
+        foreach ($p in $patterns) {
+            $matched = Get-Item (Join-Path $d $p) -ErrorAction SilentlyContinue
+            foreach ($m in $matched) {
+                if (Test-Path (Join-Path $m.FullName "ida.exe")) {
+                    return $m.FullName
+                }
+            }
+        }
+    }
+
+    # 5. 若皆未找到，主動提示使用者輸入（避免誤將腳本目錄當成 IDA 目錄）
+    Write-Host "`n[!] 自動嗅探未能在常見路徑找到 ida.exe。" -ForegroundColor Yellow
+    while ($true) {
+        $custom = Read-Host "請輸入 IDA Pro 9.1 的安裝路徑 (例如 D:\IDA Professional 9.1，或按 Q 離開)"
+        if (-not $custom -or $custom.Trim().ToUpper() -eq "Q") {
+            Write-Host "已取消操作。" -ForegroundColor Gray
+            exit 1
+        }
+        $custom = $custom.Trim().Trim('"')
+        if (Test-Path (Join-Path $custom "ida.exe")) {
+            return (Resolve-Path $custom).Path
+        } else {
+            Write-Host "  [X] 錯誤：在 '$custom' 中找不到 ida.exe，請重新確認！" -ForegroundColor Red
+        }
+    }
 }
 
 $global:IdaInstallDir = Resolve-IdaDir
@@ -344,10 +413,11 @@ function Show-Menu {
     Write-Host "  [3] 修復 / 重新綁定 IDAPython (idapyswitch)" -ForegroundColor White
     Write-Host "  [4] 重新建立捷徑 (桌面與開始功能表)" -ForegroundColor White
     Write-Host "  [5] 直接啟動 IDA Pro 9.1 (ida.exe)" -ForegroundColor Green
+    Write-Host "  [6] 變更 / 重新指定 IDA 目錄" -ForegroundColor Yellow
     Write-Host "  [0] 離開" -ForegroundColor Gray
     Write-Host "========================================================" -ForegroundColor Cyan
 
-    $opt = Read-Host "請輸入選項號碼 [1-5, 0]"
+    $opt = Read-Host "請輸入選項號碼 [1-6, 0]"
     $opt = if ($opt) { $opt.Trim() } else { "" }
     switch ($opt) {
         "1" { Run-FullSetup }
@@ -363,6 +433,22 @@ function Show-Menu {
                 Write-Host "  [!] 未找到 ida.exe！" -ForegroundColor Red
             }
         }
+        "6" {
+            $custom = Read-Host "請輸入新的 IDA 安裝目錄"
+            if ($custom -and (Test-Path (Join-Path $custom.Trim().Trim('"') "ida.exe"))) {
+                $global:IdaInstallDir = (Resolve-Path $custom.Trim().Trim('"')).Path
+                Write-Host "  [+] 已切換目錄至：$global:IdaInstallDir" -ForegroundColor Green
+            } else {
+                Write-Host "  [!] 指定目錄不存在或未包含 ida.exe！" -ForegroundColor Red
+            }
+            Start-Sleep -Seconds 1
+            Show-Menu
+        }
+        "0" { return }
+        default {
+            Write-Host "無效選項，請重新輸入。" -ForegroundColor Red
+        }
+    }
         "0" { return }
         default {
             Write-Host "無效選項，請重新輸入。" -ForegroundColor Red
