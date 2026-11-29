@@ -87,9 +87,9 @@ function Find-JavaJdk {
     }
 
     $seen = @{}
-    foreach ($home in $candidateHomes) {
-        if (-not $home) { continue }
-        $norm = $home.TrimEnd('\')
+    foreach ($jdkHome in $candidateHomes) {
+        if (-not $jdkHome) { continue }
+        $norm = $jdkHome.TrimEnd('\')
         if ($seen.ContainsKey($norm)) { continue }
         $seen[$norm] = $true
 
