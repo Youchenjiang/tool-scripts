@@ -1,5 +1,7 @@
 # Tapster
 
+> **說明**：此目錄為最初的輕量 Python / CLI 原型版本；完整的原生 Windows Fluent 桌面版已獨立發展為 **[TapStrum](https://github.com/Youchenjiang/TapStrum)**。
+
 輕量化輸入自動化工具，支援自動打字、按鍵長按（含組合鍵與輪替）、滑鼠連點與錄製重播。適用於 VNC、虛擬機或任何需要模擬鍵盤滑鼠操作的場景。
 
 [Read English Version](README.md)

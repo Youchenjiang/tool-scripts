@@ -1,5 +1,7 @@
 # Tapster
 
+> **Note:** This is the original lightweight Python/CLI prototype. For the full native Windows Fluent desktop edition, see **[TapStrum](https://github.com/Youchenjiang/TapStrum)**.
+
 Lightweight input automation tool supporting auto-typing, key holding (with combos and rotation), mouse clicking, and record & replay. Works in VNC, VMs, or any scenario requiring keyboard/mouse simulation.
 
 [閱讀繁體中文版](README.zh-TW.md)
