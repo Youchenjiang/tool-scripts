@@ -5,6 +5,8 @@ node_modules/
 # Environments
 .env
 .venv
+.conda/
+**/.conda/
 env/
 venv/
 ENV/
