@@ -1,9 +1,7 @@
 # ==============================================================================
 # Common Engine: Single-File Polyglot Bundler (bundle.ps1)
-# Reads # @use pragmas from tool scripts, resolves transitive # @requires
-# from common/lib/ps/, and emits:
-#   1. Standalone <tool>.ps1 (for irm | iex or PowerShell execution)
-#   2. Standalone Polyglot <tool>.bat (double-clickable single file, no zip)
+# Reads # @use (PS1) or # @use-py (Python) pragmas, resolves dependencies from
+# common/lib/, and emits standalone single-file scripts + polyglot .bat wrappers.
 # ==============================================================================
 [CmdletBinding()]
 param(
@@ -14,7 +12,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$LibDir = Join-Path $RepoRoot "common\lib\ps"
+$PsLibDir = Join-Path $RepoRoot "common\lib\ps"
+$PyLibDir = Join-Path $RepoRoot "common\lib\py"
+$Categories = @("ai", "automation", "data", "media", "security", "text")
+
 if (-not $OutputDir) {
     $OutputDir = Join-Path $RepoRoot "dist"
 }
@@ -28,7 +29,7 @@ $ToolAliases = @{
     "ghidra-bootstrapper" = "security\ghidra-bootstrapper\install.ps1"
 }
 
-function Get-ModuleDependencies {
+function Get-PsModuleDependencies {
     param([string[]]$InitialModules)
 
     $resolved = New-Object System.Collections.Generic.List[string]
@@ -43,7 +44,7 @@ function Get-ModuleDependencies {
             throw "Circular dependency detected involving module: $clean"
         }
 
-        $modFile = Join-Path $LibDir "$clean.ps1"
+        $modFile = Join-Path $PsLibDir "$clean.ps1"
         if (-not (Test-Path $modFile)) {
             throw "Module not found in common/lib/ps: $clean ($modFile)"
         }
@@ -68,7 +69,7 @@ function Get-ModuleDependencies {
     return $resolved
 }
 
-function Invoke-BundleTool {
+function Invoke-BundlePsTool {
     param(
         [string]$EntryScriptPath,
         [string]$DestDir
@@ -90,12 +91,12 @@ function Invoke-BundleTool {
         $usedModules = $Matches[1] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
     }
 
-    $orderedModules = Get-ModuleDependencies -InitialModules $usedModules
+    $orderedModules = Get-PsModuleDependencies -InitialModules $usedModules
 
     $inlinedBuilder = New-Object System.Text.StringBuilder
     $null = $inlinedBuilder.AppendLine("# --- BEGIN INLINED COMMON MICRO-LIBRARIES ($($orderedModules -join ', ')) ---")
     foreach ($mod in $orderedModules) {
-        $modPath = Join-Path $LibDir "$mod.ps1"
+        $modPath = Join-Path $PsLibDir "$mod.ps1"
         $modBody = [System.IO.File]::ReadAllText($modPath, [System.Text.Encoding]::UTF8)
         $null = $inlinedBuilder.AppendLine($modBody.TrimEnd())
         $null = $inlinedBuilder.AppendLine("")
@@ -110,7 +111,6 @@ function Invoke-BundleTool {
         $bundledPs1 = $inlinedText + "`r`n" + $rawText
     }
 
-    # Validate bundled PowerShell syntax before emitting
     $parseErrors = $null
     [System.Management.Automation.Language.Parser]::ParseInput($bundledPs1, [ref]$null, [ref]$parseErrors) | Out-Null
     if ($parseErrors -and $parseErrors.Count -gt 0) {
@@ -127,7 +127,6 @@ function Invoke-BundleTool {
     $outPs1Path = Join-Path $DestDir "$toolId.ps1"
     [System.IO.File]::WriteAllText($outPs1Path, $bundledPs1, $utf8NoBom)
 
-    # Emit single-file Polyglot .bat (pure ASCII header + UTF-8 PowerShell payload)
     $polyglotHeader = @(
         '@echo off',
         'chcp 65001 >nul',
@@ -147,28 +146,158 @@ function Invoke-BundleTool {
     $outBatPath = Join-Path $DestDir "$toolId.bat"
     [System.IO.File]::WriteAllText($outBatPath, ($polyglotHeader + "`r`n" + $bundledPs1), $utf8NoBom)
 
-    Write-Host "[Bundled] $toolId -> $outPs1Path & $outBatPath (Modules: $($orderedModules -join ', '))" -ForegroundColor Green
+    Write-Host "[Bundled PS1] $toolId -> $outPs1Path & $outBatPath (Modules: $($orderedModules -join ', '))" -ForegroundColor Green
+}
+
+function Invoke-BundlePyTool {
+    param(
+        [string]$EntryScriptPath,
+        [string]$DestDir
+    )
+
+    if (-not (Test-Path $EntryScriptPath)) {
+        throw "Python entry script not found: $EntryScriptPath"
+    }
+
+    $toolDir = Split-Path -Parent $EntryScriptPath
+    $toolId = Split-Path -Leaf $toolDir
+    $rawText = [System.IO.File]::ReadAllText($EntryScriptPath, [System.Text.Encoding]::UTF8)
+
+    if ($rawText -match '(?m)^#\s*@tool-id:\s*(.+)$') {
+        $toolId = $Matches[1].Trim()
+    }
+
+    $pyModules = @()
+    if ($rawText -match '(?m)^#\s*@use-py:\s*(.+)$') {
+        $pyModules = $Matches[1] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
+    }
+
+    $inlinedBuilder = New-Object System.Text.StringBuilder
+    if ($pyModules.Count -gt 0) {
+        $null = $inlinedBuilder.AppendLine("# --- BEGIN INLINED COMMON PYTHON HELPERS ($($pyModules -join ', ')) ---")
+        foreach ($mod in $pyModules) {
+            $modPath = Join-Path $PyLibDir "$mod.py"
+            if (-not (Test-Path $modPath)) { throw "Python module not found: $modPath" }
+            $modBody = [System.IO.File]::ReadAllText($modPath, [System.Text.Encoding]::UTF8)
+            $null = $inlinedBuilder.AppendLine($modBody.TrimEnd())
+            $null = $inlinedBuilder.AppendLine("")
+        }
+        $null = $inlinedBuilder.AppendLine("# --- END INLINED COMMON PYTHON HELPERS ---")
+    }
+
+    $cleanedSource = [regex]::Replace($rawText, '(?m)^from\s+py\.\w+\s+import\s+.*$', '')
+    $loaderPattern = '(?s)#\s*region CommonPyLoader.*?#\s*endregion CommonPyLoader'
+    $inlinedText = $inlinedBuilder.ToString().TrimEnd()
+    if ($cleanedSource -match $loaderPattern) {
+        $bundledPy = [regex]::Replace($cleanedSource, $loaderPattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $inlinedText })
+    } elseif ($inlinedText) {
+        $bundledPy = $inlinedText + "`r`n" + $cleanedSource
+    } else {
+        $bundledPy = $cleanedSource
+    }
+
+    if (-not (Test-Path $DestDir)) {
+        New-Item -ItemType Directory -Path $DestDir -Force | Out-Null
+    }
+
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    $outPyPath = Join-Path $DestDir "$toolId.py"
+    [System.IO.File]::WriteAllText($outPyPath, $bundledPy, $utf8NoBom)
+
+    # Read requirements.txt if present
+    $reqFile = Join-Path $toolDir "requirements.txt"
+    $pipCmd = ""
+    if (Test-Path $reqFile) {
+        $pkgs = Get-Content $reqFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith("#") }
+        if ($pkgs.Count -gt 0) {
+            $quoted = ($pkgs | ForEach-Object { '"' + $_ + '"' }) -join ' '
+            $pipCmd = "    `"%PY_BIN%`" -m pip install -q $quoted"
+        }
+    }
+
+    $batLines = @(
+        '@echo off',
+        'chcp 65001 >nul',
+        'setlocal',
+        'set "PYTHONUTF8=1"',
+        'set "TS_PY_ENV=%~dp0.conda"',
+        'if exist "%TS_PY_ENV%\python.exe" goto :run_py',
+        'set "CONDA_EXE="',
+        'for %%c in ("C:\MyAPP\Dev\Env\Miniforge3\condabin\conda.bat" "%USERPROFILE%\miniforge3\condabin\conda.bat" "%USERPROFILE%\miniconda3\condabin\conda.bat") do (',
+        '    if exist %%c set "CONDA_EXE=%%~c"',
+        ')',
+        'if defined CONDA_EXE (',
+        '    call "%CONDA_EXE%" create -p "%TS_PY_ENV%" python=3.11 -y',
+        ')',
+        ':run_py',
+        'set "PY_BIN=python"',
+        'if exist "%TS_PY_ENV%\python.exe" set "PY_BIN=%TS_PY_ENV%\python.exe"',
+        'if not exist "%~dp0.ts-deps-ok" (',
+        $(if ($pipCmd) { $pipCmd } else { '    rem no external pip dependencies' }),
+        '    type nul > "%~dp0.ts-deps-ok"',
+        ')',
+        'set "TMP_PY=%TEMP%\%~n0_%RANDOM%.py"',
+        'powershell -NoProfile -ExecutionPolicy Bypass -Command "$raw=[System.IO.File]::ReadAllText(''%~f0'',[System.Text.Encoding]::UTF8); $tag=''###__PY_''+''PAYLOAD__###''; $idx=$raw.IndexOf($tag); [System.IO.File]::WriteAllText($env:TMP_PY,$raw.Substring($idx+$tag.Length),(New-Object System.Text.UTF8Encoding($false)))"',
+        '"%PY_BIN%" "%TMP_PY%" %*',
+        'set "ERR=%ERRORLEVEL%"',
+        'del /q "%TMP_PY%" >nul 2>&1',
+        'exit /b %ERR%',
+        '###__PY_PAYLOAD__###'
+    ) -join "`r`n"
+
+    $outBatPath = Join-Path $DestDir "$toolId.bat"
+    [System.IO.File]::WriteAllText($outBatPath, ($batLines + "`r`n" + $bundledPy), $utf8NoBom)
+
+    Write-Host "[Bundled PY] $toolId -> $outPyPath & $outBatPath (PyHelpers: $($pyModules -join ', '))" -ForegroundColor Green
 }
 
 if ($All) {
-    $candidates = Get-ChildItem -Path $RepoRoot -Recurse -Filter "install.ps1" -File | Where-Object {
+    $psCandidates = Get-ChildItem -Path $RepoRoot -Recurse -Filter "install.ps1" -File | Where-Object {
         $_.FullName -notlike "*\dist\*" -and $_.FullName -notlike "*\common\*"
     }
-    foreach ($c in $candidates) {
+    foreach ($c in $psCandidates) {
         $text = [System.IO.File]::ReadAllText($c.FullName, [System.Text.Encoding]::UTF8)
         if ($text -match '(?m)^#\s*@use:') {
-            Invoke-BundleTool -EntryScriptPath $c.FullName -DestDir $OutputDir
+            Invoke-BundlePsTool -EntryScriptPath $c.FullName -DestDir $OutputDir
+        }
+    }
+
+    $pyCandidates = Get-ChildItem -Path $RepoRoot -Recurse -Filter "*.py" -File | Where-Object {
+        $_.FullName -notlike "*\dist\*" -and $_.FullName -notlike "*\common\*" -and $_.FullName -notlike "*\.conda\*"
+    }
+    foreach ($c in $pyCandidates) {
+        $text = [System.IO.File]::ReadAllText($c.FullName, [System.Text.Encoding]::UTF8)
+        if ($text -match '(?m)^#\s*@use-py:') {
+            Invoke-BundlePyTool -EntryScriptPath $c.FullName -DestDir $OutputDir
         }
     }
 } elseif ($Tool) {
-    $resolvedPath = if ($ToolAliases.ContainsKey($Tool.ToLower())) {
-        Join-Path $RepoRoot $ToolAliases[$Tool.ToLower()]
-    } elseif (Test-Path $Tool) {
-        (Resolve-Path $Tool).Path
+    $resolvedPath = $null
+    if ($ToolAliases.ContainsKey($Tool.ToLower())) {
+        $resolvedPath = Join-Path $RepoRoot $ToolAliases[$Tool.ToLower()]
+    } elseif (Test-Path $Tool -PathType Leaf) {
+        $resolvedPath = (Resolve-Path $Tool).Path
     } else {
+        foreach ($cat in $Categories) {
+            $dir = Join-Path (Join-Path $RepoRoot $cat) $Tool
+            if (Test-Path $dir -PathType Container) {
+                $psEntry = Join-Path $dir "install.ps1"
+                if (Test-Path $psEntry) { $resolvedPath = $psEntry; break }
+                $pyEntry = Get-ChildItem -Path $dir -Filter "*.py" -File | Select-Object -First 1
+                if ($pyEntry) { $resolvedPath = $pyEntry.FullName; break }
+            }
+        }
+    }
+
+    if (-not $resolvedPath -or -not (Test-Path $resolvedPath)) {
         throw "Unknown tool or path: $Tool"
     }
-    Invoke-BundleTool -EntryScriptPath $resolvedPath -DestDir $OutputDir
+
+    if ($resolvedPath -like "*.py") {
+        Invoke-BundlePyTool -EntryScriptPath $resolvedPath -DestDir $OutputDir
+    } else {
+        Invoke-BundlePsTool -EntryScriptPath $resolvedPath -DestDir $OutputDir
+    }
 } else {
-    Write-Host "Usage: bundle.ps1 -Tool <burp|ida|ghidra|path> [-OutputDir <dir>] | -All" -ForegroundColor Yellow
+    Write-Host "Usage: bundle.ps1 -Tool <name|path> [-OutputDir <dir>] | -All" -ForegroundColor Yellow
 }
