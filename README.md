@@ -18,6 +18,19 @@ Script List is a curated collection of practical scripts and automation tools. I
 
 **Method-List teaches you "how to do it", Script-List gives you "tools to use directly".**
 
+## 🧩 Modular Architecture & Single-File Bundler (`ts` CLI)
+
+This repository uses a shared micro-library architecture (`common/lib/`) paired with an AST-based single-file bundler (`common/engine/bundle.ps1`) and a unified master CLI (`ts.bat`):
+
+- **Master CLI (`ts.bat`)**:
+  - `ts doctor` — Full environment health check (JDK 21 / JDK 25 isolation, Miniforge/Conda, `aria2c`, `git`/`gh`, dual shortcuts).
+  - `ts list` — List all tools across the 6 categories (`ai`, `automation`, `data`, `media`, `security`, `text`).
+  - `ts install <tool>` — Launch or configure a tool (`burp`, `ida`, `ghidra`, etc.).
+  - `ts pack <tool|--all>` — Resolve `# @use` pragmas and emit standalone `<tool>.ps1` and single-file polyglot `<tool>.bat` (double-click ready, no zip needed).
+- **Shared Micro-Libraries (`common/lib/`)**:
+  - `ps/`: `Downloader`, `JavaEnv`, `CondaEnv`, `Shortcut`, `PathScanner`, `Tui`.
+  - `py/` & `js/`: Cross-domain CLI/file/retry helpers.
+
 ## Table of Contents
 
 - [Script List - A Collection of Practical Python, Node.js and Shell Scripts](#script-list---a-collection-of-practical-python-nodejs-and-shell-scripts)

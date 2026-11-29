@@ -17,6 +17,19 @@ Script List 是一個精選的實用腳本與自動化工具集。作為 Method-
 
 **Method-List 教你「怎麼做」,Script-List 提供「直接用的工具」。**
 
+## 🧩 模組化架構與單檔熔合打包器 (`ts` CLI)
+
+本倉庫採用「微服務共用庫 (`common/lib/`) ＋ 單檔智慧熔合打包器 (`common/engine/bundle.ps1`) ＋ 總指揮官 CLI (`ts.bat`)」架構：
+
+- **總指揮官 (`ts.bat`)**：
+  - `ts doctor` — 一鍵全機環境健檢（JDK 21 / JDK 25 雙版本隔離、Miniforge/Conda、`aria2c`、`git`/`gh`、雙捷徑狀態）。
+  - `ts list` — 列出全倉庫 6 大領域（`ai`、`automation`、`data`、`media`、`security`、`text`）工具。
+  - `ts install <tool>` — 快速啟動或配置指定工具（`burp`、`ida`、`ghidra` 等）。
+  - `ts pack <tool|--all>` — 自動解析 `# @use` 相依標註，熔合產出**單一自包含 `<tool>.ps1`** 與**單一雙棲 `<tool>.bat`**（下載即雙擊執行，免解壓 `.zip`）。
+- **分層共用庫 (`common/lib/`)**：
+  - `ps/`：`Downloader`、`JavaEnv`、`CondaEnv`、`Shortcut`、`PathScanner`、`Tui`。
+  - `py/` & `js/`：跨領域共用的檔案蒐集、CLI 檢查與網路重試基礎模組。
+
 ## 目錄
 
 - [Script List - 實用 Python 與 Shell 腳本工具集](#script-list---實用-python-與-shell-腳本工具集)
