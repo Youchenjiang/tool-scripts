@@ -1,4 +1,7 @@
 """
+# @tool-id: pdf-contrast-enhancer
+# @use-py: cli_utils
+
 PDF Contrast Enhancer (PDF 掃描筆跡加深與對比度增強工具)
 
 功能：
@@ -11,8 +14,17 @@ PDF Contrast Enhancer (PDF 掃描筆跡加深與對比度增強工具)
 import os
 import sys
 import argparse
-import numpy as np
-import pymupdf
+
+# region CommonPyLoader
+_COMMON_LIB = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "common", "lib"))
+if os.path.isdir(_COMMON_LIB) and _COMMON_LIB not in sys.path:
+    sys.path.insert(0, _COMMON_LIB)
+from py.cli_utils import ensure_utf8_stdio, require_package
+# endregion CommonPyLoader
+
+ensure_utf8_stdio()
+np = require_package("numpy")
+pymupdf = require_package("pymupdf")
 
 def auto_enhance_luminance(lum: np.ndarray, gamma: float = 2.2) -> np.ndarray:
     """
