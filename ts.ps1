@@ -9,7 +9,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [string]$Command = "help",
+    [string]$Command = "menu",
 
     [Parameter(Position = 1)]
     [string]$Target = "",
@@ -117,8 +117,29 @@ switch ($Command.ToLower()) {
             & $bundler -Tool $Target -OutputDir $outDir
         }
     }
+    "menu" {
+        Invoke-TuiMenuLoop -Title "tool-scripts 總指揮官主控台 (ts)" -GetStatusItems {
+            $jdk21 = Find-JavaJdk -MajorVersion 21
+            $jdk25 = Find-JavaJdk -MinMajorVersion 25
+            $conda = Find-CondaExe
+            @(
+                @{ Label = "倉庫路徑"; Value = $RepoRoot; Color = "Cyan" },
+                @{ Label = "JDK 21"; Value = $(if ($jdk21) { "[OK] $($jdk21.Home)" } else { "[未安裝]" }); Color = $(if ($jdk21) { "Green" } else { "Yellow" }) },
+                @{ Label = "JDK 25+"; Value = $(if ($jdk25) { "[OK] $($jdk25.Home)" } else { "[未安裝]" }); Color = $(if ($jdk25) { "Green" } else { "Yellow" }) },
+                @{ Label = "Conda"; Value = $(if ($conda) { "[OK] 已就緒" } else { "[未找到]" }); Color = $(if ($conda) { "Green" } else { "Yellow" }) }
+            )
+        } -Options @(
+            @{ Key = "1"; Label = "全機環境健檢 (ts doctor)"; Color = "Cyan"; Action = { Invoke-TsDoctor } },
+            @{ Key = "2"; Label = "啟動 Burp Suite Pro 工具箱"; Color = "White"; Action = { & (Join-Path $RepoRoot $ToolAliases["burp"]) } },
+            @{ Key = "3"; Label = "啟動 IDA Pro 9.1 工具箱"; Color = "White"; Action = { & (Join-Path $RepoRoot $ToolAliases["ida"]) } },
+            @{ Key = "4"; Label = "啟動 Ghidra 12.2 工具箱"; Color = "White"; Action = { & (Join-Path $RepoRoot $ToolAliases["ghidra"]) } },
+            @{ Key = "5"; Label = "一鍵熔合打包全部單檔至 dist\ (ts pack --all)"; Color = "Yellow"; Action = { & (Join-Path $RepoRoot "common\engine\bundle.ps1") -All -OutputDir (Join-Path $RepoRoot "dist") } },
+            @{ Key = "6"; Label = "列出全倉庫 6 大領域所有工具 (ts list)"; Color = "Gray"; Action = { Invoke-TsList } }
+        )
+    }
     default {
         Write-TuiBanner -Title "tool-scripts Master CLI (ts)"
+        Write-Host "  ts                     開啟互動式總控台選單" -ForegroundColor Cyan
         Write-Host "  ts doctor              全機環境健檢 (JDK 21/25, Conda, aria2c, 捷徑)" -ForegroundColor Cyan
         Write-Host "  ts list                列出全倉庫 6 大領域所有工具" -ForegroundColor White
         Write-Host "  ts install <tool>      啟動指定工具 (burp / ida / ghidra)" -ForegroundColor Green
