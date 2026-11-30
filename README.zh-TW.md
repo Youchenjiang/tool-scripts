@@ -1,12 +1,13 @@
-# Script List - 實用 Python 與 Shell 腳本工具集
+# tool-scripts - 實用自動化、資安與工程腳本工具集
 
 [Read English Version](README.md)
 
-[![GitHub](https://img.shields.io/badge/GitHub-Script--List-blue)](https://github.com/Youchenjiang/Script-List)
+[![GitHub](https://img.shields.io/badge/GitHub-tool--scripts-blue)](https://github.com/Youchenjiang/tool-scripts)
+[![Release](https://img.shields.io/github/v/release/Youchenjiang/tool-scripts)](https://github.com/Youchenjiang/tool-scripts/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python](https://img.shields.io/badge/Python-3.8+-blue.svg)](https://www.python.org/downloads/)
 
-> 精選實用的 Python 與 Shell 腳本工具集,用於日常任務自動化。本專案是 [Method-List](https://github.com/Youchenjiang/Method-List) 的姊妹專案,提供可直接使用的工具來補充知識庫。
+> 精選實用的 PowerShell、Python 與 Node.js 工具集與環境引導器，涵蓋資安逆向、自動化工作流與日常工程任務。本專案為 [kb-methods](https://github.com/Youchenjiang/kb-methods) 的姊妹專案。
 
 ## 專案簡介
 
@@ -22,10 +23,19 @@ Script List 是一個精選的實用腳本與自動化工具集。作為 Method-
 本倉庫採用「微服務共用庫 (`common/lib/`) ＋ 單檔智慧熔合打包器 (`common/engine/bundle.ps1`) ＋ 總指揮官 CLI (`ts.bat`)」架構：
 
 - **總指揮官 (`ts.bat`)**：
+  - `ts` — 開啟互動式總控台選單。
   - `ts doctor` — 一鍵全機環境健檢（JDK 21 / JDK 25 雙版本隔離、Miniforge/Conda、`aria2c`、`git`/`gh`、雙捷徑狀態）。
   - `ts list` — 列出全倉庫 6 大領域（`ai`、`automation`、`data`、`media`、`security`、`text`）工具。
-  - `ts install <tool>` — 快速啟動或配置指定工具（`burp`、`ida`、`ghidra` 等）。
-  - `ts pack <tool|--all>` — 自動解析 `# @use` 相依標註，熔合產出**單一自包含 `<tool>.ps1`** 與**單一雙棲 `<tool>.bat`**（下載即雙擊執行，免解壓 `.zip`）。
+  - `ts run <tool>` — 啟動任何 PS1/Python/Node 工具（自動建置隔離 `.conda` / `npm` 環境）。
+  - `ts pack <tool|--all>` — 自動解析 `# @use` / `# @use-py` 標註，熔合產出**單一自包含 `.ps1` / `.py`** 與**單一雙棲 `.bat`**（下載即雙擊執行，免解壓 `.zip`）。
+- **雲端一行直裝（免 Git Clone）**：
+  ```powershell
+  irm https://github.com/Youchenjiang/tool-scripts/releases/latest/download/ts.ps1 | iex
+  # 或直接啟動單一資安工具：
+  irm https://github.com/Youchenjiang/tool-scripts/releases/latest/download/ida.ps1 | iex
+  irm https://github.com/Youchenjiang/tool-scripts/releases/latest/download/ghidra.ps1 | iex
+  irm https://github.com/Youchenjiang/tool-scripts/releases/latest/download/burp.ps1 | iex
+  ```
 - **分層共用庫 (`common/lib/`)**：
   - `ps/`：`Downloader`、`JavaEnv`、`CondaEnv`、`Shortcut`、`PathScanner`、`Tui`。
   - `py/` & `js/`：跨領域共用的檔案蒐集、CLI 檢查與網路重試基礎模組。
@@ -49,9 +59,14 @@ Script List 是一個精選的實用腳本與自動化工具集。作為 Method-
 ## 資料夾結構
 
 ```
-Script-List/
+tool-scripts/
 ├── README.md
 ├── README.zh-TW.md
+├── ts.bat                      # Windows 總指揮官 CLI 入口
+├── ts.ps1                      # 總指揮官 CLI 與互動主控台
+├── common/                     # 共用微服務庫與單檔熔合打包引擎
+│   ├── engine/bundle.ps1       # AST 相依解析與雙棲單檔打包器
+│   └── lib/{ps,py,js}/         # PowerShell / Python / Node.js 共用組件
 ├── LICENSE
 ├── .gitignore
 ├── ai/                         # 人工智慧與 LLM 相關工具
@@ -93,6 +108,9 @@ Script-List/
 │   ├── local-https-cert-helper/ # 本地 HTTPS 自簽憑證測試與生成助手
 │   ├── domain-cert-auditor/    # 網域資產與 SSL/TLS 憑證自動化資安稽核工具
 │   ├── cylab-challenge-exporter/ # CyLab Security Academy 題目匯出與刷題進度產生器
+│   ├── burpsuite-pro-installer/ # Burp Suite Pro 一鍵自動化安裝與 JDK 21 隔離啟動器
+│   ├── ghidra-bootstrapper/    # Ghidra 12.2 + OpenJDK 25 LTS 無黑窗靜音引導器
+│   ├── ida-pro-bootstrapper/   # IDA Pro 9.1 .conda + idapyswitch + idalib 與補丁工具箱
 │   └── windows-endpoint-triage/ # Windows 本機端點快速應急鑑識與威脅獵捕工具
 └── text/                       # 文字轉換與編碼
     ├── markdown-toolkit/       # Markdown 綜合處理工具箱（TXT/HTML轉檔、代碼提取、目錄生成）
@@ -148,6 +166,9 @@ Script-List/
 - **本地 HTTPS 自簽憑證測試與生成助手** ([security/local-https-cert-helper/](security/local-https-cert-helper/)) - 一鍵生成本地開發用 HTTPS 憑證 (Root CA & Server Cert) 且提供測試伺服器的實用工具。 → [詳細說明](security/local-https-cert-helper/README.zh-TW.md)
 - **網域資產與 SSL/TLS 憑證自動化資安稽核工具** ([security/domain-cert-auditor/](security/domain-cert-auditor/)) - 外部攻擊面管理 (EASM) 與自動化資安稽核工具，被動列舉子網域、即時檢測過期或即將到期憑證、自簽憑證及明文 HTTP 未轉址風險，並導出 Markdown 審計報表。 → [詳細說明](security/domain-cert-auditor/README.zh-TW.md)
 - **CyLab 題目匯出與刷題進度產生器** ([security/cylab-challenge-exporter/](security/cylab-challenge-exporter/)) - 導出 CyLab Security Academy (picoCTF) 全站題目並生成進度勾選清單。 → [詳細說明](security/cylab-challenge-exporter/README.zh-TW.md)
+- **Burp Suite Pro 自動化安裝工具箱** ([security/burpsuite-pro-installer/](security/burpsuite-pro-installer/)) - 整合 `aria2c` 加速下載、JDK 21 隔離鎖定、純 GUI 無黑窗 `javaw.exe` 啟動與雙捷徑註冊。 → [詳細說明](security/burpsuite-pro-installer/README.zh-TW.md)
+- **Ghidra 12.2 + JDK 25 無黑窗引導器** ([security/ghidra-bootstrapper/](security/ghidra-bootstrapper/)) - 自動部署 Ghidra 12.2 與 Adoptium OpenJDK 25 LTS、設定 UTF-8 No BOM `launch.properties` 與靜音 VBS 雙捷徑。 → [詳細說明](security/ghidra-bootstrapper/README.zh-TW.md)
+- **IDA Pro 9.1 自動化維護工具箱** ([security/ida-pro-bootstrapper/](security/ida-pro-bootstrapper/)) - 具備登錄檔與全磁碟嗅探、獨立 `.conda` Python 3.11、`idapyswitch`、`idalib` 與授權補丁自動配置。 → [詳細說明](security/ida-pro-bootstrapper/README.zh-TW.md)
 - **Windows 本機端點快速應急鑑識工具** ([security/windows-endpoint-triage/](security/windows-endpoint-triage/)) - 專為 DFIR 與威脅獵捕設計之 Windows 原生 PowerShell 應急鑑識工具組，涵蓋即時鑑識、常駐守護自動快照、事後歷史數位跡證倒查與三大類開機自啟項目（註冊表/服務/排程）原生管理，自動產出獨立 HTML 鑑識報告。 → [詳細說明](security/windows-endpoint-triage/README.zh-TW.md)
 
 ### 📝 文字轉換與編碼
@@ -167,8 +188,15 @@ Script-List/
 
 1. 複製專案:
 ```bash
-git clone https://github.com/Youchenjiang/Script-List.git
-cd Script-List
+git clone https://github.com/Youchenjiang/tool-scripts.git
+cd tool-scripts
+```
+
+2. 直接透過 `ts.bat` 健檢或啟動任何工具（自動建置 `.conda` / `npm`）：
+```powershell
+.\ts.bat doctor
+.\ts.bat run ida
+.\ts.bat run pdf-contrast-enhancer scan.pdf
 ```
 
 2. 進入你想使用的腳本目錄:
