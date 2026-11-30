@@ -1,13 +1,14 @@
-# Script List - A Collection of Practical Python, Node.js and Shell Scripts
+# tool-scripts - Practical Automation, Security & Utility Scripts
 
 [閱讀繁體中文版](README.zh-TW.md)
 
-[![GitHub](https://img.shields.io/badge/GitHub-Script--List-blue)](https://github.com/Youchenjiang/Script-List)
+[![GitHub](https://img.shields.io/badge/GitHub-tool--scripts-blue)](https://github.com/Youchenjiang/tool-scripts)
+[![Release](https://img.shields.io/github/v/release/Youchenjiang/tool-scripts)](https://github.com/Youchenjiang/tool-scripts/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python](https://img.shields.io/badge/Python-3.8+-blue.svg)](https://www.python.org/downloads/)
 [![Node.js](https://img.shields.io/badge/Node.js-16+-green.svg)](https://nodejs.org/)
 
-> A curated collection of practical Python, Node.js, and Shell scripts for everyday tasks. This is the sister project of [Method-List](https://github.com/Youchenjiang/Method-List), providing ready-to-use tools that complement the knowledge base.
+> A curated collection of practical PowerShell, Python, and Node.js scripts and bootstrappers for everyday engineering and security workflows. Sister project of [kb-methods](https://github.com/Youchenjiang/kb-methods).
 
 ## Introduction
 
@@ -23,10 +24,19 @@ Script List is a curated collection of practical scripts and automation tools. I
 This repository uses a shared micro-library architecture (`common/lib/`) paired with an AST-based single-file bundler (`common/engine/bundle.ps1`) and a unified master CLI (`ts.bat`):
 
 - **Master CLI (`ts.bat`)**:
+  - `ts` — Open the interactive master console menu.
   - `ts doctor` — Full environment health check (JDK 21 / JDK 25 isolation, Miniforge/Conda, `aria2c`, `git`/`gh`, dual shortcuts).
   - `ts list` — List all tools across the 6 categories (`ai`, `automation`, `data`, `media`, `security`, `text`).
-  - `ts install <tool>` — Launch or configure a tool (`burp`, `ida`, `ghidra`, etc.).
-  - `ts pack <tool|--all>` — Resolve `# @use` pragmas and emit standalone `<tool>.ps1` and single-file polyglot `<tool>.bat` (double-click ready, no zip needed).
+  - `ts run <tool>` — Run any PS1/Python/Node tool with automatic `.conda` / `npm` environment provisioning.
+  - `ts pack <tool|--all>` — Resolve `# @use` / `# @use-py` pragmas and emit standalone `<tool>.ps1` / `<tool>.py` and single-file polyglot `<tool>.bat` (double-click ready, no zip needed).
+- **One-Liner Cloud Install (Zero Git Clone)**:
+  ```powershell
+  irm https://github.com/Youchenjiang/tool-scripts/releases/latest/download/ts.ps1 | iex
+  # Or directly launch a flagship security tool:
+  irm https://github.com/Youchenjiang/tool-scripts/releases/latest/download/ida.ps1 | iex
+  irm https://github.com/Youchenjiang/tool-scripts/releases/latest/download/ghidra.ps1 | iex
+  irm https://github.com/Youchenjiang/tool-scripts/releases/latest/download/burp.ps1 | iex
+  ```
 - **Shared Micro-Libraries (`common/lib/`)**:
   - `ps/`: `Downloader`, `JavaEnv`, `CondaEnv`, `Shortcut`, `PathScanner`, `Tui`.
   - `py/` & `js/`: Cross-domain CLI/file/retry helpers.
@@ -55,9 +65,14 @@ This repository uses a shared micro-library architecture (`common/lib/`) paired 
 ## Folder Structure
 
 ```
-Script-List/
+tool-scripts/
 ├── README.md
 ├── README.zh-TW.md
+├── ts.bat                      # Master CLI entry (Windows)
+├── ts.ps1                      # Master CLI & interactive console
+├── common/                     # Shared micro-libraries & single-file bundler
+│   ├── engine/bundle.ps1       # AST dependency resolver & polyglot .bat bundler
+│   └── lib/{ps,py,js}/         # Shared PowerShell, Python & Node.js helpers
 ├── LICENSE
 ├── .gitignore
 ├── ai/                         # Artificial Intelligence & LLM tools
@@ -99,6 +114,9 @@ Script-List/
 │   ├── local-https-cert-helper/ # Local HTTPS self-signed certificate helper
 │   ├── domain-cert-auditor/    # Automated domain asset and SSL/TLS certificate security auditor
 │   ├── cylab-challenge-exporter/ # CyLab Security Academy challenge exporter & checklist generator
+│   ├── burpsuite-pro-installer/ # Burp Suite Pro automated installer & JDK 21 pinned launcher
+│   ├── ghidra-bootstrapper/    # Ghidra 12.2 + OpenJDK 25 LTS zero-console bootstrapper
+│   ├── ida-pro-bootstrapper/   # IDA Pro 9.1 .conda + idapyswitch + idalib & patch bootstrapper
 │   └── windows-endpoint-triage/ # Windows native endpoint emergency forensic triage & threat hunting tool
 └── text/                       # Text transformation & encoding
     ├── markdown-toolkit/       # Markdown conversion, formatting, code extraction & TOC toolkit
@@ -154,6 +172,9 @@ Practical script tools categorized by function:
 - **Local HTTPS Certificate Helper** ([security/local-https-cert-helper/](security/local-https-cert-helper/)) - OpenSSL tool to quickly generate local Root CA and server certificates, with a Node.js test server. → [Details](security/local-https-cert-helper/README.md)
 - **Domain Certificate & Attack Surface Auditor** ([security/domain-cert-auditor/](security/domain-cert-auditor/)) - Automated security audit and external attack surface management (EASM) tool to enumerate subdomains, detect expired or soon-to-expire SSL/TLS certificates, and flag unencrypted plaintext HTTP transmissions. → [Details](security/domain-cert-auditor/README.md)
 - **CyLab Challenge Exporter** ([security/cylab-challenge-exporter/](security/cylab-challenge-exporter/)) - Export all challenges from CyLab Security Academy (picoCTF) and generate progress checklists. → [Details](security/cylab-challenge-exporter/README.md)
+- **Burp Suite Pro Installer** ([security/burpsuite-pro-installer/](security/burpsuite-pro-installer/)) - Automated Burp Suite Pro setup with aria2c acceleration, JDK 21 isolation, zero-console `javaw.exe` launcher, and dual shortcuts. → [Details](security/burpsuite-pro-installer/README.md)
+- **Ghidra 12.2 Bootstrapper** ([security/ghidra-bootstrapper/](security/ghidra-bootstrapper/)) - Automated Ghidra 12.2 + Adoptium OpenJDK 25 LTS installer with UTF-8 No BOM `launch.properties`, zero-console VBS wrapper, and dual shortcuts. → [Details](security/ghidra-bootstrapper/README.md)
+- **IDA Pro 9.1 Bootstrapper** ([security/ida-pro-bootstrapper/](security/ida-pro-bootstrapper/)) - Automated IDA Pro 9.1 setup with registry/multi-drive discovery, isolated `.conda` Python 3.11, `idapyswitch`, `idalib`, and dual shortcuts. → [Details](security/ida-pro-bootstrapper/README.md)
 - **Windows Endpoint Forensic Triage** ([security/windows-endpoint-triage/](security/windows-endpoint-triage/)) - Native Windows PowerShell incident response triage suite covering live triage, automated watcher daemon with incident snapshots, retrospective historical forensics, and native 3-pillar autostart item management. → [Details](security/windows-endpoint-triage/README.md)
 
 ### 📝 Text & Encoding
@@ -177,7 +198,17 @@ Practical script tools categorized by function:
 1. Clone the repository:
 
 ```bash
-git clone https://github.com/Youchenjiang/Script-List.git
+git clone https://github.com/Youchenjiang/tool-scripts.git
+cd tool-scripts
+```
+
+2. Run any tool with automatic environment provisioning via `ts.bat`:
+
+```powershell
+.\ts.bat doctor
+.\ts.bat run ida
+.\ts.bat run pdf-contrast-enhancer scan.pdf
+```
 cd Script-List
 ```
 
