@@ -32,6 +32,9 @@ $global:ToolsDir = if ($ToolsDir) {
 }
 Set-SavedAppPath -AppName "RemoteDesktop" -Path $global:ToolsDir | Out-Null
 
+$__savedAppBase = Get-SavedAppPath -AppName "RemoteAppBase"
+$global:AppBaseDir = if ($__savedAppBase) { $__savedAppBase } else { "C:\MyAPP\Tool" }
+
 function Add-UserPathEntry {
     param([string]$DirPath)
     if (-not $DirPath) { return }
@@ -73,13 +76,20 @@ function Install-ViaWingetOrUrl {
         [string]$DisplayName,
         [string]$WingetId,
         [string]$FallbackUrl,
-        [string]$FallbackFilename
+        [string]$FallbackFilename,
+        [string]$Location = ""
     )
 
     $winget = Get-Command "winget.exe" -ErrorAction SilentlyContinue
     if ($winget -and $WingetId) {
         Write-TuiStep "正在透過 winget 安裝 $DisplayName ($WingetId)..."
-        & $winget.Source install --id $WingetId -e --accept-source-agreements --accept-package-agreements
+        $wingetArgs = @("install", "--id", $WingetId, "-e", "--accept-source-agreements", "--accept-package-agreements")
+        if ($Location) {
+            if (-not (Test-Path $Location)) { New-Item -ItemType Directory -Path $Location -Force | Out-Null }
+            $wingetArgs += @("--location", $Location)
+            Write-TuiStep "指定安裝路徑：$Location"
+        }
+        & $winget.Source @wingetArgs
         if ($LASTEXITCODE -eq 0) {
             Write-TuiInfo "$DisplayName 安裝完成！"
             return $true
@@ -147,7 +157,8 @@ function Install-Tailscale {
 }
 
 function Install-Sunshine {
-    $ok = Install-ViaWingetOrUrl -DisplayName "Sunshine" -WingetId "LizardByte.Sunshine" -FallbackUrl "" -FallbackFilename ""
+    $loc = Join-Path $global:AppBaseDir "Sunshine"
+    $ok = Install-ViaWingetOrUrl -DisplayName "Sunshine" -WingetId "LizardByte.Sunshine" -FallbackUrl "" -FallbackFilename "" -Location $loc
     if (-not $ok) {
         $installer = Install-GitHubLatestAsset -DisplayName "Sunshine" -Repo "LizardByte/Sunshine" -AssetPattern "*windows*installer*.exe"
         if ($installer) { Start-Process $installer -Wait }
@@ -155,7 +166,8 @@ function Install-Sunshine {
 }
 
 function Install-Moonlight {
-    $ok = Install-ViaWingetOrUrl -DisplayName "Moonlight" -WingetId "MoonlightGameStreamingProject.Moonlight" -FallbackUrl "" -FallbackFilename ""
+    $loc = Join-Path $global:AppBaseDir "Moonlight Game Streaming"
+    $ok = Install-ViaWingetOrUrl -DisplayName "Moonlight" -WingetId "MoonlightGameStreamingProject.Moonlight" -FallbackUrl "" -FallbackFilename "" -Location $loc
     if (-not $ok) {
         $installer = Install-GitHubLatestAsset -DisplayName "Moonlight" -Repo "moonlight-stream/moonlight-qt" -AssetPattern "*Setup*x64.exe"
         if ($installer) { Start-Process $installer -Wait }
@@ -198,7 +210,8 @@ function Install-MultiMonitorTool {
 }
 
 function Install-LocalSend {
-    Install-ViaWingetOrUrl -DisplayName "LocalSend" -WingetId "LocalSend.LocalSend" -FallbackUrl "" -FallbackFilename "" | Out-Null
+    $loc = Join-Path $global:AppBaseDir "LocalSend"
+    Install-ViaWingetOrUrl -DisplayName "LocalSend" -WingetId "LocalSend.LocalSend" -FallbackUrl "" -FallbackFilename "" -Location $loc | Out-Null
 }
 
 function Invoke-HostFullSetup {
