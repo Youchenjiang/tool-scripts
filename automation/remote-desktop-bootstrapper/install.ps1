@@ -47,6 +47,15 @@ function Add-UserPathEntry {
     }
 }
 
+function Remove-UserPathEntry {
+    param([string]$DirPath)
+    if (-not $DirPath) { return }
+    $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+    if (-not $userPath) { return }
+    $parts = $userPath -split ';' | Where-Object { $_ -and ($_ -ne $DirPath) }
+    [Environment]::SetEnvironmentVariable("Path", ($parts -join ';'), "User")
+}
+
 function Find-RemoteComponent {
     param(
         [string]$AppKey,
@@ -214,6 +223,71 @@ function Install-LocalSend {
     Install-ViaWingetOrUrl -DisplayName "LocalSend" -WingetId "LocalSend.LocalSend" -FallbackUrl "" -FallbackFilename "" -Location $loc | Out-Null
 }
 
+function Uninstall-ViaWinget {
+    param([string]$DisplayName, [string]$WingetId, [string]$AppKey = "")
+    $winget = Get-Command "winget.exe" -ErrorAction SilentlyContinue
+    if ($winget -and $WingetId) {
+        Write-TuiStep "正在透過 winget 解除安裝 $DisplayName ($WingetId)..."
+        & $winget.Source uninstall --id $WingetId -e --accept-source-agreements
+        if ($LASTEXITCODE -eq 0) {
+            if ($AppKey) { Remove-SavedAppPath -AppName $AppKey | Out-Null }
+            Write-TuiInfo "$DisplayName 已解除安裝！"
+            return $true
+        }
+        Write-TuiWarn "winget 解除安裝未完成 (可能尚未安裝，Exit $LASTEXITCODE)。"
+    } else {
+        Write-TuiErr "找不到 winget.exe，請透過 Windows「已安裝的應用程式」手動移除 $DisplayName。"
+    }
+    return $false
+}
+
+function Remove-MultiMonitorTool {
+    $exePath = Join-Path $global:ToolsDir "MultiMonitorTool.exe"
+    if (Test-Path $exePath) {
+        Remove-Item $exePath -Force -ErrorAction SilentlyContinue
+        Write-TuiInfo "已刪除 $exePath"
+    }
+    Remove-UserPathEntry -DirPath $global:ToolsDir
+    Write-TuiInfo "已自使用者 PATH 移除 $global:ToolsDir"
+}
+
+function Invoke-UninstallMenu {
+    Write-TuiBanner -Title "解除安裝 / 清理遠端桌面組件"
+    Write-Host "  [1] 解除安裝全部被控端組件 (Sunshine + VDD + MultiMonitorTool)" -ForegroundColor Yellow
+    Write-Host "  [2] 解除安裝全部主控端組件 (Moonlight + LocalSend)" -ForegroundColor Yellow
+    Write-Host "  [3] 單獨移除：Sunshine" -ForegroundColor White
+    Write-Host "  [4] 單獨移除：Moonlight" -ForegroundColor White
+    Write-Host "  [5] 單獨移除：Tailscale" -ForegroundColor White
+    Write-Host "  [6] 單獨移除：Virtual Display Driver" -ForegroundColor White
+    Write-Host "  [7] 單獨移除：MultiMonitorTool (並清理 User PATH)" -ForegroundColor White
+    Write-Host "  [8] 單獨移除：LocalSend" -ForegroundColor White
+    Write-Host "  [0] 返回主選單" -ForegroundColor Gray
+    $sub = (Read-Host "請選擇要解除安裝的項目 [0-8]").Trim()
+    switch ($sub) {
+        "1" {
+            Uninstall-ViaWinget "Sunshine" "LizardByte.Sunshine" "Sunshine" | Out-Null
+            Uninstall-ViaWinget "Virtual Display Driver" "VirtualDrivers.Virtual-Display-Driver" | Out-Null
+            Remove-MultiMonitorTool
+            $rmTs = Read-Host "是否一併解除安裝 Tailscale？(y/N)"
+            if ($rmTs -match "^[yY]") { Uninstall-ViaWinget "Tailscale" "Tailscale.Tailscale" "Tailscale" | Out-Null }
+        }
+        "2" {
+            Uninstall-ViaWinget "Moonlight" "MoonlightGameStreamingProject.Moonlight" "Moonlight" | Out-Null
+            Uninstall-ViaWinget "LocalSend" "LocalSend.LocalSend" "LocalSend" | Out-Null
+            $rmTs = Read-Host "是否一併解除安裝 Tailscale？(y/N)"
+            if ($rmTs -match "^[yY]") { Uninstall-ViaWinget "Tailscale" "Tailscale.Tailscale" "Tailscale" | Out-Null }
+        }
+        "3" { Uninstall-ViaWinget "Sunshine" "LizardByte.Sunshine" "Sunshine" | Out-Null }
+        "4" { Uninstall-ViaWinget "Moonlight" "MoonlightGameStreamingProject.Moonlight" "Moonlight" | Out-Null }
+        "5" { Uninstall-ViaWinget "Tailscale" "Tailscale.Tailscale" "Tailscale" | Out-Null }
+        "6" { Uninstall-ViaWinget "Virtual Display Driver" "VirtualDrivers.Virtual-Display-Driver" | Out-Null }
+        "7" { Remove-MultiMonitorTool }
+        "8" { Uninstall-ViaWinget "LocalSend" "LocalSend.LocalSend" "LocalSend" | Out-Null }
+        "0" { return }
+        default { Write-TuiErr "無效選項。" }
+    }
+}
+
 function Invoke-HostFullSetup {
     Write-TuiStep "開始被控端 (Host) 完整配置：Tailscale + Sunshine + 虛擬螢幕 + MultiMonitorTool"
     Install-Tailscale
@@ -303,5 +377,6 @@ Invoke-TuiMenuLoop -Title "低延遲遠端桌面一鍵部署工具箱 (Tailscale
             Set-SavedAppPath -AppName "RemoteDesktop" -Path $global:ToolsDir | Out-Null
             Write-TuiInfo "已切換並記憶目錄至：$global:ToolsDir"
         }
-    } }
+    } },
+    @{ Key = "9"; Label = "解除安裝 / 清理遠端桌面組件 (Sunshine / Moonlight / VDD / Tailscale)"; Color = "Red"; Action = { Invoke-UninstallMenu } }
 )
