@@ -1,11 +1,13 @@
 ﻿# ==============================================================================
 # @tool-id: remote-desktop
-# @version: 1.0.0
-# @use: Downloader, Shortcut, Tui
+# @version: 1.1.0
+# @use: Downloader, PathScanner, Shortcut, Tui
 # Remote Desktop Bootstrapper (Tailscale + Sunshine + Moonlight + VDD + MultiMonitorTool)
 # ==============================================================================
 [CmdletBinding()]
-param()
+param(
+    [string]$ToolsDir = ""
+)
 
 $OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -14,13 +16,33 @@ $ScriptDir = if ($PSScriptRoot) { $PSScriptRoot } elseif ($env:TS_POLYGLOT_DIR) 
 
 #region CommonLibLoader
 $__repoRoot = Split-Path -Parent (Split-Path -Parent $ScriptDir)
-foreach ($__mod in @("Downloader", "Shortcut", "Tui")) {
+foreach ($__mod in @("Downloader", "PathScanner", "Shortcut", "Tui")) {
     $__modPath = Join-Path $__repoRoot "common\lib\ps\$__mod.ps1"
     if (Test-Path $__modPath) { . $__modPath }
 }
 #endregion CommonLibLoader
 
-$global:ToolsDir = "C:\Tools"
+$__savedDir = Get-SavedAppPath -AppName "RemoteDesktop"
+$global:ToolsDir = if ($ToolsDir) {
+    $ToolsDir.Trim().Trim('"')
+} elseif ($__savedDir) {
+    $__savedDir
+} else {
+    "C:\MyAPP\Tools\Remote"
+}
+Set-SavedAppPath -AppName "RemoteDesktop" -Path $global:ToolsDir | Out-Null
+
+function Add-UserPathEntry {
+    param([string]$DirPath)
+    if (-not $DirPath) { return }
+    $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+    if (-not $userPath) { $userPath = "" }
+    $parts = $userPath -split ';' | Where-Object { $_ }
+    if ($parts -notcontains $DirPath) {
+        [Environment]::SetEnvironmentVariable("Path", "$DirPath;$userPath", "User")
+        Write-TuiInfo "已將 $DirPath 加入使用者 PATH"
+    }
+}
 
 function Test-CommandOrPath {
     param([string]$CmdName, [string[]]$CandidatePaths)
@@ -155,6 +177,7 @@ function Install-MultiMonitorTool {
     if (Invoke-ResilientDownload -Url $url -OutFile $zipPath -MinBytes (50 * 1024)) {
         Expand-ArchiveFast -ArchivePath $zipPath -DestinationPath $global:ToolsDir | Out-Null
         if (Test-Path $exePath) {
+            Add-UserPathEntry -DirPath $global:ToolsDir
             Write-TuiInfo "MultiMonitorTool 部署完成：$exePath"
         }
     }
@@ -204,14 +227,15 @@ function Invoke-NetworkAndPrivacyHelper {
         & $dxgi
     }
 
+    $mmExe = Join-Path $global:ToolsDir "MultiMonitorTool.exe"
     Write-Host "`n【 Sunshine 防窺指令範本 (Do / Undo Command) 】" -ForegroundColor Cyan
     Write-Host "  (假設實體螢幕為 DISPLAY1, DISPLAY2，虛擬螢幕為 DISPLAY3，請依上方實際編號替換)" -ForegroundColor DarkGray
-    Write-Host "  1. Do   : C:\Tools\MultiMonitorTool.exe /enable \\.\DISPLAY3" -ForegroundColor White
-    Write-Host "     Undo : C:\Tools\MultiMonitorTool.exe /enable \\.\DISPLAY1 \\.\DISPLAY2" -ForegroundColor Gray
-    Write-Host "  2. Do   : C:\Tools\MultiMonitorTool.exe /SetPrimary \\.\DISPLAY3" -ForegroundColor White
-    Write-Host "     Undo : C:\Tools\MultiMonitorTool.exe /SetPrimary \\.\DISPLAY1" -ForegroundColor Gray
-    Write-Host "  3. Do   : C:\Tools\MultiMonitorTool.exe /disable \\.\DISPLAY1 \\.\DISPLAY2" -ForegroundColor White
-    Write-Host "     Undo : C:\Tools\MultiMonitorTool.exe /disable \\.\DISPLAY3" -ForegroundColor Gray
+    Write-Host "  1. Do   : $mmExe /enable \\.\DISPLAY3" -ForegroundColor White
+    Write-Host "     Undo : $mmExe /enable \\.\DISPLAY1 \\.\DISPLAY2" -ForegroundColor Gray
+    Write-Host "  2. Do   : $mmExe /SetPrimary \\.\DISPLAY3" -ForegroundColor White
+    Write-Host "     Undo : $mmExe /SetPrimary \\.\DISPLAY1" -ForegroundColor Gray
+    Write-Host "  3. Do   : $mmExe /disable \\.\DISPLAY1 \\.\DISPLAY2" -ForegroundColor White
+    Write-Host "     Undo : $mmExe /disable \\.\DISPLAY3" -ForegroundColor Gray
 }
 
 Invoke-TuiMenuLoop -Title "低延遲遠端桌面一鍵部署工具箱 (Tailscale + Sunshine + Moonlight)" -GetStatusItems {
@@ -227,18 +251,27 @@ Invoke-TuiMenuLoop -Title "低延遲遠端桌面一鍵部署工具箱 (Tailscale
     $localSend = Test-CommandOrPath "localsend_app.exe" @("C:\Program Files\LocalSend\localsend_app.exe", "$env:LOCALAPPDATA\Programs\LocalSend\localsend_app.exe")
 
     @(
+        @{ Label = "工具目錄"; Value = $global:ToolsDir; Color = "Cyan" },
         @{ Label = "Tailscale"; Value = $(if ($tsExe) { "[已安裝] $(if ($tsIp) { "IP: $tsIp" } else { '未登入/未連線' })" } else { "[未安裝]" }); Color = $(if ($tsIp) { "Green" } elseif ($tsExe) { "Yellow" } else { "Red" }) },
         @{ Label = "Sunshine"; Value = $(if ($sunshineExe) { "[已安裝] Service: $(if ($sunshineSvc) { $sunshineSvc.Status } else { '未註冊服務' })" } else { "[未安裝]" }); Color = $(if ($sunshineSvc -and $sunshineSvc.Status -eq 'Running') { "Green" } elseif ($sunshineExe) { "Yellow" } else { "Gray" }) },
         @{ Label = "Moonlight"; Value = $(if ($moonlightExe) { "[已安裝] 主控端就緒" } else { "[未安裝]" }); Color = $(if ($moonlightExe) { "Green" } else { "Gray" }) },
-        @{ Label = "MultiMonitor"; Value = $(if ($mmTool) { "[已就緒] C:\Tools\MultiMonitorTool.exe" } else { "[未下載] 防窺切螢幕用" }); Color = $(if ($mmTool) { "Green" } else { "Gray" }) },
+        @{ Label = "MultiMonitor"; Value = $(if ($mmTool) { "[已就緒] $(Join-Path $global:ToolsDir 'MultiMonitorTool.exe')" } else { "[未下載] 防窺切螢幕用" }); Color = $(if ($mmTool) { "Green" } else { "Gray" }) },
         @{ Label = "LocalSend"; Value = $(if ($localSend) { "[已安裝] 跨機剪貼簿/傳檔" } else { "[未安裝] (可選)" }); Color = $(if ($localSend) { "Green" } else { "Gray" }) }
     )
 } -Options @(
     @{ Key = "1"; Label = "被控端一鍵部署 (Host：Tailscale + Sunshine + 防窺螢幕工具)"; Color = "Cyan"; Action = { Invoke-HostFullSetup } },
     @{ Key = "2"; Label = "主控端一鍵部署 (Client：Tailscale + Moonlight + LocalSend)"; Color = "Cyan"; Action = { Invoke-ClientFullSetup } },
     @{ Key = "3"; Label = "單獨補裝：Virtual Display Driver (虛擬防窺螢幕驅動)"; Color = "White"; Action = { Install-VirtualDisplayDriver } },
-    @{ Key = "4"; Label = "單獨補裝：MultiMonitorTool (C:\Tools\MultiMonitorTool.exe)"; Color = "White"; Action = { Install-MultiMonitorTool } },
+    @{ Key = "4"; Label = "單獨補裝：MultiMonitorTool (部署至預設工具目錄)"; Color = "White"; Action = { Install-MultiMonitorTool } },
     @{ Key = "5"; Label = "單獨補裝：LocalSend (跨設備文字剪貼簿與檔案互傳)"; Color = "White"; Action = { Install-LocalSend } },
     @{ Key = "6"; Label = "診斷連線 (tailscale status) 與產生防窺螢幕指令"; Color = "Yellow"; Action = { Invoke-NetworkAndPrivacyHelper } },
-    @{ Key = "7"; Label = "開啟 Sunshine 管理後台 (https://localhost:47990)"; Color = "Green"; Action = { Start-Process "https://localhost:47990" } }
+    @{ Key = "7"; Label = "開啟 Sunshine 管理後台 (https://localhost:47990)"; Color = "Green"; Action = { Start-Process "https://localhost:47990" } },
+    @{ Key = "8"; Label = "變更 / 重新指定可攜工具目錄 (記憶於 HKCU)"; Color = "Yellow"; Action = {
+        $custom = Read-Host "請輸入新的工具目錄 (目前: $global:ToolsDir)"
+        if ($custom) {
+            $global:ToolsDir = $custom.Trim().Trim('"')
+            Set-SavedAppPath -AppName "RemoteDesktop" -Path $global:ToolsDir | Out-Null
+            Write-TuiInfo "已切換並記憶目錄至：$global:ToolsDir"
+        }
+    } }
 )
