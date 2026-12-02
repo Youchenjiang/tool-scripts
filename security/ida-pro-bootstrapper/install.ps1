@@ -182,7 +182,8 @@ Invoke-TuiMenuLoop -Title "IDA Professional 9.1 一鍵自動化維護工具箱" 
         $custom = Read-Host "請輸入新的 IDA 安裝目錄"
         if ($custom -and (Test-Path (Join-Path $custom.Trim().Trim('"') "ida.exe"))) {
             $global:IdaInstallDir = (Resolve-Path $custom.Trim().Trim('"')).Path
-            Write-TuiInfo "已切換目錄至：$global:IdaInstallDir"
+            Set-SavedAppPath -AppName "IDA Pro 9.1" -Path $global:IdaInstallDir | Out-Null
+            Write-TuiInfo "已切換並記憶目錄至：$global:IdaInstallDir"
         } else {
             Write-TuiErr "指定目錄不存在或未包含 ida.exe！"
         }
