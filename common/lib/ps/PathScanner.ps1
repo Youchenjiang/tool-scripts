@@ -1,20 +1,70 @@
 ﻿# ==============================================================================
 # Common Micro-Library: PathScanner
-# Provides deep Windows 32/64-bit Uninstall registry scanning, custom registry
-# key probing, multi-drive heuristic discovery, and interactive path prompting.
+# Provides per-app HKCU path persistence, Windows 32/64-bit Uninstall registry
+# scanning, custom registry probing, multi-drive discovery, and prompting.
 # ==============================================================================
+
+$script:TsPathsRegKey = "HKCU:\Software\tool-scripts\Paths"
+
+function Get-SavedAppPath {
+    <#
+    .SYNOPSIS
+        Reads a previously saved per-app directory from HKCU:\Software\tool-scripts\Paths.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$AppName
+    )
+
+    try {
+        if (Test-Path $script:TsPathsRegKey) {
+            $item = Get-ItemProperty -Path $script:TsPathsRegKey -Name $AppName -ErrorAction SilentlyContinue
+            if ($item -and $item.$AppName) {
+                return $item.$AppName
+            }
+        }
+    } catch { }
+    return $null
+}
+
+function Set-SavedAppPath {
+    <#
+    .SYNOPSIS
+        Persists an app directory to HKCU:\Software\tool-scripts\Paths (no admin required).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$AppName,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Path
+    )
+
+    try {
+        if (-not (Test-Path $script:TsPathsRegKey)) {
+            New-Item -Path $script:TsPathsRegKey -Force | Out-Null
+        }
+        Set-ItemProperty -Path $script:TsPathsRegKey -Name $AppName -Value $Path -Force
+        return $true
+    } catch {
+        return $false
+    }
+}
 
 function Find-InstalledAppPath {
     <#
     .SYNOPSIS
-        Probes explicit path, script dir, Windows Uninstall registry, custom registry keys,
-        and all fixed drives for a directory containing MarkerFile.
+        Probes explicit path, saved HKCU path, script dir, Windows Uninstall registry,
+        custom registry keys, and all fixed drives for a directory containing MarkerFile.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
         [string]$MarkerFile,
 
+        [string]$AppName = "",
         [string]$OverridePath = "",
         [string]$ScriptDir = "",
         [string]$RegistryDisplayPattern = "",
@@ -30,12 +80,20 @@ function Find-InstalledAppPath {
         }
     }
 
-    # 2. Current script directory
+    # 2. Previously saved per-app HKCU path
+    if ($AppName) {
+        $saved = Get-SavedAppPath -AppName $AppName
+        if ($saved -and (Test-Path (Join-Path $saved $MarkerFile))) {
+            return (Resolve-Path $saved).Path
+        }
+    }
+
+    # 3. Current script directory
     if ($ScriptDir -and (Test-Path (Join-Path $ScriptDir $MarkerFile))) {
         return (Resolve-Path $ScriptDir).Path
     }
 
-    # 3. Windows Uninstall Registry (64-bit, 32-bit WOW6432Node, HKCU)
+    # 4. Windows Uninstall Registry (64-bit, 32-bit WOW6432Node, HKCU)
     if ($RegistryDisplayPattern) {
         $uninstallRoots = @(
             "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*",
@@ -58,7 +116,7 @@ function Find-InstalledAppPath {
         }
     }
 
-    # 4. Custom registry keys (e.g., HKCU:\Software\Hex-Rays\IDA -> InputDirectory)
+    # 5. Custom registry keys (e.g., HKCU:\Software\Hex-Rays\IDA -> InputDirectory)
     foreach ($entry in $CustomRegistryKeys) {
         $regObj = Get-ItemProperty $entry.Path -ErrorAction SilentlyContinue
         if ($regObj -and $entry.ValueName) {
@@ -69,7 +127,7 @@ function Find-InstalledAppPath {
         }
     }
 
-    # 5. Multi-drive heuristic directory scan
+    # 6. Multi-drive heuristic directory scan
     $drives = [System.IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady } | Select-Object -ExpandProperty RootDirectory
     $subContainers = @("", "Program Files", "Program Files (x86)", "MyAPP\Sec", "Tools", "Sec")
 
@@ -96,7 +154,8 @@ function Find-InstalledAppPath {
 function Resolve-AppDirectory {
     <#
     .SYNOPSIS
-        Finds an application directory automatically or prompts the user interactively.
+        Finds an application directory automatically or prompts the user interactively,
+        persisting the resolved path in HKCU:\Software\tool-scripts\Paths.
     #>
     [CmdletBinding()]
     param(
@@ -115,6 +174,7 @@ function Resolve-AppDirectory {
 
     $found = Find-InstalledAppPath `
         -MarkerFile $MarkerFile `
+        -AppName $AppName `
         -OverridePath $OverridePath `
         -ScriptDir $ScriptDir `
         -RegistryDisplayPattern $RegistryDisplayPattern `
@@ -122,6 +182,7 @@ function Resolve-AppDirectory {
         -DirNamePatterns $DirNamePatterns
 
     if ($found) {
+        Set-SavedAppPath -AppName $AppName -Path $found | Out-Null
         return $found
     }
 
@@ -134,7 +195,9 @@ function Resolve-AppDirectory {
         }
         $custom = $custom.Trim().Trim('"')
         if (Test-Path (Join-Path $custom $MarkerFile)) {
-            return (Resolve-Path $custom).Path
+            $resolved = (Resolve-Path $custom).Path
+            Set-SavedAppPath -AppName $AppName -Path $resolved | Out-Null
+            return $resolved
         }
         Write-Host "  [X] 錯誤：在 '$custom' 中找不到 $MarkerFile，請重新確認！" -ForegroundColor Red
     }
