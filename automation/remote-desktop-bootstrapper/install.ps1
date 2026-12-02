@@ -265,18 +265,6 @@ function Install-LocalSend {
     Install-ViaWingetOrUrl -DisplayName "LocalSend" -WingetId "LocalSend.LocalSend" -FallbackUrl "" -FallbackFilename "" -Location $loc | Out-Null
 }
 
-function Install-KdeConnect {
-    $loc = Join-Path $global:AppBaseDir "KDE Connect"
-    $ok = Install-ViaWingetOrUrl -DisplayName "KDE Connect" -WingetId "KDE.KDEConnect" -FallbackUrl "" -FallbackFilename "" -Location $loc
-    if ($ok) {
-        $kdeExe = Find-RemoteComponent -AppKey "KDEConnect" -ExeName "bin\kdeconnect-indicator.exe" -RegistryDisplayPattern "*KDE Connect*" -DirNamePatterns @("*KDE*Connect*")
-        if ($kdeExe -and -not (Get-Process "kdeconnectd", "kdeconnect-indicator" -ErrorAction SilentlyContinue)) {
-            Start-Process $kdeExe
-            Write-TuiInfo "已於背景啟動 KDE Connect！"
-        }
-    }
-}
-
 function Install-Ditto {
     $loc = Join-Path $global:AppBaseDir "Ditto"
     $ok = Install-ViaWingetOrUrl -DisplayName "Ditto" -WingetId "Ditto.Ditto" -FallbackUrl "" -FallbackFilename "" -Location $loc
@@ -347,8 +335,6 @@ function Get-RemoteComponentStates {
     }
 
     $localSend = Find-RemoteComponent -AppKey "LocalSend" -ExeName "localsend_app.exe" -RegistryDisplayPattern "*LocalSend*" -DirNamePatterns @("*LocalSend*")
-    $kdeConnect = Find-RemoteComponent -AppKey "KDEConnect" -ExeName "bin\kdeconnect-indicator.exe" -RegistryDisplayPattern "*KDE Connect*" -DirNamePatterns @("*KDE*Connect*")
-    $kdeRunning = [bool](Get-Process "kdeconnectd", "kdeconnect-indicator" -ErrorAction SilentlyContinue)
     $dittoExe = Find-RemoteComponent -AppKey "Ditto" -ExeName "Ditto.exe" -RegistryDisplayPattern "*Ditto*" -DirNamePatterns @("*Ditto*")
     $dittoRunning = [bool](Get-Process "Ditto" -ErrorAction SilentlyContinue)
 
@@ -382,9 +368,6 @@ function Get-RemoteComponentStates {
         VddOk             = $vddInstalled
         MmToolOk          = $mmTool
         LocalSendOk       = [bool]$localSend
-        KdeConnectExe     = $kdeConnect
-        KdeConnectOk      = [bool]$kdeConnect
-        KdeConnectRunning = $kdeRunning
         DittoExe          = $dittoExe
         DittoOk           = [bool]$dittoExe
         DittoRunning      = $dittoRunning
@@ -400,7 +383,6 @@ function Invoke-InstallSingleMenu {
         @{ Installed = $st.VddOk;       Label = "Virtual Display Driver (虛擬防窺螢幕驅動)"; Action = { Install-VirtualDisplayDriver } },
         @{ Installed = $st.MmToolOk;     Label = "MultiMonitorTool (多螢幕防窺切換工具)"; Action = { Confirm-InstallLocations -IncludeAppBase $false -IncludeToolsDir $true; Install-MultiMonitorTool } },
         @{ Installed = $st.DittoOk;      Label = "Ditto (Windows 跨機 IP 直連自動剪貼簿同步，推薦)"; Action = { Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false; Install-Ditto } },
-        @{ Installed = $st.KdeConnectOk; Label = "KDE Connect (同區網背景剪貼簿同步)"; Action = { Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false; Install-KdeConnect } },
         @{ Installed = $st.LocalSendOk;  Label = "LocalSend (跨機手動傳送文字與檔案)"; Action = { Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false; Install-LocalSend } }
     )
     $missing = @($catalog | Where-Object { -not $_.Installed })
@@ -462,7 +444,6 @@ function Invoke-UninstallMenu {
     if ($st.VddOk)       { $entries.Add(@{ Label = "單獨移除：Virtual Display Driver"; Color = "White"; Action = { Uninstall-ViaWinget "Virtual Display Driver" "VirtualDrivers.Virtual-Display-Driver" | Out-Null } }) }
     if ($st.MmToolOk)     { $entries.Add(@{ Label = "單獨移除：MultiMonitorTool (並清理 User PATH)"; Color = "White"; Action = { Remove-MultiMonitorTool } }) }
     if ($st.DittoOk)      { $entries.Add(@{ Label = "單獨移除：Ditto"; Color = "White"; Action = { Uninstall-ViaWinget "Ditto" "Ditto.Ditto" "Ditto" | Out-Null } }) }
-    if ($st.KdeConnectOk) { $entries.Add(@{ Label = "單獨移除：KDE Connect"; Color = "White"; Action = { Uninstall-ViaWinget "KDE Connect" "KDE.KDEConnect" "KDEConnect" | Out-Null } }) }
     if ($st.LocalSendOk)  { $entries.Add(@{ Label = "單獨移除：LocalSend"; Color = "White"; Action = { Uninstall-ViaWinget "LocalSend" "LocalSend.LocalSend" "LocalSend" | Out-Null } }) }
 
     Write-TuiBanner -Title "解除安裝 / 清理已安裝組件"
@@ -525,9 +506,9 @@ function Invoke-HostFullSetup {
     if ($ans -notmatch "^[nN]") {
         Install-VirtualDisplayDriver
     }
-    $ansKde = Read-Host "是否一併安裝 KDE Connect (支援背景自動同步 Ctrl+C / Ctrl+V)？(Y/n)"
-    if ($ansKde -notmatch "^[nN]") {
-        Install-KdeConnect
+    $ansDitto = Read-Host "是否一併安裝 Ditto (支援跨 Tailscale 自動同步 Ctrl+C / Ctrl+V)？(Y/n)"
+    if ($ansDitto -notmatch "^[nN]") {
+        Install-Ditto
     }
     Write-TuiInfo "被控端組件部署完成！記得登入 Tailscale 並開啟「Run unattended」，以及打開 https://localhost:47990 初始化 Sunshine。"
 }
@@ -537,9 +518,9 @@ function Invoke-ClientFullSetup {
     Write-TuiStep "開始主控端 (Client) 完整配置：Tailscale + Moonlight"
     Install-Tailscale
     Install-Moonlight
-    $ansKde = Read-Host "是否一併安裝 KDE Connect (支援背景自動同步 Ctrl+C / Ctrl+V)？(Y/n)"
-    if ($ansKde -notmatch "^[nN]") {
-        Install-KdeConnect
+    $ansDitto = Read-Host "是否一併安裝 Ditto (支援跨 Tailscale 自動同步 Ctrl+C / Ctrl+V)？(Y/n)"
+    if ($ansDitto -notmatch "^[nN]") {
+        Install-Ditto
     }
     $ans = Read-Host "是否一併安裝 LocalSend (跨設備手動傳檔/傳字用)？(y/N)"
     if ($ans -match "^[yY]") {
@@ -761,16 +742,9 @@ function Invoke-NetworkAndPrivacyHelper {
             Write-Host "  [4] 啟動 Ditto 背景服務 (目前未啟動)" -ForegroundColor Cyan
         }
     }
-    if ($st.KdeConnectOk) {
-        if ($st.KdeConnectRunning) {
-            Write-Host "  [5] 終止 KDE Connect 背景服務 (目前運行中)" -ForegroundColor Red
-        } else {
-            Write-Host "  [5] 啟動 KDE Connect 背景服務 (目前未啟動)" -ForegroundColor Cyan
-        }
-        Write-Host "  [6] 開啟 KDE Connect 配對與設定視窗" -ForegroundColor White
-    }
     Write-Host "  [0] 返回主選單" -ForegroundColor Gray
-    $sub = (Read-Host "請選擇操作 [0-6]").Trim()
+    $maxOpt = if ($st.DittoOk) { "4" } else { "3" }
+    $sub = (Read-Host "請選擇操作 [0-$maxOpt]").Trim()
     switch ($sub) {
         "1" { Set-SunshinePrivacyMode -Enable $true }
         "2" { Set-SunshinePrivacyMode -Enable $false }
@@ -784,21 +758,6 @@ function Invoke-NetworkAndPrivacyHelper {
                 Start-Process $st.DittoExe
                 Write-TuiInfo "已於背景啟動 Ditto！"
             }
-        }
-        "5" {
-            if (-not $st.KdeConnectOk) { Write-TuiErr "尚未安裝 KDE Connect。"; return }
-            if ($st.KdeConnectRunning) {
-                Get-Process "kdeconnectd", "kdeconnect-indicator", "kdeconnect-app" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-                Write-TuiInfo "已終止 KDE Connect 背景服務。"
-            } else {
-                Start-Process $st.KdeConnectExe
-                Write-TuiInfo "已於背景啟動 KDE Connect！"
-            }
-        }
-        "6" {
-            if (-not $st.KdeConnectOk) { Write-TuiErr "尚未安裝 KDE Connect。"; return }
-            $kdeApp = Join-Path (Split-Path -Parent $st.KdeConnectExe) "kdeconnect-app.exe"
-            if (Test-Path $kdeApp) { Start-Process $kdeApp } else { Start-Process $st.KdeConnectExe }
         }
         "0" { return }
         default { Write-TuiErr "無效選項。" }
@@ -817,7 +776,6 @@ Invoke-TuiMenuLoop -Title "低延遲遠端桌面一鍵部署工具箱 (Tailscale
         @{ Label = "防窺模式"; Value = $(if ($st.PrivacyOk) { "[已啟用] Sunshine prep-cmd 已配置" } else { "[未啟用] 可於 [4] 一鍵開啟" }); Color = $(if ($st.PrivacyOk) { "Green" } else { "Yellow" }) },
         @{ Label = "MultiMonitor"; Value = $(if ($st.MmToolOk) { "[已就緒] $(Join-Path $global:ToolsDir 'MultiMonitorTool.exe')" } else { "[未下載] 防窺切螢幕用" }); Color = $(if ($st.MmToolOk) { "Green" } else { "Gray" }) },
         @{ Label = "Ditto 剪貼簿"; Value = $(if ($st.DittoOk) { if ($st.DittoRunning) { "[已安裝] 背景運行中 (支援 IP 直連同步)" } else { "[已安裝] 未啟動 (可於 [4] 啟動)" } } else { "[未安裝] (推薦，Tailscale IP 直連同步)" }); Color = $(if ($st.DittoRunning) { "Green" } elseif ($st.DittoOk) { "Yellow" } else { "Gray" }) },
-        @{ Label = "KDE Connect"; Value = $(if ($st.KdeConnectOk) { if ($st.KdeConnectRunning) { "[已安裝] 背景運行中 (同區網同步)" } else { "[已安裝] 未啟動" } } else { "[未安裝] (可選)" }); Color = $(if ($st.KdeConnectRunning) { "Green" } elseif ($st.KdeConnectOk) { "Yellow" } else { "Gray" }) },
         @{ Label = "LocalSend"; Value = $(if ($st.LocalSendOk) { "[已安裝] 跨機手動傳檔/傳字" } else { "[未安裝] (可選)" }); Color = $(if ($st.LocalSendOk) { "Green" } else { "Gray" }) }
     )
 } -Options @(
