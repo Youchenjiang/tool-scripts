@@ -360,11 +360,11 @@ function Invoke-InstallSingleMenu {
     $st = Get-RemoteComponentStates
     $catalog = @(
         @{ Installed = $st.TailscaleOk; Label = "Tailscale (虛擬區網)"; Action = { Install-Tailscale } },
-        @{ Installed = $st.SunshineOk;  Label = "Sunshine (被控端串流主程式)"; Action = { Install-Sunshine } },
-        @{ Installed = $st.MoonlightOk; Label = "Moonlight (主控端連線程式)"; Action = { Install-Moonlight } },
+        @{ Installed = $st.SunshineOk;  Label = "Sunshine (被控端串流主程式)"; Action = { Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false; Install-Sunshine } },
+        @{ Installed = $st.MoonlightOk; Label = "Moonlight (主控端連線程式)"; Action = { Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false; Install-Moonlight } },
         @{ Installed = $st.VddOk;       Label = "Virtual Display Driver (虛擬防窺螢幕驅動)"; Action = { Install-VirtualDisplayDriver } },
-        @{ Installed = $st.MmToolOk;    Label = "MultiMonitorTool (多螢幕防窺切換工具)"; Action = { Install-MultiMonitorTool } },
-        @{ Installed = $st.LocalSendOk; Label = "LocalSend (跨機文字剪貼簿與檔案互傳)"; Action = { Install-LocalSend } }
+        @{ Installed = $st.MmToolOk;    Label = "MultiMonitorTool (多螢幕防窺切換工具)"; Action = { Confirm-InstallLocations -IncludeAppBase $false -IncludeToolsDir $true; Install-MultiMonitorTool } },
+        @{ Installed = $st.LocalSendOk; Label = "LocalSend (跨機文字剪貼簿與檔案互傳)"; Action = { Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false; Install-LocalSend } }
     )
     $missing = @($catalog | Where-Object { -not $_.Installed })
 
@@ -446,7 +446,38 @@ function Invoke-UninstallMenu {
     }
 }
 
+function Confirm-InstallLocations {
+    param(
+        [bool]$IncludeAppBase = $true,
+        [bool]$IncludeToolsDir = $true
+    )
+
+    Write-Host "`n【安裝目標目錄確認】" -ForegroundColor Cyan
+    if ($IncludeAppBase)  { Write-Host "  - 應用程式目錄 (Sunshine / Moonlight / LocalSend) : $global:AppBaseDir" -ForegroundColor White }
+    if ($IncludeToolsDir) { Write-Host "  - 可攜工具目錄 (MultiMonitorTool / VDD)           : $global:ToolsDir" -ForegroundColor White }
+
+    $ans = Read-Host "是否需要變更上述安裝目錄？(y/N)"
+    if ($ans -match "^[yY]") {
+        if ($IncludeAppBase) {
+            $newApp = (Read-Host "請輸入新的應用程式基底目錄 (Enter 保留 $global:AppBaseDir)").Trim().Trim('"')
+            if ($newApp) {
+                $global:AppBaseDir = $newApp
+                Set-SavedAppPath -AppName "RemoteAppBase" -Path $global:AppBaseDir | Out-Null
+            }
+        }
+        if ($IncludeToolsDir) {
+            $newTools = (Read-Host "請輸入新的可攜工具目錄 (Enter 保留 $global:ToolsDir)").Trim().Trim('"')
+            if ($newTools) {
+                $global:ToolsDir = $newTools
+                Set-SavedAppPath -AppName "RemoteDesktop" -Path $global:ToolsDir | Out-Null
+            }
+        }
+        Write-TuiInfo "已更新並記憶目標目錄。"
+    }
+}
+
 function Invoke-HostFullSetup {
+    Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $true
     Write-TuiStep "開始被控端 (Host) 完整配置：Tailscale + Sunshine + 虛擬螢幕 + MultiMonitorTool"
     Install-Tailscale
     Install-Sunshine
@@ -459,6 +490,7 @@ function Invoke-HostFullSetup {
 }
 
 function Invoke-ClientFullSetup {
+    Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false
     Write-TuiStep "開始主控端 (Client) 完整配置：Tailscale + Moonlight"
     Install-Tailscale
     Install-Moonlight
