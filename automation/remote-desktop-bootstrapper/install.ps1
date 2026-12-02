@@ -1,0 +1,244 @@
+﻿# ==============================================================================
+# @tool-id: remote-desktop
+# @version: 1.0.0
+# @use: Downloader, Shortcut, Tui
+# Remote Desktop Bootstrapper (Tailscale + Sunshine + Moonlight + VDD + MultiMonitorTool)
+# ==============================================================================
+[CmdletBinding()]
+param()
+
+$OutputEncoding = [System.Text.Encoding]::UTF8
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+
+$ScriptDir = if ($PSScriptRoot) { $PSScriptRoot } elseif ($env:TS_POLYGLOT_DIR) { $env:TS_POLYGLOT_DIR.TrimEnd('\') } else { (Get-Location).Path }
+
+#region CommonLibLoader
+$__repoRoot = Split-Path -Parent (Split-Path -Parent $ScriptDir)
+foreach ($__mod in @("Downloader", "Shortcut", "Tui")) {
+    $__modPath = Join-Path $__repoRoot "common\lib\ps\$__mod.ps1"
+    if (Test-Path $__modPath) { . $__modPath }
+}
+#endregion CommonLibLoader
+
+$global:ToolsDir = "C:\Tools"
+
+function Test-CommandOrPath {
+    param([string]$CmdName, [string[]]$CandidatePaths)
+    $cmd = Get-Command $CmdName -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    foreach ($p in $CandidatePaths) {
+        if ($p -and (Test-Path $p)) { return $p }
+    }
+    return $null
+}
+
+function Install-ViaWingetOrUrl {
+    param(
+        [string]$DisplayName,
+        [string]$WingetId,
+        [string]$FallbackUrl,
+        [string]$FallbackFilename
+    )
+
+    $winget = Get-Command "winget.exe" -ErrorAction SilentlyContinue
+    if ($winget -and $WingetId) {
+        Write-TuiStep "正在透過 winget 安裝 $DisplayName ($WingetId)..."
+        & $winget.Source install --id $WingetId -e --accept-source-agreements --accept-package-agreements
+        if ($LASTEXITCODE -eq 0) {
+            Write-TuiInfo "$DisplayName 安裝完成！"
+            return $true
+        }
+        Write-TuiWarn "winget 安裝未成功 (Exit $LASTEXITCODE)，改用直接下載..."
+    }
+
+    if ($FallbackUrl) {
+        $tmpDir = Join-Path $env:TEMP "ts-remote-dl"
+        $outFile = Join-Path $tmpDir $FallbackFilename
+        Write-TuiStep "正在下載 $DisplayName 安裝檔..."
+        if (Invoke-ResilientDownload -Url $FallbackUrl -OutFile $outFile -MinBytes (1024 * 1024)) {
+            Write-TuiStep "正在啟動 $DisplayName 安裝程式..."
+            Start-Process $outFile -Wait
+            return $true
+        }
+    }
+    Write-TuiErr "$DisplayName 安裝失敗，請手動確認網路或權限。"
+    return $false
+}
+
+function Install-GitHubLatestAsset {
+    param(
+        [string]$DisplayName,
+        [string]$Repo,
+        [string]$AssetPattern,
+        [string]$DestDir = ""
+    )
+
+    Write-TuiStep "正在查詢 $Repo 最新版本 ($DisplayName)..."
+    try {
+        $headers = @{ "User-Agent" = "tool-scripts-bootstrapper" }
+        $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers $headers
+        $asset = $release.assets | Where-Object { $_.name -like $AssetPattern } | Select-Object -First 1
+        if (-not $asset) {
+            Write-TuiErr "找不到符合 $AssetPattern 的資產。"
+            return $null
+        }
+
+        $tmpDir = Join-Path $env:TEMP "ts-remote-dl"
+        $outFile = Join-Path $tmpDir $asset.name
+        Write-TuiStep "正在下載 $($asset.name) ($([math]::Round($asset.size / 1MB, 1)) MB)..."
+        if (-not (Invoke-ResilientDownload -Url $asset.browser_download_url -OutFile $outFile -MinBytes (100 * 1024))) {
+            return $null
+        }
+
+        if ($DestDir -and $outFile -like "*.zip") {
+            Expand-ArchiveFast -ArchivePath $outFile -DestinationPath $DestDir | Out-Null
+            Write-TuiInfo "$DisplayName 已解壓至：$DestDir"
+            return $DestDir
+        }
+        return $outFile
+    } catch {
+        Write-TuiErr "查詢或下載 $DisplayName 失敗：$($_.Exception.Message)"
+        return $null
+    }
+}
+
+function Install-Tailscale {
+    Install-ViaWingetOrUrl `
+        -DisplayName "Tailscale" `
+        -WingetId "Tailscale.Tailscale" `
+        -FallbackUrl "https://pkgs.tailscale.com/stable/tailscale-setup-latest-amd64.msi" `
+        -FallbackFilename "tailscale-setup-latest-amd64.msi" | Out-Null
+}
+
+function Install-Sunshine {
+    $ok = Install-ViaWingetOrUrl -DisplayName "Sunshine" -WingetId "LizardByte.Sunshine" -FallbackUrl "" -FallbackFilename ""
+    if (-not $ok) {
+        $installer = Install-GitHubLatestAsset -DisplayName "Sunshine" -Repo "LizardByte/Sunshine" -AssetPattern "*windows*installer*.exe"
+        if ($installer) { Start-Process $installer -Wait }
+    }
+}
+
+function Install-Moonlight {
+    $ok = Install-ViaWingetOrUrl -DisplayName "Moonlight" -WingetId "MoonlightGameStreamingProject.Moonlight" -FallbackUrl "" -FallbackFilename ""
+    if (-not $ok) {
+        $installer = Install-GitHubLatestAsset -DisplayName "Moonlight" -Repo "moonlight-stream/moonlight-qt" -AssetPattern "*Setup*x64.exe"
+        if ($installer) { Start-Process $installer -Wait }
+    }
+}
+
+function Install-VirtualDisplayDriver {
+    $vddDir = Join-Path $global:ToolsDir "VirtualDisplayDriver"
+    $res = Install-GitHubLatestAsset -DisplayName "Virtual Display Driver" -Repo "MikeTheTech/Virtual-Display-Driver" -AssetPattern "*.zip" -DestDir $vddDir
+    if (-not $res) {
+        $exe = Install-GitHubLatestAsset -DisplayName "Virtual Display Driver" -Repo "MikeTheTech/Virtual-Display-Driver" -AssetPattern "*.exe"
+        if ($exe) { Start-Process $exe -Wait }
+        return
+    }
+    $installBat = Get-ChildItem -Path $vddDir -Filter "*install*.bat" -Recurse | Select-Object -First 1
+    if ($installBat) {
+        Write-TuiWarn "已下載虛擬螢幕驅動至 $vddDir，即將開啟安裝腳本 (需管理員權限)..."
+        Start-Process "cmd.exe" -ArgumentList "/c `"$($installBat.FullName)`"" -Verb RunAs -Wait
+    } else {
+        Write-TuiInfo "虛擬螢幕驅動已下載至 $vddDir，請依目錄內說明執行驅動安裝。"
+    }
+}
+
+function Install-MultiMonitorTool {
+    $exePath = Join-Path $global:ToolsDir "MultiMonitorTool.exe"
+    if (Test-Path $exePath) {
+        Write-TuiInfo "MultiMonitorTool.exe 已就緒：$exePath"
+        return
+    }
+    $url = "https://www.nirsoft.net/utils/multimonitortool-x64.zip"
+    $zipPath = Join-Path $env:TEMP "ts-remote-dl\multimonitortool-x64.zip"
+    Write-TuiStep "正在從 NirSoft 下載 MultiMonitorTool (x64)..."
+    if (Invoke-ResilientDownload -Url $url -OutFile $zipPath -MinBytes (50 * 1024)) {
+        Expand-ArchiveFast -ArchivePath $zipPath -DestinationPath $global:ToolsDir | Out-Null
+        if (Test-Path $exePath) {
+            Write-TuiInfo "MultiMonitorTool 部署完成：$exePath"
+        }
+    }
+}
+
+function Install-LocalSend {
+    Install-ViaWingetOrUrl -DisplayName "LocalSend" -WingetId "LocalSend.LocalSend" -FallbackUrl "" -FallbackFilename "" | Out-Null
+}
+
+function Invoke-HostFullSetup {
+    Write-TuiStep "開始被控端 (Host) 完整配置：Tailscale + Sunshine + 虛擬螢幕 + MultiMonitorTool"
+    Install-Tailscale
+    Install-Sunshine
+    Install-MultiMonitorTool
+    $ans = Read-Host "是否一併安裝 Virtual Display Driver (連線自動關實體螢幕防窺用)？(Y/n)"
+    if ($ans -notmatch "^[nN]") {
+        Install-VirtualDisplayDriver
+    }
+    Write-TuiInfo "被控端組件部署完成！記得登入 Tailscale 並開啟「Run unattended」，以及打開 https://localhost:47990 初始化 Sunshine。"
+}
+
+function Invoke-ClientFullSetup {
+    Write-TuiStep "開始主控端 (Client) 完整配置：Tailscale + Moonlight"
+    Install-Tailscale
+    Install-Moonlight
+    $ans = Read-Host "是否一併安裝 LocalSend (補齊跨設備剪貼簿文字/檔案互傳)？(Y/n)"
+    if ($ans -notmatch "^[nN]") {
+        Install-LocalSend
+    }
+    Write-TuiInfo "主控端組件部署完成！登入同一個 Tailscale 帳號後，在 Moonlight 輸入被控端 100.x.y.z 即可配對。"
+}
+
+function Invoke-NetworkAndPrivacyHelper {
+    Write-TuiBanner -Title "Tailscale P2P 連線與防窺螢幕診斷"
+    $tsExe = Test-CommandOrPath "tailscale.exe" @("C:\Program Files\Tailscale\tailscale.exe")
+    if ($tsExe) {
+        Write-TuiStep "Tailscale 狀態 (確認對方顯示 direct 而非 relay)："
+        & $tsExe status
+    } else {
+        Write-TuiWarn "尚未安裝 Tailscale。"
+    }
+
+    $dxgi = "C:\Program Files\Sunshine\tools\dxgi-info.exe"
+    if (Test-Path $dxgi) {
+        Write-Host "`n"
+        Write-TuiStep "Sunshine 偵測到的顯示器列表 (dxgi-info.exe)："
+        & $dxgi
+    }
+
+    Write-Host "`n【 Sunshine 防窺指令範本 (Do / Undo Command) 】" -ForegroundColor Cyan
+    Write-Host "  (假設實體螢幕為 DISPLAY1, DISPLAY2，虛擬螢幕為 DISPLAY3，請依上方實際編號替換)" -ForegroundColor DarkGray
+    Write-Host "  1. Do   : C:\Tools\MultiMonitorTool.exe /enable \\.\DISPLAY3" -ForegroundColor White
+    Write-Host "     Undo : C:\Tools\MultiMonitorTool.exe /enable \\.\DISPLAY1 \\.\DISPLAY2" -ForegroundColor Gray
+    Write-Host "  2. Do   : C:\Tools\MultiMonitorTool.exe /SetPrimary \\.\DISPLAY3" -ForegroundColor White
+    Write-Host "     Undo : C:\Tools\MultiMonitorTool.exe /SetPrimary \\.\DISPLAY1" -ForegroundColor Gray
+    Write-Host "  3. Do   : C:\Tools\MultiMonitorTool.exe /disable \\.\DISPLAY1 \\.\DISPLAY2" -ForegroundColor White
+    Write-Host "     Undo : C:\Tools\MultiMonitorTool.exe /disable \\.\DISPLAY3" -ForegroundColor Gray
+}
+
+Invoke-TuiMenuLoop -Title "低延遲遠端桌面一鍵部署工具箱 (Tailscale + Sunshine + Moonlight)" -GetStatusItems {
+    $tsExe = Test-CommandOrPath "tailscale.exe" @("C:\Program Files\Tailscale\tailscale.exe")
+    $tsIp = ""
+    if ($tsExe) {
+        try { $tsIp = ((& $tsExe ip -4 2>$null) | Select-Object -First 1) } catch { }
+    }
+    $sunshineExe = Test-CommandOrPath "sunshine.exe" @("C:\Program Files\Sunshine\sunshine.exe")
+    $sunshineSvc = Get-Service "SunshineService" -ErrorAction SilentlyContinue
+    $moonlightExe = Test-CommandOrPath "Moonlight.exe" @("C:\Program Files\Moonlight Game Streaming\Moonlight.exe")
+    $mmTool = Test-Path (Join-Path $global:ToolsDir "MultiMonitorTool.exe")
+    $localSend = Test-CommandOrPath "localsend_app.exe" @("C:\Program Files\LocalSend\localsend_app.exe", "$env:LOCALAPPDATA\Programs\LocalSend\localsend_app.exe")
+
+    @(
+        @{ Label = "Tailscale"; Value = $(if ($tsExe) { "[已安裝] $(if ($tsIp) { "IP: $tsIp" } else { '未登入/未連線' })" } else { "[未安裝]" }); Color = $(if ($tsIp) { "Green" } elseif ($tsExe) { "Yellow" } else { "Red" }) },
+        @{ Label = "Sunshine"; Value = $(if ($sunshineExe) { "[已安裝] Service: $(if ($sunshineSvc) { $sunshineSvc.Status } else { '未註冊服務' })" } else { "[未安裝]" }); Color = $(if ($sunshineSvc -and $sunshineSvc.Status -eq 'Running') { "Green" } elseif ($sunshineExe) { "Yellow" } else { "Gray" }) },
+        @{ Label = "Moonlight"; Value = $(if ($moonlightExe) { "[已安裝] 主控端就緒" } else { "[未安裝]" }); Color = $(if ($moonlightExe) { "Green" } else { "Gray" }) },
+        @{ Label = "MultiMonitor"; Value = $(if ($mmTool) { "[已就緒] C:\Tools\MultiMonitorTool.exe" } else { "[未下載] 防窺切螢幕用" }); Color = $(if ($mmTool) { "Green" } else { "Gray" }) },
+        @{ Label = "LocalSend"; Value = $(if ($localSend) { "[已安裝] 跨機剪貼簿/傳檔" } else { "[未安裝] (可選)" }); Color = $(if ($localSend) { "Green" } else { "Gray" }) }
+    )
+} -Options @(
+    @{ Key = "1"; Label = "被控端一鍵部署 (Host：Tailscale + Sunshine + 防窺螢幕工具)"; Color = "Cyan"; Action = { Invoke-HostFullSetup } },
+    @{ Key = "2"; Label = "主控端一鍵部署 (Client：Tailscale + Moonlight + LocalSend)"; Color = "Cyan"; Action = { Invoke-ClientFullSetup } },
+    @{ Key = "3"; Label = "單獨補裝：Virtual Display Driver (虛擬防窺螢幕驅動)"; Color = "White"; Action = { Install-VirtualDisplayDriver } },
+    @{ Key = "4"; Label = "單獨補裝：MultiMonitorTool (C:\Tools\MultiMonitorTool.exe)"; Color = "White"; Action = { Install-MultiMonitorTool } },
+    @{ Key = "5"; Label = "單獨補裝：LocalSend (跨設備文字剪貼簿與檔案互傳)"; Color = "White"; Action = { Install-LocalSend } },
+    @{ Key = "6"; Label = "診斷連線 (tailscale status) 與產生防窺螢幕指令"; Color = "Yellow"; Action = { Invoke-NetworkAndPrivacyHelper } },
+    @{ Key = "7"; Label = "開啟 Sunshine 管理後台 (https://localhost:47990)"; Color = "Green"; Action = { Start-Process "https://localhost:47990" } }
+)
