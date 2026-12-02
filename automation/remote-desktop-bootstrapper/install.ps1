@@ -163,19 +163,19 @@ function Install-Moonlight {
 }
 
 function Install-VirtualDisplayDriver {
+    $ok = Install-ViaWingetOrUrl -DisplayName "Virtual Display Driver" -WingetId "VirtualDrivers.Virtual-Display-Driver" -FallbackUrl "" -FallbackFilename ""
+    if ($ok) { return }
+
     $vddDir = Join-Path $global:ToolsDir "VirtualDisplayDriver"
-    $res = Install-GitHubLatestAsset -DisplayName "Virtual Display Driver" -Repo "MikeTheTech/Virtual-Display-Driver" -AssetPattern "*.zip" -DestDir $vddDir
-    if (-not $res) {
-        $exe = Install-GitHubLatestAsset -DisplayName "Virtual Display Driver" -Repo "MikeTheTech/Virtual-Display-Driver" -AssetPattern "*.exe"
-        if ($exe) { Start-Process $exe -Wait }
-        return
-    }
+    $res = Install-GitHubLatestAsset -DisplayName "Virtual Display Driver" -Repo "VirtualDrivers/Virtual-Display-Driver" -AssetPattern "VDD.Control*.zip" -DestDir $vddDir
+    if (-not $res) { return }
+
     $installBat = Get-ChildItem -Path $vddDir -Filter "*install*.bat" -Recurse | Select-Object -First 1
     if ($installBat) {
         Write-TuiWarn "已下載虛擬螢幕驅動至 $vddDir，即將開啟安裝腳本 (需管理員權限)..."
         Start-Process "cmd.exe" -ArgumentList "/c `"$($installBat.FullName)`"" -Verb RunAs -Wait
     } else {
-        Write-TuiInfo "虛擬螢幕驅動已下載至 $vddDir，請依目錄內說明執行驅動安裝。"
+        Write-TuiInfo "虛擬螢幕驅動控制工具已下載至 $vddDir。"
     }
 }
 
