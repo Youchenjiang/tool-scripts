@@ -327,7 +327,7 @@ function Get-RemoteComponentStates {
     }
 
     $localSend = Find-RemoteComponent -AppKey "LocalSend" -ExeName "localsend_app.exe" -RegistryDisplayPattern "*LocalSend*" -DirNamePatterns @("*LocalSend*")
-    $kdeConnect = Find-RemoteComponent -AppKey "KDEConnect" -ExeName "kdeconnect-indicator.exe" -RegistryDisplayPattern "*KDE Connect*" -DirNamePatterns @("*KDE*Connect*")
+    $kdeConnect = Find-RemoteComponent -AppKey "KDEConnect" -ExeName "bin\kdeconnect-indicator.exe" -RegistryDisplayPattern "*KDE Connect*" -DirNamePatterns @("*KDE*Connect*")
 
     $privacyOk = $false
     $appsJsonPath = ""
