@@ -12,105 +12,17 @@ Roster Renamer - 學生照片學號批次重命名工具
 """
 
 import argparse
-import csv
 import os
 import re
 import shutil
-import zipfile
-import xml.etree.ElementTree as ET
+import sys
 from pathlib import Path
 from typing import Optional
 
-
-def _col_letter_to_index(c_ref: str) -> int:
-    """將 Excel 儲存格座標 (如 C4) 轉換為以 0 為基底的欄位索引 (如 2)。"""
-    m = re.match(r"^([A-Za-z]+)", c_ref)
-    if not m:
-        return 0
-    letters = m.group(1).upper()
-    idx = 0
-    for ch in letters:
-        idx = idx * 26 + (ord(ch) - ord("A") + 1)
-    return idx - 1
-
-
-def _read_xlsx_builtin(path: Path) -> list[list[str]]:
-    """內建輕量 .xlsx 解析器（無需 pandas 或 openpyxl）。"""
-    with zipfile.ZipFile(path) as z:
-        shared: list[str] = []
-        if "xl/sharedStrings.xml" in z.namelist():
-            tree = ET.fromstring(z.read("xl/sharedStrings.xml"))
-            for si in tree.findall(".//{http://schemas.openxmlformats.org/spreadsheetml/2006/main}si"):
-                # 處理富文本或一般文字
-                parts = []
-                for t in si.findall(".//{http://schemas.openxmlformats.org/spreadsheetml/2006/main}t"):
-                    if t.text:
-                        parts.append(t.text)
-                shared.append("".join(parts))
-
-        sheet_names = [n for n in z.namelist() if n.startswith("xl/worksheets/sheet")]
-        if not sheet_names:
-            return []
-        sheet_tree = ET.fromstring(z.read(sheet_names[0]))
-
-        matrix: list[list[str]] = []
-        for row in sheet_tree.findall(".//{http://schemas.openxmlformats.org/spreadsheetml/2006/main}row"):
-            row_dict: dict[int, str] = {}
-            for c in row.findall("{http://schemas.openxmlformats.org/spreadsheetml/2006/main}c"):
-                ref = c.attrib.get("r", "")
-                c_idx = _col_letter_to_index(ref)
-                v = c.find("{http://schemas.openxmlformats.org/spreadsheetml/2006/main}v")
-                t = c.attrib.get("t")
-                val = ""
-                if v is not None and v.text:
-                    if t == "s" and shared and int(v.text) < len(shared):
-                        val = shared[int(v.text)]
-                    else:
-                        val = v.text
-                row_dict[c_idx] = val
-
-            max_c = max(row_dict.keys()) if row_dict else 0
-            row_list = [row_dict.get(i, "") for i in range(max_c + 1)]
-            matrix.append(row_list)
-        return matrix
-
-
-def _read_table_rows(roster_path: Path) -> list[list[str]]:
-    """讀取表格為二維字串陣列 (優先 pandas，自動降級至內建 csv/xlsx)。"""
-    ext = roster_path.suffix.lower()
-
-    # 1. 嘗試使用 pandas
-    try:
-        import pandas as pd  # type: ignore
-
-        if ext in (".xlsx", ".xls"):
-            df = pd.read_excel(roster_path, header=None)
-            return [[str(x) if str(x) != "nan" else "" for x in row] for row in df.values.tolist()]
-        elif ext == ".csv":
-            try:
-                df = pd.read_csv(roster_path, header=None, encoding="utf-8")
-            except UnicodeDecodeError:
-                df = pd.read_csv(roster_path, header=None, encoding="big5")
-            return [[str(x) if str(x) != "nan" else "" for x in row] for row in df.values.tolist()]
-    except ImportError:
-        pass
-
-    # 2. 內建降級解析
-    if ext == ".xlsx":
-        return _read_xlsx_builtin(roster_path)
-    elif ext == ".csv":
-        rows: list[list[str]] = []
-        try:
-            with open(roster_path, "r", encoding="utf-8", errors="ignore") as f:
-                reader = csv.reader(f)
-                rows.extend(reader)
-        except Exception:
-            with open(roster_path, "r", encoding="big5", errors="ignore") as f:
-                reader = csv.reader(f)
-                rows.extend(reader)
-        return rows
-    else:
-        raise ValueError(f"不支援的名冊格式: {ext} (支援 .xlsx, .csv)")
+_COMMON_LIB = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "common", "lib"))
+if os.path.isdir(_COMMON_LIB) and _COMMON_LIB not in sys.path:
+    sys.path.insert(0, _COMMON_LIB)
+from py.excel_utils import read_table_rows as _read_table_rows
 
 
 def load_roster_table(
