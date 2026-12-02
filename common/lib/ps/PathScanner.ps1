@@ -129,7 +129,7 @@ function Find-InstalledAppPath {
 
     # 6. Multi-drive heuristic directory scan
     $drives = [System.IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady } | Select-Object -ExpandProperty RootDirectory
-    $subContainers = @("", "Program Files", "Program Files (x86)", "MyAPP\Sec", "Tools", "Sec")
+    $subContainers = @("", "Program Files", "Program Files (x86)", "MyAPP\Tool", "MyAPP\Tools", "MyAPP\Sec", "Tools", "Sec")
 
     foreach ($drv in $drives) {
         $drvPath = $drv.FullName
