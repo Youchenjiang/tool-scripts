@@ -307,7 +307,7 @@ function Invoke-InstallSingleMenu {
         @{ Installed = $st.SunshineOk;  Label = "Sunshine (被控端串流主程式)"; Action = { Install-Sunshine } },
         @{ Installed = $st.MoonlightOk; Label = "Moonlight (主控端連線程式)"; Action = { Install-Moonlight } },
         @{ Installed = $st.VddOk;       Label = "Virtual Display Driver (虛擬防窺螢幕驅動)"; Action = { Install-VirtualDisplayDriver } },
-        @{ Installed = $st.MmToolOk;    Label = "MultiMonitorTool (部署至 $global:ToolsDir)"; Action = { Install-MultiMonitorTool } },
+        @{ Installed = $st.MmToolOk;    Label = "MultiMonitorTool (多螢幕防窺切換工具)"; Action = { Install-MultiMonitorTool } },
         @{ Installed = $st.LocalSendOk; Label = "LocalSend (跨機文字剪貼簿與檔案互傳)"; Action = { Install-LocalSend } }
     )
     $missing = @($catalog | Where-Object { -not $_.Installed })
