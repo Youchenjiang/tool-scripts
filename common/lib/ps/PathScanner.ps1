@@ -53,6 +53,27 @@ function Set-SavedAppPath {
     }
 }
 
+function Remove-SavedAppPath {
+    <#
+    .SYNOPSIS
+        Removes a persisted per-app path from HKCU:\Software\tool-scripts\Paths.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$AppName
+    )
+
+    try {
+        if (Test-Path $script:TsPathsRegKey) {
+            Remove-ItemProperty -Path $script:TsPathsRegKey -Name $AppName -ErrorAction SilentlyContinue
+        }
+        return $true
+    } catch {
+        return $false
+    }
+}
+
 function Find-InstalledAppPath {
     <#
     .SYNOPSIS
