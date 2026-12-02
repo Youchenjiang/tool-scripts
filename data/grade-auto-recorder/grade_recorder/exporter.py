@@ -6,13 +6,18 @@
 """
 
 import csv
+import os
+import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import openpyxl
-from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
-from openpyxl.utils import get_column_letter
+
+_COMMON_LIB = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "common", "lib"))
+if os.path.isdir(_COMMON_LIB) and _COMMON_LIB not in sys.path:
+    sys.path.insert(0, _COMMON_LIB)
+from py.excel_utils import apply_table_style
 
 from .models import Roster
 
@@ -75,50 +80,7 @@ class GradeExporter:
         ws = wb.active
         ws.title = "學生成績表"
 
-        header_font = Font(name="微軟正黑體", size=11, bold=True, color="FFFFFF")
-        header_fill = PatternFill(start_color="1F4E79", end_color="1F4E79", fill_type="solid")
-        data_font = Font(name="微軟正黑體", size=10)
-
-        zebra_fill = PatternFill(start_color="F2F5F9", end_color="F2F5F9", fill_type="solid")
-        white_fill = PatternFill(start_color="FFFFFF", end_color="FFFFFF", fill_type="solid")
-
-        thin_border = Border(
-            left=Side(style="thin", color="D9D9D9"),
-            right=Side(style="thin", color="D9D9D9"),
-            top=Side(style="thin", color="D9D9D9"),
-            bottom=Side(style="thin", color="D9D9D9")
-        )
-
-        center_align = Alignment(horizontal="center", vertical="center")
-
-        for r_idx, row in enumerate(rows, start=1):
-            is_header = (r_idx == 1)
-            is_zebra = (r_idx % 2 == 0) and not is_header
-
-            for c_idx, val in enumerate(row, start=1):
-                cell = ws.cell(row=r_idx, column=c_idx, value=val)
-                cell.border = thin_border
-
-                if is_header:
-                    cell.font = header_font
-                    cell.fill = header_fill
-                    cell.alignment = center_align
-                else:
-                    cell.font = data_font
-                    cell.fill = zebra_fill if is_zebra else white_fill
-                    cell.alignment = center_align
-
-        ws.freeze_panes = "A2"
-
-        for col in ws.columns:
-            max_len = 0
-            col_letter = get_column_letter(col[0].column)
-            for cell in col:
-                val_str = str(cell.value or "")
-                width = sum(2 if ord(c) > 127 else 1 for c in val_str)
-                if width > max_len:
-                    max_len = width
-            ws.column_dimensions[col_letter].width = max(max_len + 4, 12)
+        apply_table_style(ws, rows, font_name="微軟正黑體", freeze_header=True, min_width=12)
 
         wb.save(xlsx_path)
         return xlsx_path
