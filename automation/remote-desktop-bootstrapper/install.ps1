@@ -255,6 +255,28 @@ function Remove-MultiMonitorTool {
     Write-TuiInfo "已自使用者 PATH 移除 $global:ToolsDir"
 }
 
+function Invoke-InstallSingleMenu {
+    Write-TuiBanner -Title "單獨補裝 / 更新單一組件"
+    Write-Host "  [1] Tailscale (虛擬區網)" -ForegroundColor White
+    Write-Host "  [2] Sunshine (被控端串流主程式)" -ForegroundColor White
+    Write-Host "  [3] Moonlight (主控端連線程式)" -ForegroundColor White
+    Write-Host "  [4] Virtual Display Driver (虛擬防窺螢幕驅動)" -ForegroundColor White
+    Write-Host "  [5] MultiMonitorTool (部署至 $global:ToolsDir)" -ForegroundColor White
+    Write-Host "  [6] LocalSend (跨機文字剪貼簿與檔案互傳)" -ForegroundColor White
+    Write-Host "  [0] 返回主選單" -ForegroundColor Gray
+    $sub = (Read-Host "請選擇要補裝的項目 [0-6]").Trim()
+    switch ($sub) {
+        "1" { Install-Tailscale }
+        "2" { Install-Sunshine }
+        "3" { Install-Moonlight }
+        "4" { Install-VirtualDisplayDriver }
+        "5" { Install-MultiMonitorTool }
+        "6" { Install-LocalSend }
+        "0" { return }
+        default { Write-TuiErr "無效選項。" }
+    }
+}
+
 function Invoke-UninstallMenu {
     Write-TuiBanner -Title "解除安裝 / 清理遠端桌面組件"
     Write-Host "  [1] 解除安裝全部被控端組件 (Sunshine + VDD + MultiMonitorTool)" -ForegroundColor Yellow
@@ -344,6 +366,9 @@ function Invoke-NetworkAndPrivacyHelper {
     Write-Host "     Undo : $mmExe /SetPrimary \\.\DISPLAY1" -ForegroundColor Gray
     Write-Host "  3. Do   : $mmExe /disable \\.\DISPLAY1 \\.\DISPLAY2" -ForegroundColor White
     Write-Host "     Undo : $mmExe /disable \\.\DISPLAY3" -ForegroundColor Gray
+
+    $openWeb = Read-Host "`n是否順便開啟 Sunshine 管理後台 (https://localhost:47990)？(y/N)"
+    if ($openWeb -match "^[yY]") { Start-Process "https://localhost:47990" }
 }
 
 Invoke-TuiMenuLoop -Title "低延遲遠端桌面一鍵部署工具箱 (Tailscale + Sunshine + Moonlight)" -GetStatusItems {
@@ -384,14 +409,11 @@ Invoke-TuiMenuLoop -Title "低延遲遠端桌面一鍵部署工具箱 (Tailscale
         @{ Label = "LocalSend"; Value = $(if ($localSend) { "[已安裝] 跨機剪貼簿/傳檔" } else { "[未安裝] (可選)" }); Color = $(if ($localSend) { "Green" } else { "Gray" }) }
     )
 } -Options @(
-    @{ Key = "1"; Label = "被控端一鍵部署 (Host：Tailscale + Sunshine + 防窺螢幕工具)"; Color = "Cyan"; Action = { Invoke-HostFullSetup } },
+    @{ Key = "1"; Label = "被控端一鍵部署 (Host：Tailscale + Sunshine + VDD + MultiMonitor)"; Color = "Cyan"; Action = { Invoke-HostFullSetup } },
     @{ Key = "2"; Label = "主控端一鍵部署 (Client：Tailscale + Moonlight + LocalSend)"; Color = "Cyan"; Action = { Invoke-ClientFullSetup } },
-    @{ Key = "3"; Label = "單獨補裝：Virtual Display Driver (虛擬防窺螢幕驅動)"; Color = "White"; Action = { Install-VirtualDisplayDriver } },
-    @{ Key = "4"; Label = "單獨補裝：MultiMonitorTool (部署至預設工具目錄)"; Color = "White"; Action = { Install-MultiMonitorTool } },
-    @{ Key = "5"; Label = "單獨補裝：LocalSend (跨設備文字剪貼簿與檔案互傳)"; Color = "White"; Action = { Install-LocalSend } },
-    @{ Key = "6"; Label = "診斷連線 (tailscale status) 與產生防窺螢幕指令"; Color = "Yellow"; Action = { Invoke-NetworkAndPrivacyHelper } },
-    @{ Key = "7"; Label = "開啟 Sunshine 管理後台 (https://localhost:47990)"; Color = "Green"; Action = { Start-Process "https://localhost:47990" } },
-    @{ Key = "8"; Label = "變更 / 重新指定可攜工具目錄 (記憶於 HKCU)"; Color = "Yellow"; Action = {
+    @{ Key = "3"; Label = "單獨補裝 / 更新單一組件 (子選單)"; Color = "White"; Action = { Invoke-InstallSingleMenu } },
+    @{ Key = "4"; Label = "連線診斷、防窺指令與 Sunshine 後台"; Color = "Yellow"; Action = { Invoke-NetworkAndPrivacyHelper } },
+    @{ Key = "5"; Label = "變更可攜工具目錄 (記憶於 HKCU)"; Color = "White"; Action = {
         $custom = Read-Host "請輸入新的工具目錄 (目前: $global:ToolsDir)"
         if ($custom) {
             $global:ToolsDir = $custom.Trim().Trim('"')
@@ -399,5 +421,5 @@ Invoke-TuiMenuLoop -Title "低延遲遠端桌面一鍵部署工具箱 (Tailscale
             Write-TuiInfo "已切換並記憶目錄至：$global:ToolsDir"
         }
     } },
-    @{ Key = "9"; Label = "解除安裝 / 清理遠端桌面組件 (Sunshine / Moonlight / VDD / Tailscale)"; Color = "Red"; Action = { Invoke-UninstallMenu } }
+    @{ Key = "6"; Label = "解除安裝 / 清理遠端桌面組件 (子選單)"; Color = "Red"; Action = { Invoke-UninstallMenu } }
 )
