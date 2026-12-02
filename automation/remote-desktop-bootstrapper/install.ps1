@@ -285,6 +285,22 @@ function Get-RemoteComponentStates {
 
     $localSend = Find-RemoteComponent -AppKey "LocalSend" -ExeName "localsend_app.exe" -RegistryDisplayPattern "*LocalSend*" -DirNamePatterns @("*LocalSend*")
 
+    $privacyOk = $false
+    $appsJsonPath = ""
+    if ($sunshineExe) {
+        $appsJsonPath = Join-Path (Split-Path -Parent $sunshineExe) "config\apps.json"
+        if (Test-Path $appsJsonPath) {
+            try {
+                $appsData = (Get-Content $appsJsonPath -Raw -Encoding UTF8) | ConvertFrom-Json
+                $desktopApp = $appsData.apps | Where-Object { $_.name -eq "Desktop" } | Select-Object -First 1
+                if ($desktopApp -and $desktopApp.'prep-cmd') {
+                    $hasMm = $desktopApp.'prep-cmd' | Where-Object { $_.do -match 'MultiMonitorTool\.exe' }
+                    if ($hasMm) { $privacyOk = $true }
+                }
+            } catch { }
+        }
+    }
+
     return @{
         TailscaleExe = $tsExe
         TailscaleIp  = $tsIp
@@ -292,6 +308,8 @@ function Get-RemoteComponentStates {
         SunshineExe  = $sunshineExe
         SunshineSvc  = $sunshineSvc
         SunshineOk   = [bool]$sunshineExe
+        AppsJsonPath = $appsJsonPath
+        PrivacyOk    = $privacyOk
         MoonlightExe = $moonlightExe
         MoonlightOk  = [bool]$moonlightExe
         VddOk        = $vddInstalled
@@ -413,19 +431,80 @@ function Invoke-ClientFullSetup {
     Write-TuiInfo "主控端組件部署完成！登入同一個 Tailscale 帳號後，在 Moonlight 輸入被控端 100.x.y.z 即可配對。"
 }
 
+function Set-SunshinePrivacyMode {
+    param([bool]$Enable)
+
+    $st = Get-RemoteComponentStates
+    if (-not $st.AppsJsonPath -or -not (Test-Path $st.AppsJsonPath)) {
+        Write-TuiErr "找不到 Sunshine config\apps.json，請確認 Sunshine 已安裝並初始化。"
+        return
+    }
+
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    $raw = [System.IO.File]::ReadAllText($st.AppsJsonPath, $utf8NoBom)
+    $json = $raw | ConvertFrom-Json
+
+    $desktop = $json.apps | Where-Object { $_.name -eq "Desktop" } | Select-Object -First 1
+    if (-not $desktop) {
+        Write-TuiErr "apps.json 中找不到 Desktop 項目。"
+        return
+    }
+
+    Copy-Item $st.AppsJsonPath "$($st.AppsJsonPath).bak" -Force
+
+    if ($Enable) {
+        if (-not $st.MmToolOk) {
+            Write-TuiWarn "尚未安裝 MultiMonitorTool.exe，正在自動補裝..."
+            Install-MultiMonitorTool
+        }
+        $mmExe = Join-Path $global:ToolsDir "MultiMonitorTool.exe"
+        Write-Host "`n請對照上方 dxgi-info 輸出填入螢幕代號（直接按 Enter 使用預設值）：" -ForegroundColor Cyan
+        $vddDisp = (Read-Host "虛擬螢幕代號 (預設 \\.\DISPLAY3)").Trim()
+        if (-not $vddDisp) { $vddDisp = "\\.\DISPLAY3" }
+        $physRaw = (Read-Host "實體螢幕代號，多顆請以空白分隔 (預設 \\.\DISPLAY1 \\.\DISPLAY2)").Trim()
+        if (-not $physRaw) { $physRaw = "\\.\DISPLAY1 \\.\DISPLAY2" }
+        $primaryPhys = ($physRaw -split '\s+')[0]
+
+        $prepCmds = @(
+            @{ do = "`"$mmExe`" /enable $vddDisp"; undo = "`"$mmExe`" /enable $physRaw" },
+            @{ do = "`"$mmExe`" /SetPrimary $vddDisp"; undo = "`"$mmExe`" /SetPrimary $primaryPhys" },
+            @{ do = "`"$mmExe`" /disable $physRaw"; undo = "`"$mmExe`" /disable $vddDisp" }
+        )
+        $desktop | Add-Member -NotePropertyName "prep-cmd" -NotePropertyValue $prepCmds -Force
+        Write-TuiInfo "已將防窺切換指令寫入 $($st.AppsJsonPath)（備份：apps.json.bak）"
+    } else {
+        if ($desktop.PSObject.Properties['prep-cmd']) {
+            $desktop.PSObject.Properties.Remove('prep-cmd')
+        }
+        Write-TuiInfo "已從 Desktop 移除防窺指令。"
+    }
+
+    $outJson = $json | ConvertTo-Json -Depth 10
+    [System.IO.File]::WriteAllText($st.AppsJsonPath, $outJson, $utf8NoBom)
+
+    $restart = Read-Host "是否立即重啟 SunshineService 使設定生效？(Y/n)"
+    if ($restart -notmatch "^[nN]") {
+        try {
+            Restart-Service "SunshineService" -Force -ErrorAction Stop
+            Write-TuiInfo "SunshineService 已重啟並套用新設定！"
+        } catch {
+            Write-TuiWarn "重啟服務需要管理員權限，請以系統管理員重開或手動於服務管理重啟 SunshineService。"
+        }
+    }
+}
+
 function Invoke-NetworkAndPrivacyHelper {
-    Write-TuiBanner -Title "Tailscale P2P 連線與防窺螢幕診斷"
-    $tsExe = Find-RemoteComponent -AppKey "Tailscale" -ExeName "tailscale.exe" -RegistryDisplayPattern "*Tailscale*" -DirNamePatterns @("*Tailscale*")
-    if ($tsExe) {
+    Write-TuiBanner -Title "Tailscale P2P 連線與防窺螢幕設定"
+    $st = Get-RemoteComponentStates
+    if ($st.TailscaleOk) {
         Write-TuiStep "Tailscale 狀態 (確認對方顯示 direct 而非 relay)："
-        & $tsExe status
+        & $st.TailscaleExe status
     } else {
         Write-TuiWarn "尚未安裝 Tailscale。"
     }
 
-    $sunshineExe = Find-RemoteComponent -AppKey "Sunshine" -ExeName "sunshine.exe" -RegistryDisplayPattern "*Sunshine*" -DirNamePatterns @("*Sunshine*")
-    if ($sunshineExe) {
-        $dxgi = Join-Path (Split-Path -Parent $sunshineExe) "tools\dxgi-info.exe"
+    if ($st.SunshineOk) {
+        $dxgi = Join-Path (Split-Path -Parent $st.SunshineExe) "tools\dxgi-info.exe"
         if (Test-Path $dxgi) {
             Write-Host "`n"
             Write-TuiStep "Sunshine 偵測到的顯示器列表 (dxgi-info.exe)："
@@ -433,18 +512,19 @@ function Invoke-NetworkAndPrivacyHelper {
         }
     }
 
-    $mmExe = Join-Path $global:ToolsDir "MultiMonitorTool.exe"
-    Write-Host "`n【 Sunshine 防窺指令範本 (Do / Undo Command) 】" -ForegroundColor Cyan
-    Write-Host "  (假設實體螢幕為 DISPLAY1, DISPLAY2，虛擬螢幕為 DISPLAY3，請依上方實際編號替換)" -ForegroundColor DarkGray
-    Write-Host "  1. Do   : $mmExe /enable \\.\DISPLAY3" -ForegroundColor White
-    Write-Host "     Undo : $mmExe /enable \\.\DISPLAY1 \\.\DISPLAY2" -ForegroundColor Gray
-    Write-Host "  2. Do   : $mmExe /SetPrimary \\.\DISPLAY3" -ForegroundColor White
-    Write-Host "     Undo : $mmExe /SetPrimary \\.\DISPLAY1" -ForegroundColor Gray
-    Write-Host "  3. Do   : $mmExe /disable \\.\DISPLAY1 \\.\DISPLAY2" -ForegroundColor White
-    Write-Host "     Undo : $mmExe /disable \\.\DISPLAY3" -ForegroundColor Gray
-
-    $openWeb = Read-Host "`n是否順便開啟 Sunshine 管理後台 (https://localhost:47990)？(y/N)"
-    if ($openWeb -match "^[yY]") { Start-Process "https://localhost:47990" }
+    Write-Host "`n--------------------------------------------------------" -ForegroundColor DarkGray
+    Write-Host "  [1] 一鍵寫入 / 啟用防窺模式 (自動配置 Sunshine apps.json)" -ForegroundColor Cyan
+    Write-Host "  [2] 停用 / 還原防窺模式 (移除 Desktop prep-cmd)" -ForegroundColor Yellow
+    Write-Host "  [3] 開啟 Sunshine 管理後台 (https://localhost:47990)" -ForegroundColor Green
+    Write-Host "  [0] 返回主選單" -ForegroundColor Gray
+    $sub = (Read-Host "請選擇操作 [0-3]").Trim()
+    switch ($sub) {
+        "1" { Set-SunshinePrivacyMode -Enable $true }
+        "2" { Set-SunshinePrivacyMode -Enable $false }
+        "3" { Start-Process "https://localhost:47990" }
+        "0" { return }
+        default { Write-TuiErr "無效選項。" }
+    }
 }
 
 Invoke-TuiMenuLoop -Title "低延遲遠端桌面一鍵部署工具箱 (Tailscale + Sunshine + Moonlight)" -GetStatusItems {
@@ -456,6 +536,7 @@ Invoke-TuiMenuLoop -Title "低延遲遠端桌面一鍵部署工具箱 (Tailscale
         @{ Label = "Sunshine"; Value = $(if ($st.SunshineOk) { "[已安裝] Service: $(if ($st.SunshineSvc) { $st.SunshineSvc.Status } else { '未註冊服務' })" } else { "[未安裝]" }); Color = $(if ($st.SunshineSvc -and $st.SunshineSvc.Status -eq 'Running') { "Green" } elseif ($st.SunshineOk) { "Yellow" } else { "Gray" }) },
         @{ Label = "Moonlight"; Value = $(if ($st.MoonlightOk) { "[已安裝] 主控端就緒" } else { "[未安裝]" }); Color = $(if ($st.MoonlightOk) { "Green" } else { "Gray" }) },
         @{ Label = "VDD 虛擬螢幕"; Value = $(if ($st.VddOk) { "[已安裝] Virtual Display Driver" } else { "[未安裝] 防窺必備" }); Color = $(if ($st.VddOk) { "Green" } else { "Gray" }) },
+        @{ Label = "防窺模式"; Value = $(if ($st.PrivacyOk) { "[已啟用] Sunshine prep-cmd 已配置" } else { "[未啟用] 可於 [4] 一鍵開啟" }); Color = $(if ($st.PrivacyOk) { "Green" } else { "Yellow" }) },
         @{ Label = "MultiMonitor"; Value = $(if ($st.MmToolOk) { "[已就緒] $(Join-Path $global:ToolsDir 'MultiMonitorTool.exe')" } else { "[未下載] 防窺切螢幕用" }); Color = $(if ($st.MmToolOk) { "Green" } else { "Gray" }) },
         @{ Label = "LocalSend"; Value = $(if ($st.LocalSendOk) { "[已安裝] 跨機剪貼簿/傳檔" } else { "[未安裝] (可選)" }); Color = $(if ($st.LocalSendOk) { "Green" } else { "Gray" }) }
     )
