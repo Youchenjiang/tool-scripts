@@ -267,7 +267,14 @@ function Install-LocalSend {
 
 function Install-KdeConnect {
     $loc = Join-Path $global:AppBaseDir "KDE Connect"
-    Install-ViaWingetOrUrl -DisplayName "KDE Connect" -WingetId "KDE.KDEConnect" -FallbackUrl "" -FallbackFilename "" -Location $loc | Out-Null
+    $ok = Install-ViaWingetOrUrl -DisplayName "KDE Connect" -WingetId "KDE.KDEConnect" -FallbackUrl "" -FallbackFilename "" -Location $loc
+    if ($ok) {
+        $kdeExe = Find-RemoteComponent -AppKey "KDEConnect" -ExeName "bin\kdeconnect-indicator.exe" -RegistryDisplayPattern "*KDE Connect*" -DirNamePatterns @("*KDE*Connect*")
+        if ($kdeExe -and -not (Get-Process "kdeconnectd", "kdeconnect-indicator" -ErrorAction SilentlyContinue)) {
+            Start-Process $kdeExe
+            Write-TuiInfo "已於背景啟動 KDE Connect！"
+        }
+    }
 }
 
 function Uninstall-ViaWinget {
@@ -328,6 +335,7 @@ function Get-RemoteComponentStates {
 
     $localSend = Find-RemoteComponent -AppKey "LocalSend" -ExeName "localsend_app.exe" -RegistryDisplayPattern "*LocalSend*" -DirNamePatterns @("*LocalSend*")
     $kdeConnect = Find-RemoteComponent -AppKey "KDEConnect" -ExeName "bin\kdeconnect-indicator.exe" -RegistryDisplayPattern "*KDE Connect*" -DirNamePatterns @("*KDE*Connect*")
+    $kdeRunning = [bool](Get-Process "kdeconnectd", "kdeconnect-indicator" -ErrorAction SilentlyContinue)
 
     $privacyOk = $false
     $appsJsonPath = ""
@@ -356,10 +364,12 @@ function Get-RemoteComponentStates {
         PrivacyOk    = $privacyOk
         MoonlightExe = $moonlightExe
         MoonlightOk  = [bool]$moonlightExe
-        VddOk        = $vddInstalled
-        MmToolOk     = $mmTool
-        LocalSendOk  = [bool]$localSend
-        KdeConnectOk = [bool]$kdeConnect
+        VddOk             = $vddInstalled
+        MmToolOk          = $mmTool
+        LocalSendOk       = [bool]$localSend
+        KdeConnectExe     = $kdeConnect
+        KdeConnectOk      = [bool]$kdeConnect
+        KdeConnectRunning = $kdeRunning
     }
 }
 
@@ -724,12 +734,36 @@ function Invoke-NetworkAndPrivacyHelper {
     Write-Host "  [1] 一鍵寫入 / 啟用防窺模式 (自動配置 Sunshine apps.json)" -ForegroundColor Cyan
     Write-Host "  [2] 停用 / 還原防窺模式 (移除 Desktop prep-cmd)" -ForegroundColor Yellow
     Write-Host "  [3] 開啟 Sunshine 管理後台 (https://localhost:47990)" -ForegroundColor Green
+    if ($st.KdeConnectOk) {
+        if ($st.KdeConnectRunning) {
+            Write-Host "  [4] 終止 KDE Connect 背景服務 (目前運行中)" -ForegroundColor Red
+        } else {
+            Write-Host "  [4] 啟動 KDE Connect 背景服務 (目前未啟動)" -ForegroundColor Cyan
+        }
+        Write-Host "  [5] 開啟 KDE Connect 配對與設定視窗" -ForegroundColor White
+    }
     Write-Host "  [0] 返回主選單" -ForegroundColor Gray
-    $sub = (Read-Host "請選擇操作 [0-3]").Trim()
+    $maxOpt = if ($st.KdeConnectOk) { "5" } else { "3" }
+    $sub = (Read-Host "請選擇操作 [0-$maxOpt]").Trim()
     switch ($sub) {
         "1" { Set-SunshinePrivacyMode -Enable $true }
         "2" { Set-SunshinePrivacyMode -Enable $false }
         "3" { Start-Process "https://localhost:47990" }
+        "4" {
+            if (-not $st.KdeConnectOk) { Write-TuiErr "尚未安裝 KDE Connect。"; return }
+            if ($st.KdeConnectRunning) {
+                Get-Process "kdeconnectd", "kdeconnect-indicator", "kdeconnect-app" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+                Write-TuiInfo "已終止 KDE Connect 背景服務。"
+            } else {
+                Start-Process $st.KdeConnectExe
+                Write-TuiInfo "已於背景啟動 KDE Connect！"
+            }
+        }
+        "5" {
+            if (-not $st.KdeConnectOk) { Write-TuiErr "尚未安裝 KDE Connect。"; return }
+            $kdeApp = Join-Path (Split-Path -Parent $st.KdeConnectExe) "kdeconnect-app.exe"
+            if (Test-Path $kdeApp) { Start-Process $kdeApp } else { Start-Process $st.KdeConnectExe }
+        }
         "0" { return }
         default { Write-TuiErr "無效選項。" }
     }
@@ -746,7 +780,7 @@ Invoke-TuiMenuLoop -Title "低延遲遠端桌面一鍵部署工具箱 (Tailscale
         @{ Label = "VDD 虛擬螢幕"; Value = $(if ($st.VddOk) { "[已安裝] Virtual Display Driver" } else { "[未安裝] 防窺必備" }); Color = $(if ($st.VddOk) { "Green" } else { "Gray" }) },
         @{ Label = "防窺模式"; Value = $(if ($st.PrivacyOk) { "[已啟用] Sunshine prep-cmd 已配置" } else { "[未啟用] 可於 [4] 一鍵開啟" }); Color = $(if ($st.PrivacyOk) { "Green" } else { "Yellow" }) },
         @{ Label = "MultiMonitor"; Value = $(if ($st.MmToolOk) { "[已就緒] $(Join-Path $global:ToolsDir 'MultiMonitorTool.exe')" } else { "[未下載] 防窺切螢幕用" }); Color = $(if ($st.MmToolOk) { "Green" } else { "Gray" }) },
-        @{ Label = "KDE Connect"; Value = $(if ($st.KdeConnectOk) { "[已安裝] 背景自動剪貼簿同步" } else { "[未安裝] (可選，Ctrl+C/V 自動同步)" }); Color = $(if ($st.KdeConnectOk) { "Green" } else { "Gray" }) },
+        @{ Label = "KDE Connect"; Value = $(if ($st.KdeConnectOk) { if ($st.KdeConnectRunning) { "[已安裝] 背景運行中 (Ctrl+C/V 同步)" } else { "[已安裝] 未啟動 (可於 [4] 啟動)" } } else { "[未安裝] (可選，Ctrl+C/V 自動同步)" }); Color = $(if ($st.KdeConnectRunning) { "Green" } elseif ($st.KdeConnectOk) { "Yellow" } else { "Gray" }) },
         @{ Label = "LocalSend"; Value = $(if ($st.LocalSendOk) { "[已安裝] 跨機手動傳檔/傳字" } else { "[未安裝] (可選)" }); Color = $(if ($st.LocalSendOk) { "Green" } else { "Gray" }) }
     )
 } -Options @(
