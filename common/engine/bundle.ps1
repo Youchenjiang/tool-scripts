@@ -27,6 +27,8 @@ $ToolAliases = @{
     "ida-pro-bootstrapper" = "security\ida-pro-bootstrapper\install.ps1"
     "ghidra" = "security\ghidra-bootstrapper\install.ps1"
     "ghidra-bootstrapper" = "security\ghidra-bootstrapper\install.ps1"
+    "remote" = "automation\remote-desktop-bootstrapper\install.ps1"
+    "remote-desktop" = "automation\remote-desktop-bootstrapper\install.ps1"
 }
 
 function Get-PsModuleDependencies {
