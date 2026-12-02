@@ -103,7 +103,11 @@ function Install-ViaWingetOrUrl {
             Write-TuiInfo "$DisplayName 安裝完成！"
             return $true
         }
-        Write-TuiWarn "winget 安裝未成功 (Exit $LASTEXITCODE)，改用直接下載..."
+        if ($LASTEXITCODE -eq -1978335189) {
+            Write-TuiInfo "$DisplayName 已安裝且無需更新。"
+            return $true
+        }
+        Write-TuiWarn "winget 安裝未成功 (Exit $LASTEXITCODE)，改用備援方式..."
     }
 
     if ($FallbackUrl) {
@@ -115,8 +119,8 @@ function Install-ViaWingetOrUrl {
             Start-Process $outFile -Wait
             return $true
         }
+        Write-TuiErr "$DisplayName 安裝失敗，請手動確認網路或權限。"
     }
-    Write-TuiErr "$DisplayName 安裝失敗，請手動確認網路或權限。"
     return $false
 }
 
@@ -352,6 +356,12 @@ Invoke-TuiMenuLoop -Title "低延遲遠端桌面一鍵部署工具箱 (Tailscale
     $sunshineSvc = Get-Service "SunshineService" -ErrorAction SilentlyContinue
     $moonlightExe = Find-RemoteComponent -AppKey "Moonlight" -ExeName "Moonlight.exe" -RegistryDisplayPattern "*Moonlight*" -DirNamePatterns @("*Moonlight*")
     $mmTool = Test-Path (Join-Path $global:ToolsDir "MultiMonitorTool.exe")
+    $vddInstalled = $false
+    foreach ($regRoot in @("HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*")) {
+        if (Get-ItemProperty $regRoot -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "*Virtual Display Driver*" }) {
+            $vddInstalled = $true; break
+        }
+    }
     $localSend = Find-RemoteComponent -AppKey "LocalSend" -ExeName "localsend_app.exe" -RegistryDisplayPattern "*LocalSend*" -DirNamePatterns @("*LocalSend*")
 
     @(
@@ -359,6 +369,7 @@ Invoke-TuiMenuLoop -Title "低延遲遠端桌面一鍵部署工具箱 (Tailscale
         @{ Label = "Tailscale"; Value = $(if ($tsExe) { "[已安裝] $(if ($tsIp) { "IP: $tsIp" } else { '未登入/未連線' })" } else { "[未安裝]" }); Color = $(if ($tsIp) { "Green" } elseif ($tsExe) { "Yellow" } else { "Red" }) },
         @{ Label = "Sunshine"; Value = $(if ($sunshineExe) { "[已安裝] Service: $(if ($sunshineSvc) { $sunshineSvc.Status } else { '未註冊服務' })" } else { "[未安裝]" }); Color = $(if ($sunshineSvc -and $sunshineSvc.Status -eq 'Running') { "Green" } elseif ($sunshineExe) { "Yellow" } else { "Gray" }) },
         @{ Label = "Moonlight"; Value = $(if ($moonlightExe) { "[已安裝] 主控端就緒" } else { "[未安裝]" }); Color = $(if ($moonlightExe) { "Green" } else { "Gray" }) },
+        @{ Label = "VDD 虛擬螢幕"; Value = $(if ($vddInstalled) { "[已安裝] Virtual Display Driver" } else { "[未安裝] 防窺必備" }); Color = $(if ($vddInstalled) { "Green" } else { "Gray" }) },
         @{ Label = "MultiMonitor"; Value = $(if ($mmTool) { "[已就緒] $(Join-Path $global:ToolsDir 'MultiMonitorTool.exe')" } else { "[未下載] 防窺切螢幕用" }); Color = $(if ($mmTool) { "Green" } else { "Gray" }) },
         @{ Label = "LocalSend"; Value = $(if ($localSend) { "[已安裝] 跨機剪貼簿/傳檔" } else { "[未安裝] (可選)" }); Color = $(if ($localSend) { "Green" } else { "Gray" }) }
     )
