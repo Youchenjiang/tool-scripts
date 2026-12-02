@@ -148,22 +148,26 @@ function Find-InstalledAppPath {
         }
     }
 
-    # 6. Multi-drive heuristic directory scan
+    # 6. Multi-drive heuristic directory scan (+ user LocalAppData\Programs)
     $drives = [System.IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady } | Select-Object -ExpandProperty RootDirectory
     $subContainers = @("", "Program Files", "Program Files (x86)", "MyAPP\Tool", "MyAPP\Tools", "MyAPP\Sec", "Tools", "Sec")
 
+    $scanBases = New-Object System.Collections.Generic.List[string]
+    if ($env:LOCALAPPDATA) { $scanBases.Add((Join-Path $env:LOCALAPPDATA "Programs")) }
     foreach ($drv in $drives) {
         $drvPath = $drv.FullName
         foreach ($sub in $subContainers) {
-            $baseDir = if ($sub) { Join-Path $drvPath $sub } else { $drvPath }
-            if (-not (Test-Path $baseDir)) { continue }
+            $scanBases.Add($(if ($sub) { Join-Path $drvPath $sub } else { $drvPath }))
+        }
+    }
 
-            foreach ($pattern in $DirNamePatterns) {
-                $matched = Get-ChildItem -Path $baseDir -Directory -Filter $pattern -ErrorAction SilentlyContinue
-                foreach ($m in $matched) {
-                    if (Test-Path (Join-Path $m.FullName $MarkerFile)) {
-                        return $m.FullName
-                    }
+    foreach ($baseDir in $scanBases) {
+        if (-not (Test-Path $baseDir)) { continue }
+        foreach ($pattern in $DirNamePatterns) {
+            $matched = Get-ChildItem -Path $baseDir -Directory -Filter $pattern -ErrorAction SilentlyContinue
+            foreach ($m in $matched) {
+                if (Test-Path (Join-Path $m.FullName $MarkerFile)) {
+                    return $m.FullName
                 }
             }
         }
