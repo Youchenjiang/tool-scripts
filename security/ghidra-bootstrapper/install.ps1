@@ -1,12 +1,12 @@
 ﻿# ==============================================================================
 # @tool-id: ghidra
-# @version: 2.1.0
-# @use: Downloader, JavaEnv, Shortcut, Tui
+# @version: 2.2.0
+# @use: Downloader, JavaEnv, PathScanner, Shortcut, Tui
 # Ghidra SRE 12.2 + JDK 25 LTS Automated Installer & Zero-Console Bootstrapper
 # ==============================================================================
 [CmdletBinding()]
 param(
-    [string]$InstallDir = "C:\MyAPP\Sec\Ghidra"
+    [string]$InstallDir = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -17,13 +17,19 @@ $ScriptDir = if ($PSScriptRoot) { $PSScriptRoot } elseif ($env:TS_POLYGLOT_DIR) 
 
 #region CommonLibLoader
 $__repoRoot = Split-Path -Parent (Split-Path -Parent $ScriptDir)
-foreach ($__mod in @("Downloader", "JavaEnv", "Shortcut", "Tui")) {
+foreach ($__mod in @("Downloader", "JavaEnv", "PathScanner", "Shortcut", "Tui")) {
     $__modPath = Join-Path $__repoRoot "common\lib\ps\$__mod.ps1"
     if (Test-Path $__modPath) { . $__modPath }
 }
 #endregion CommonLibLoader
 
-$global:GhidraDir = $InstallDir
+$global:GhidraDir = if ($InstallDir) {
+    $InstallDir.Trim().Trim('"')
+} else {
+    $detected = Find-InstalledAppPath -MarkerFile "ghidraRun.bat" -AppName "Ghidra" -DirNamePatterns @("*Ghidra*")
+    if ($detected) { $detected } else { "C:\MyAPP\Sec\Ghidra" }
+}
+Set-SavedAppPath -AppName "Ghidra" -Path $global:GhidraDir | Out-Null
 
 function Install-GhidraDistribution {
     param([string]$TargetDir)
@@ -165,8 +171,12 @@ Invoke-TuiMenuLoop -Title "Ghidra SRE 12.2 + JDK 25 一鍵維護工具箱" -GetS
         $vbs = Join-Path $global:GhidraDir "Ghidra.vbs"
         if (Test-Path $vbs) { Start-Process "wscript.exe" "`"$vbs`"" -WorkingDirectory $global:GhidraDir; Write-TuiInfo "已啟動 Ghidra 12.2！" } else { Write-TuiErr "尚未生成 Ghidra.vbs！" }
     } },
-    @{ Key = "5"; Label = "變更 / 重新指定 Ghidra 目錄"; Color = "Yellow"; Action = {
+    @{ Key = "5"; Label = "變更 / 重新指定 Ghidra 目錄 (記憶於 HKCU)"; Color = "Yellow"; Action = {
         $custom = Read-Host "請輸入新的 Ghidra 目錄 (例如 C:\MyAPP\Sec\Ghidra)"
-        if ($custom) { $global:GhidraDir = $custom.Trim().Trim('"'); Write-TuiInfo "已切換目錄至：$global:GhidraDir" }
+        if ($custom) {
+            $global:GhidraDir = $custom.Trim().Trim('"')
+            Set-SavedAppPath -AppName "Ghidra" -Path $global:GhidraDir | Out-Null
+            Write-TuiInfo "已切換並記憶目錄至：$global:GhidraDir"
+        }
     } }
 )
