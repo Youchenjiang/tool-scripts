@@ -9,11 +9,16 @@ ta_course_recorder.recorder
 
 import copy
 from datetime import date, datetime, time, timedelta
-import math
 import os
+import sys
 import openpyxl
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
+
+_COMMON_LIB = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "common", "lib"))
+if os.path.isdir(_COMMON_LIB) and _COMMON_LIB not in sys.path:
+    sys.path.insert(0, _COMMON_LIB)
+from py.excel_utils import calc_wrapped_row_height as calculate_required_height
 
 # 原樣板標準標楷體字型（絕不縮小字體）
 FONT_TITLE = Font(name="DFKai-SB", size=18, bold=True)
@@ -32,29 +37,6 @@ THIN_BORDER = Border(
     top=Side(style="thin"),
     bottom=Side(style="thin"),
 )
-
-
-def calculate_required_height(text, col_width, font_size=12, line_spacing=18, min_height=80):
-    """
-    根據文字長度、欄位寬度與換行數，動態計算所需的最適列高
-    """
-    if not text:
-        return min_height
-
-    lines = str(text).split("\n")
-    total_visual_lines = 0
-
-    # 粗估：繁體中文在指定欄寬下約能容納的字數
-    chars_per_line = max(int(col_width * 0.8), 4)
-
-    for line in lines:
-        if not line:
-            total_visual_lines += 1
-        else:
-            total_visual_lines += math.ceil(len(line) / chars_per_line)
-
-    needed_height = total_visual_lines * line_spacing + 15
-    return max(needed_height, min_height)
 
 
 class TACourseRecorder:
