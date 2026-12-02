@@ -1,7 +1,7 @@
 ﻿# ==============================================================================
 # @tool-id: burp
-# @version: 2.0.0
-# @use: Downloader, JavaEnv, Shortcut, Tui
+# @version: 2.1.0
+# @use: Downloader, JavaEnv, PathScanner, Shortcut, Tui
 # Burp Suite Pro - 一鍵自動化安裝、配置與維護腳本
 # ==============================================================================
 [CmdletBinding()]
@@ -20,13 +20,21 @@ $ScriptSourceDir = if ($PSScriptRoot) { $PSScriptRoot } elseif ($env:TS_POLYGLOT
 
 #region CommonLibLoader
 $__repoRoot = Split-Path -Parent (Split-Path -Parent $ScriptSourceDir)
-foreach ($__mod in @("Downloader", "JavaEnv", "Shortcut", "Tui")) {
+foreach ($__mod in @("Downloader", "JavaEnv", "PathScanner", "Shortcut", "Tui")) {
     $__modPath = Join-Path $__repoRoot "common\lib\ps\$__mod.ps1"
     if (Test-Path $__modPath) { . $__modPath }
 }
 #endregion CommonLibLoader
 
-$global:InstallDir = if (-not [string]::IsNullOrWhiteSpace($InstallPath)) { $InstallPath.Trim('"') } else { $ScriptSourceDir }
+$global:InstallDir = if (-not [string]::IsNullOrWhiteSpace($InstallPath)) {
+    $InstallPath.Trim('"')
+} elseif (Get-ChildItem -Path $ScriptSourceDir -Filter "burpsuite_pro*.jar" -File -ErrorAction SilentlyContinue | Select-Object -First 1) {
+    $ScriptSourceDir
+} else {
+    $detected = Find-InstalledAppPath -MarkerFile "Burp.bat" -AppName "BurpSuitePro" -DirNamePatterns @("*Burp*")
+    if ($detected) { $detected } else { "C:\MyAPP\Sec\BurpSuitePro" }
+}
+Set-SavedAppPath -AppName "BurpSuitePro" -Path $global:InstallDir | Out-Null
 
 function Set-TargetDirectory {
     param ([string]$NewPath)
@@ -43,7 +51,8 @@ function Set-TargetDirectory {
     }
 
     $global:InstallDir = (Resolve-Path $NewPath).Path
-    Write-TuiInfo "目前目標安裝目錄已設定為: $global:InstallDir"
+    Set-SavedAppPath -AppName "BurpSuitePro" -Path $global:InstallDir | Out-Null
+    Write-TuiInfo "目前目標安裝目錄已設定並記憶為: $global:InstallDir"
 
     if ($global:InstallDir -ne $ScriptSourceDir) {
         foreach ($f in @("installer.ico", "aria2c.exe", "install.bat", "How.txt")) {
