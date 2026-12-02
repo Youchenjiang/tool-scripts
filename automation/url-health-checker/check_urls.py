@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
+# @tool-id: url-health-checker
+# @use-py: cli_utils, net_utils
+
 URL 連線與 HTTP 狀態碼檢查腳本 (HTTP Status Code Checker)
 - 支援從檔案 (例如 urls.txt) 或命令列輸入連結
 - 使用多執行緒 (Multi-threading) 快速進行連線測試
@@ -20,11 +23,15 @@ import urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Dict, List, Optional, Tuple
 
-DEFAULT_USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/124.0.0.0 Safari/537.36"
-)
+# region CommonPyLoader
+_COMMON_LIB = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "common", "lib"))
+if os.path.isdir(_COMMON_LIB) and _COMMON_LIB not in sys.path:
+    sys.path.insert(0, _COMMON_LIB)
+from py.cli_utils import ensure_utf8_stdio
+from py.net_utils import DEFAULT_USER_AGENT
+# endregion CommonPyLoader
+
+ensure_utf8_stdio()
 
 
 def check_url(
