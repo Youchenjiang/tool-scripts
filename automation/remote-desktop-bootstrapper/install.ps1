@@ -265,6 +265,11 @@ function Install-LocalSend {
     Install-ViaWingetOrUrl -DisplayName "LocalSend" -WingetId "LocalSend.LocalSend" -FallbackUrl "" -FallbackFilename "" -Location $loc | Out-Null
 }
 
+function Install-KdeConnect {
+    $loc = Join-Path $global:AppBaseDir "KDE Connect"
+    Install-ViaWingetOrUrl -DisplayName "KDE Connect" -WingetId "KDE.KDEConnect" -FallbackUrl "" -FallbackFilename "" -Location $loc | Out-Null
+}
+
 function Uninstall-ViaWinget {
     param([string]$DisplayName, [string]$WingetId, [string]$AppKey = "")
     $winget = Get-Command "winget.exe" -ErrorAction SilentlyContinue
@@ -322,6 +327,7 @@ function Get-RemoteComponentStates {
     }
 
     $localSend = Find-RemoteComponent -AppKey "LocalSend" -ExeName "localsend_app.exe" -RegistryDisplayPattern "*LocalSend*" -DirNamePatterns @("*LocalSend*")
+    $kdeConnect = Find-RemoteComponent -AppKey "KDEConnect" -ExeName "kdeconnect-indicator.exe" -RegistryDisplayPattern "*KDE Connect*" -DirNamePatterns @("*KDE*Connect*")
 
     $privacyOk = $false
     $appsJsonPath = ""
@@ -353,6 +359,7 @@ function Get-RemoteComponentStates {
         VddOk        = $vddInstalled
         MmToolOk     = $mmTool
         LocalSendOk  = [bool]$localSend
+        KdeConnectOk = [bool]$kdeConnect
     }
 }
 
@@ -363,8 +370,9 @@ function Invoke-InstallSingleMenu {
         @{ Installed = $st.SunshineOk;  Label = "Sunshine (被控端串流主程式)"; Action = { Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false; Install-Sunshine } },
         @{ Installed = $st.MoonlightOk; Label = "Moonlight (主控端連線程式)"; Action = { Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false; Install-Moonlight } },
         @{ Installed = $st.VddOk;       Label = "Virtual Display Driver (虛擬防窺螢幕驅動)"; Action = { Install-VirtualDisplayDriver } },
-        @{ Installed = $st.MmToolOk;    Label = "MultiMonitorTool (多螢幕防窺切換工具)"; Action = { Confirm-InstallLocations -IncludeAppBase $false -IncludeToolsDir $true; Install-MultiMonitorTool } },
-        @{ Installed = $st.LocalSendOk; Label = "LocalSend (跨機文字剪貼簿與檔案互傳)"; Action = { Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false; Install-LocalSend } }
+        @{ Installed = $st.MmToolOk;     Label = "MultiMonitorTool (多螢幕防窺切換工具)"; Action = { Confirm-InstallLocations -IncludeAppBase $false -IncludeToolsDir $true; Install-MultiMonitorTool } },
+        @{ Installed = $st.KdeConnectOk; Label = "KDE Connect (跨機背景自動同步 Ctrl+C / Ctrl+V)"; Action = { Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false; Install-KdeConnect } },
+        @{ Installed = $st.LocalSendOk;  Label = "LocalSend (跨機手動傳送文字與檔案)"; Action = { Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false; Install-LocalSend } }
     )
     $missing = @($catalog | Where-Object { -not $_.Installed })
 
@@ -423,8 +431,9 @@ function Invoke-UninstallMenu {
     if ($st.MoonlightOk) { $entries.Add(@{ Label = "單獨移除：Moonlight"; Color = "White"; Action = { Uninstall-ViaWinget "Moonlight" "MoonlightGameStreamingProject.Moonlight" "Moonlight" | Out-Null } }) }
     if ($st.TailscaleOk) { $entries.Add(@{ Label = "單獨移除：Tailscale"; Color = "White"; Action = { Uninstall-ViaWinget "Tailscale" "Tailscale.Tailscale" "Tailscale" | Out-Null } }) }
     if ($st.VddOk)       { $entries.Add(@{ Label = "單獨移除：Virtual Display Driver"; Color = "White"; Action = { Uninstall-ViaWinget "Virtual Display Driver" "VirtualDrivers.Virtual-Display-Driver" | Out-Null } }) }
-    if ($st.MmToolOk)    { $entries.Add(@{ Label = "單獨移除：MultiMonitorTool (並清理 User PATH)"; Color = "White"; Action = { Remove-MultiMonitorTool } }) }
-    if ($st.LocalSendOk) { $entries.Add(@{ Label = "單獨移除：LocalSend"; Color = "White"; Action = { Uninstall-ViaWinget "LocalSend" "LocalSend.LocalSend" "LocalSend" | Out-Null } }) }
+    if ($st.MmToolOk)     { $entries.Add(@{ Label = "單獨移除：MultiMonitorTool (並清理 User PATH)"; Color = "White"; Action = { Remove-MultiMonitorTool } }) }
+    if ($st.KdeConnectOk) { $entries.Add(@{ Label = "單獨移除：KDE Connect"; Color = "White"; Action = { Uninstall-ViaWinget "KDE Connect" "KDE.KDEConnect" "KDEConnect" | Out-Null } }) }
+    if ($st.LocalSendOk)  { $entries.Add(@{ Label = "單獨移除：LocalSend"; Color = "White"; Action = { Uninstall-ViaWinget "LocalSend" "LocalSend.LocalSend" "LocalSend" | Out-Null } }) }
 
     Write-TuiBanner -Title "解除安裝 / 清理已安裝組件"
     if ($entries.Count -eq 0) {
@@ -486,6 +495,10 @@ function Invoke-HostFullSetup {
     if ($ans -notmatch "^[nN]") {
         Install-VirtualDisplayDriver
     }
+    $ansKde = Read-Host "是否一併安裝 KDE Connect (支援背景自動同步 Ctrl+C / Ctrl+V)？(Y/n)"
+    if ($ansKde -notmatch "^[nN]") {
+        Install-KdeConnect
+    }
     Write-TuiInfo "被控端組件部署完成！記得登入 Tailscale 並開啟「Run unattended」，以及打開 https://localhost:47990 初始化 Sunshine。"
 }
 
@@ -494,8 +507,12 @@ function Invoke-ClientFullSetup {
     Write-TuiStep "開始主控端 (Client) 完整配置：Tailscale + Moonlight"
     Install-Tailscale
     Install-Moonlight
-    $ans = Read-Host "是否一併安裝 LocalSend (補齊跨設備剪貼簿文字/檔案互傳)？(Y/n)"
-    if ($ans -notmatch "^[nN]") {
+    $ansKde = Read-Host "是否一併安裝 KDE Connect (支援背景自動同步 Ctrl+C / Ctrl+V)？(Y/n)"
+    if ($ansKde -notmatch "^[nN]") {
+        Install-KdeConnect
+    }
+    $ans = Read-Host "是否一併安裝 LocalSend (跨設備手動傳檔/傳字用)？(y/N)"
+    if ($ans -match "^[yY]") {
         Install-LocalSend
     }
     Write-TuiInfo "主控端組件部署完成！登入同一個 Tailscale 帳號後，在 Moonlight 輸入被控端 100.x.y.z 即可配對。"
@@ -729,7 +746,8 @@ Invoke-TuiMenuLoop -Title "低延遲遠端桌面一鍵部署工具箱 (Tailscale
         @{ Label = "VDD 虛擬螢幕"; Value = $(if ($st.VddOk) { "[已安裝] Virtual Display Driver" } else { "[未安裝] 防窺必備" }); Color = $(if ($st.VddOk) { "Green" } else { "Gray" }) },
         @{ Label = "防窺模式"; Value = $(if ($st.PrivacyOk) { "[已啟用] Sunshine prep-cmd 已配置" } else { "[未啟用] 可於 [4] 一鍵開啟" }); Color = $(if ($st.PrivacyOk) { "Green" } else { "Yellow" }) },
         @{ Label = "MultiMonitor"; Value = $(if ($st.MmToolOk) { "[已就緒] $(Join-Path $global:ToolsDir 'MultiMonitorTool.exe')" } else { "[未下載] 防窺切螢幕用" }); Color = $(if ($st.MmToolOk) { "Green" } else { "Gray" }) },
-        @{ Label = "LocalSend"; Value = $(if ($st.LocalSendOk) { "[已安裝] 跨機剪貼簿/傳檔" } else { "[未安裝] (可選)" }); Color = $(if ($st.LocalSendOk) { "Green" } else { "Gray" }) }
+        @{ Label = "KDE Connect"; Value = $(if ($st.KdeConnectOk) { "[已安裝] 背景自動剪貼簿同步" } else { "[未安裝] (可選，Ctrl+C/V 自動同步)" }); Color = $(if ($st.KdeConnectOk) { "Green" } else { "Gray" }) },
+        @{ Label = "LocalSend"; Value = $(if ($st.LocalSendOk) { "[已安裝] 跨機手動傳檔/傳字" } else { "[未安裝] (可選)" }); Color = $(if ($st.LocalSendOk) { "Green" } else { "Gray" }) }
     )
 } -Options @(
     @{ Key = "1"; Label = "被控端一鍵部署 (Host：Tailscale + Sunshine + VDD + MultiMonitor)"; Color = "Cyan"; Action = { Invoke-HostFullSetup } },
