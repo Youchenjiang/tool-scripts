@@ -255,62 +255,138 @@ function Remove-MultiMonitorTool {
     Write-TuiInfo "已自使用者 PATH 移除 $global:ToolsDir"
 }
 
+function Get-RemoteComponentStates {
+    $tsExe = Find-RemoteComponent -AppKey "Tailscale" -ExeName "tailscale.exe" -RegistryDisplayPattern "*Tailscale*" -DirNamePatterns @("*Tailscale*")
+    $tsIp = ""
+    if ($tsExe) {
+        try { $tsIp = ((& $tsExe ip -4 2>$null) | Select-Object -First 1) } catch { }
+    }
+    $sunshineExe = Find-RemoteComponent -AppKey "Sunshine" -ExeName "sunshine.exe" -RegistryDisplayPattern "*Sunshine*" -DirNamePatterns @("*Sunshine*")
+    $sunshineSvc = Get-Service "SunshineService" -ErrorAction SilentlyContinue
+    $moonlightExe = Find-RemoteComponent -AppKey "Moonlight" -ExeName "Moonlight.exe" -RegistryDisplayPattern "*Moonlight*" -DirNamePatterns @("*Moonlight*")
+    $mmTool = Test-Path (Join-Path $global:ToolsDir "MultiMonitorTool.exe")
+
+    $vddInstalled = $false
+    $vddRegRoots = @(
+        "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*",
+        "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*",
+        "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*"
+    )
+    foreach ($regRoot in $vddRegRoots) {
+        if (Get-ItemProperty $regRoot -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "*Virtual Display Driver*" }) {
+            $vddInstalled = $true; break
+        }
+    }
+    if (-not $vddInstalled) {
+        if (Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "Virtual Display|MttVDD|IddSample" }) {
+            $vddInstalled = $true
+        }
+    }
+
+    $localSend = Find-RemoteComponent -AppKey "LocalSend" -ExeName "localsend_app.exe" -RegistryDisplayPattern "*LocalSend*" -DirNamePatterns @("*LocalSend*")
+
+    return @{
+        TailscaleExe = $tsExe
+        TailscaleIp  = $tsIp
+        TailscaleOk  = [bool]$tsExe
+        SunshineExe  = $sunshineExe
+        SunshineSvc  = $sunshineSvc
+        SunshineOk   = [bool]$sunshineExe
+        MoonlightExe = $moonlightExe
+        MoonlightOk  = [bool]$moonlightExe
+        VddOk        = $vddInstalled
+        MmToolOk     = $mmTool
+        LocalSendOk  = [bool]$localSend
+    }
+}
+
 function Invoke-InstallSingleMenu {
-    Write-TuiBanner -Title "單獨補裝 / 更新單一組件"
-    Write-Host "  [1] Tailscale (虛擬區網)" -ForegroundColor White
-    Write-Host "  [2] Sunshine (被控端串流主程式)" -ForegroundColor White
-    Write-Host "  [3] Moonlight (主控端連線程式)" -ForegroundColor White
-    Write-Host "  [4] Virtual Display Driver (虛擬防窺螢幕驅動)" -ForegroundColor White
-    Write-Host "  [5] MultiMonitorTool (部署至 $global:ToolsDir)" -ForegroundColor White
-    Write-Host "  [6] LocalSend (跨機文字剪貼簿與檔案互傳)" -ForegroundColor White
+    $st = Get-RemoteComponentStates
+    $catalog = @(
+        @{ Installed = $st.TailscaleOk; Label = "Tailscale (虛擬區網)"; Action = { Install-Tailscale } },
+        @{ Installed = $st.SunshineOk;  Label = "Sunshine (被控端串流主程式)"; Action = { Install-Sunshine } },
+        @{ Installed = $st.MoonlightOk; Label = "Moonlight (主控端連線程式)"; Action = { Install-Moonlight } },
+        @{ Installed = $st.VddOk;       Label = "Virtual Display Driver (虛擬防窺螢幕驅動)"; Action = { Install-VirtualDisplayDriver } },
+        @{ Installed = $st.MmToolOk;    Label = "MultiMonitorTool (部署至 $global:ToolsDir)"; Action = { Install-MultiMonitorTool } },
+        @{ Installed = $st.LocalSendOk; Label = "LocalSend (跨機文字剪貼簿與檔案互傳)"; Action = { Install-LocalSend } }
+    )
+    $missing = @($catalog | Where-Object { -not $_.Installed })
+
+    Write-TuiBanner -Title "單獨補裝尚未安裝之組件"
+    if ($missing.Count -eq 0) {
+        Write-TuiInfo "所有組件皆已安裝就緒，無需補裝！"
+        return
+    }
+
+    for ($i = 0; $i -lt $missing.Count; $i++) {
+        Write-Host "  [$($i + 1)] $($missing[$i].Label)" -ForegroundColor White
+    }
     Write-Host "  [0] 返回主選單" -ForegroundColor Gray
-    $sub = (Read-Host "請選擇要補裝的項目 [0-6]").Trim()
-    switch ($sub) {
-        "1" { Install-Tailscale }
-        "2" { Install-Sunshine }
-        "3" { Install-Moonlight }
-        "4" { Install-VirtualDisplayDriver }
-        "5" { Install-MultiMonitorTool }
-        "6" { Install-LocalSend }
-        "0" { return }
-        default { Write-TuiErr "無效選項。" }
+    $sub = (Read-Host "請選擇要補裝的項目 [0-$($missing.Count)]").Trim()
+    if ($sub -eq "0" -or -not $sub) { return }
+    $idx = 0
+    if ([int]::TryParse($sub, [ref]$idx) -and $idx -ge 1 -and $idx -le $missing.Count) {
+        & $missing[$idx - 1].Action
+    } else {
+        Write-TuiErr "無效選項。"
     }
 }
 
 function Invoke-UninstallMenu {
-    Write-TuiBanner -Title "解除安裝 / 清理遠端桌面組件"
-    Write-Host "  [1] 解除安裝全部被控端組件 (Sunshine + VDD + MultiMonitorTool)" -ForegroundColor Yellow
-    Write-Host "  [2] 解除安裝全部主控端組件 (Moonlight + LocalSend)" -ForegroundColor Yellow
-    Write-Host "  [3] 單獨移除：Sunshine" -ForegroundColor White
-    Write-Host "  [4] 單獨移除：Moonlight" -ForegroundColor White
-    Write-Host "  [5] 單獨移除：Tailscale" -ForegroundColor White
-    Write-Host "  [6] 單獨移除：Virtual Display Driver" -ForegroundColor White
-    Write-Host "  [7] 單獨移除：MultiMonitorTool (並清理 User PATH)" -ForegroundColor White
-    Write-Host "  [8] 單獨移除：LocalSend" -ForegroundColor White
+    $st = Get-RemoteComponentStates
+    $entries = New-Object System.Collections.Generic.List[hashtable]
+
+    if ($st.SunshineOk -or $st.VddOk -or $st.MmToolOk) {
+        $entries.Add(@{
+            Label = "全部已安裝被控端組件 (Sunshine / VDD / MultiMonitorTool)"; Color = "Yellow"
+            Action = {
+                if ($st.SunshineOk) { Uninstall-ViaWinget "Sunshine" "LizardByte.Sunshine" "Sunshine" | Out-Null }
+                if ($st.VddOk) { Uninstall-ViaWinget "Virtual Display Driver" "VirtualDrivers.Virtual-Display-Driver" | Out-Null }
+                if ($st.MmToolOk) { Remove-MultiMonitorTool }
+                if ($st.TailscaleOk) {
+                    $rmTs = Read-Host "是否一併解除安裝 Tailscale？(y/N)"
+                    if ($rmTs -match "^[yY]") { Uninstall-ViaWinget "Tailscale" "Tailscale.Tailscale" "Tailscale" | Out-Null }
+                }
+            }
+        })
+    }
+    if ($st.MoonlightOk -or $st.LocalSendOk) {
+        $entries.Add(@{
+            Label = "全部已安裝主控端組件 (Moonlight / LocalSend)"; Color = "Yellow"
+            Action = {
+                if ($st.MoonlightOk) { Uninstall-ViaWinget "Moonlight" "MoonlightGameStreamingProject.Moonlight" "Moonlight" | Out-Null }
+                if ($st.LocalSendOk) { Uninstall-ViaWinget "LocalSend" "LocalSend.LocalSend" "LocalSend" | Out-Null }
+                if ($st.TailscaleOk) {
+                    $rmTs = Read-Host "是否一併解除安裝 Tailscale？(y/N)"
+                    if ($rmTs -match "^[yY]") { Uninstall-ViaWinget "Tailscale" "Tailscale.Tailscale" "Tailscale" | Out-Null }
+                }
+            }
+        })
+    }
+    if ($st.SunshineOk)  { $entries.Add(@{ Label = "單獨移除：Sunshine"; Color = "White"; Action = { Uninstall-ViaWinget "Sunshine" "LizardByte.Sunshine" "Sunshine" | Out-Null } }) }
+    if ($st.MoonlightOk) { $entries.Add(@{ Label = "單獨移除：Moonlight"; Color = "White"; Action = { Uninstall-ViaWinget "Moonlight" "MoonlightGameStreamingProject.Moonlight" "Moonlight" | Out-Null } }) }
+    if ($st.TailscaleOk) { $entries.Add(@{ Label = "單獨移除：Tailscale"; Color = "White"; Action = { Uninstall-ViaWinget "Tailscale" "Tailscale.Tailscale" "Tailscale" | Out-Null } }) }
+    if ($st.VddOk)       { $entries.Add(@{ Label = "單獨移除：Virtual Display Driver"; Color = "White"; Action = { Uninstall-ViaWinget "Virtual Display Driver" "VirtualDrivers.Virtual-Display-Driver" | Out-Null } }) }
+    if ($st.MmToolOk)    { $entries.Add(@{ Label = "單獨移除：MultiMonitorTool (並清理 User PATH)"; Color = "White"; Action = { Remove-MultiMonitorTool } }) }
+    if ($st.LocalSendOk) { $entries.Add(@{ Label = "單獨移除：LocalSend"; Color = "White"; Action = { Uninstall-ViaWinget "LocalSend" "LocalSend.LocalSend" "LocalSend" | Out-Null } }) }
+
+    Write-TuiBanner -Title "解除安裝 / 清理已安裝組件"
+    if ($entries.Count -eq 0) {
+        Write-TuiWarn "目前未偵測到任何已安裝的遠端桌面組件。"
+        return
+    }
+
+    for ($i = 0; $i -lt $entries.Count; $i++) {
+        Write-Host "  [$($i + 1)] $($entries[$i].Label)" -ForegroundColor $entries[$i].Color
+    }
     Write-Host "  [0] 返回主選單" -ForegroundColor Gray
-    $sub = (Read-Host "請選擇要解除安裝的項目 [0-8]").Trim()
-    switch ($sub) {
-        "1" {
-            Uninstall-ViaWinget "Sunshine" "LizardByte.Sunshine" "Sunshine" | Out-Null
-            Uninstall-ViaWinget "Virtual Display Driver" "VirtualDrivers.Virtual-Display-Driver" | Out-Null
-            Remove-MultiMonitorTool
-            $rmTs = Read-Host "是否一併解除安裝 Tailscale？(y/N)"
-            if ($rmTs -match "^[yY]") { Uninstall-ViaWinget "Tailscale" "Tailscale.Tailscale" "Tailscale" | Out-Null }
-        }
-        "2" {
-            Uninstall-ViaWinget "Moonlight" "MoonlightGameStreamingProject.Moonlight" "Moonlight" | Out-Null
-            Uninstall-ViaWinget "LocalSend" "LocalSend.LocalSend" "LocalSend" | Out-Null
-            $rmTs = Read-Host "是否一併解除安裝 Tailscale？(y/N)"
-            if ($rmTs -match "^[yY]") { Uninstall-ViaWinget "Tailscale" "Tailscale.Tailscale" "Tailscale" | Out-Null }
-        }
-        "3" { Uninstall-ViaWinget "Sunshine" "LizardByte.Sunshine" "Sunshine" | Out-Null }
-        "4" { Uninstall-ViaWinget "Moonlight" "MoonlightGameStreamingProject.Moonlight" "Moonlight" | Out-Null }
-        "5" { Uninstall-ViaWinget "Tailscale" "Tailscale.Tailscale" "Tailscale" | Out-Null }
-        "6" { Uninstall-ViaWinget "Virtual Display Driver" "VirtualDrivers.Virtual-Display-Driver" | Out-Null }
-        "7" { Remove-MultiMonitorTool }
-        "8" { Uninstall-ViaWinget "LocalSend" "LocalSend.LocalSend" "LocalSend" | Out-Null }
-        "0" { return }
-        default { Write-TuiErr "無效選項。" }
+    $sub = (Read-Host "請選擇要解除安裝的項目 [0-$($entries.Count)]").Trim()
+    if ($sub -eq "0" -or -not $sub) { return }
+    $idx = 0
+    if ([int]::TryParse($sub, [ref]$idx) -and $idx -ge 1 -and $idx -le $entries.Count) {
+        & $entries[$idx - 1].Action
+    } else {
+        Write-TuiErr "無效選項。"
     }
 }
 
@@ -372,41 +448,16 @@ function Invoke-NetworkAndPrivacyHelper {
 }
 
 Invoke-TuiMenuLoop -Title "低延遲遠端桌面一鍵部署工具箱 (Tailscale + Sunshine + Moonlight)" -GetStatusItems {
-    $tsExe = Find-RemoteComponent -AppKey "Tailscale" -ExeName "tailscale.exe" -RegistryDisplayPattern "*Tailscale*" -DirNamePatterns @("*Tailscale*")
-    $tsIp = ""
-    if ($tsExe) {
-        try { $tsIp = ((& $tsExe ip -4 2>$null) | Select-Object -First 1) } catch { }
-    }
-    $sunshineExe = Find-RemoteComponent -AppKey "Sunshine" -ExeName "sunshine.exe" -RegistryDisplayPattern "*Sunshine*" -DirNamePatterns @("*Sunshine*")
-    $sunshineSvc = Get-Service "SunshineService" -ErrorAction SilentlyContinue
-    $moonlightExe = Find-RemoteComponent -AppKey "Moonlight" -ExeName "Moonlight.exe" -RegistryDisplayPattern "*Moonlight*" -DirNamePatterns @("*Moonlight*")
-    $mmTool = Test-Path (Join-Path $global:ToolsDir "MultiMonitorTool.exe")
-    $vddInstalled = $false
-    $vddRegRoots = @(
-        "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*",
-        "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*",
-        "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*"
-    )
-    foreach ($regRoot in $vddRegRoots) {
-        if (Get-ItemProperty $regRoot -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "*Virtual Display Driver*" }) {
-            $vddInstalled = $true; break
-        }
-    }
-    if (-not $vddInstalled) {
-        if (Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "Virtual Display|MttVDD|IddSample" }) {
-            $vddInstalled = $true
-        }
-    }
-    $localSend = Find-RemoteComponent -AppKey "LocalSend" -ExeName "localsend_app.exe" -RegistryDisplayPattern "*LocalSend*" -DirNamePatterns @("*LocalSend*")
+    $st = Get-RemoteComponentStates
 
     @(
         @{ Label = "工具目錄"; Value = $global:ToolsDir; Color = "Cyan" },
-        @{ Label = "Tailscale"; Value = $(if ($tsExe) { "[已安裝] $(if ($tsIp) { "IP: $tsIp" } else { '未登入/未連線' })" } else { "[未安裝]" }); Color = $(if ($tsIp) { "Green" } elseif ($tsExe) { "Yellow" } else { "Red" }) },
-        @{ Label = "Sunshine"; Value = $(if ($sunshineExe) { "[已安裝] Service: $(if ($sunshineSvc) { $sunshineSvc.Status } else { '未註冊服務' })" } else { "[未安裝]" }); Color = $(if ($sunshineSvc -and $sunshineSvc.Status -eq 'Running') { "Green" } elseif ($sunshineExe) { "Yellow" } else { "Gray" }) },
-        @{ Label = "Moonlight"; Value = $(if ($moonlightExe) { "[已安裝] 主控端就緒" } else { "[未安裝]" }); Color = $(if ($moonlightExe) { "Green" } else { "Gray" }) },
-        @{ Label = "VDD 虛擬螢幕"; Value = $(if ($vddInstalled) { "[已安裝] Virtual Display Driver" } else { "[未安裝] 防窺必備" }); Color = $(if ($vddInstalled) { "Green" } else { "Gray" }) },
-        @{ Label = "MultiMonitor"; Value = $(if ($mmTool) { "[已就緒] $(Join-Path $global:ToolsDir 'MultiMonitorTool.exe')" } else { "[未下載] 防窺切螢幕用" }); Color = $(if ($mmTool) { "Green" } else { "Gray" }) },
-        @{ Label = "LocalSend"; Value = $(if ($localSend) { "[已安裝] 跨機剪貼簿/傳檔" } else { "[未安裝] (可選)" }); Color = $(if ($localSend) { "Green" } else { "Gray" }) }
+        @{ Label = "Tailscale"; Value = $(if ($st.TailscaleOk) { "[已安裝] $(if ($st.TailscaleIp) { "IP: $($st.TailscaleIp)" } else { '未登入/未連線' })" } else { "[未安裝]" }); Color = $(if ($st.TailscaleIp) { "Green" } elseif ($st.TailscaleOk) { "Yellow" } else { "Red" }) },
+        @{ Label = "Sunshine"; Value = $(if ($st.SunshineOk) { "[已安裝] Service: $(if ($st.SunshineSvc) { $st.SunshineSvc.Status } else { '未註冊服務' })" } else { "[未安裝]" }); Color = $(if ($st.SunshineSvc -and $st.SunshineSvc.Status -eq 'Running') { "Green" } elseif ($st.SunshineOk) { "Yellow" } else { "Gray" }) },
+        @{ Label = "Moonlight"; Value = $(if ($st.MoonlightOk) { "[已安裝] 主控端就緒" } else { "[未安裝]" }); Color = $(if ($st.MoonlightOk) { "Green" } else { "Gray" }) },
+        @{ Label = "VDD 虛擬螢幕"; Value = $(if ($st.VddOk) { "[已安裝] Virtual Display Driver" } else { "[未安裝] 防窺必備" }); Color = $(if ($st.VddOk) { "Green" } else { "Gray" }) },
+        @{ Label = "MultiMonitor"; Value = $(if ($st.MmToolOk) { "[已就緒] $(Join-Path $global:ToolsDir 'MultiMonitorTool.exe')" } else { "[未下載] 防窺切螢幕用" }); Color = $(if ($st.MmToolOk) { "Green" } else { "Gray" }) },
+        @{ Label = "LocalSend"; Value = $(if ($st.LocalSendOk) { "[已安裝] 跨機剪貼簿/傳檔" } else { "[未安裝] (可選)" }); Color = $(if ($st.LocalSendOk) { "Green" } else { "Gray" }) }
     )
 } -Options @(
     @{ Key = "1"; Label = "被控端一鍵部署 (Host：Tailscale + Sunshine + VDD + MultiMonitor)"; Color = "Cyan"; Action = { Invoke-HostFullSetup } },
