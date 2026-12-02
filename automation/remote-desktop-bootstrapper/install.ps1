@@ -44,12 +44,26 @@ function Add-UserPathEntry {
     }
 }
 
-function Test-CommandOrPath {
-    param([string]$CmdName, [string[]]$CandidatePaths)
-    $cmd = Get-Command $CmdName -ErrorAction SilentlyContinue
+function Find-RemoteComponent {
+    param(
+        [string]$AppKey,
+        [string]$ExeName,
+        [string]$RegistryDisplayPattern,
+        [string[]]$DirNamePatterns
+    )
+
+    $cmd = Get-Command $ExeName -ErrorAction SilentlyContinue
     if ($cmd) { return $cmd.Source }
-    foreach ($p in $CandidatePaths) {
-        if ($p -and (Test-Path $p)) { return $p }
+
+    $dir = Find-InstalledAppPath `
+        -MarkerFile $ExeName `
+        -AppName $AppKey `
+        -RegistryDisplayPattern $RegistryDisplayPattern `
+        -DirNamePatterns $DirNamePatterns
+
+    if ($dir) {
+        Set-SavedAppPath -AppName $AppKey -Path $dir | Out-Null
+        return (Join-Path $dir $ExeName)
     }
     return $null
 }
@@ -212,7 +226,7 @@ function Invoke-ClientFullSetup {
 
 function Invoke-NetworkAndPrivacyHelper {
     Write-TuiBanner -Title "Tailscale P2P 連線與防窺螢幕診斷"
-    $tsExe = Test-CommandOrPath "tailscale.exe" @("C:\Program Files\Tailscale\tailscale.exe")
+    $tsExe = Find-RemoteComponent -AppKey "Tailscale" -ExeName "tailscale.exe" -RegistryDisplayPattern "*Tailscale*" -DirNamePatterns @("*Tailscale*")
     if ($tsExe) {
         Write-TuiStep "Tailscale 狀態 (確認對方顯示 direct 而非 relay)："
         & $tsExe status
@@ -220,11 +234,14 @@ function Invoke-NetworkAndPrivacyHelper {
         Write-TuiWarn "尚未安裝 Tailscale。"
     }
 
-    $dxgi = "C:\Program Files\Sunshine\tools\dxgi-info.exe"
-    if (Test-Path $dxgi) {
-        Write-Host "`n"
-        Write-TuiStep "Sunshine 偵測到的顯示器列表 (dxgi-info.exe)："
-        & $dxgi
+    $sunshineExe = Find-RemoteComponent -AppKey "Sunshine" -ExeName "sunshine.exe" -RegistryDisplayPattern "*Sunshine*" -DirNamePatterns @("*Sunshine*")
+    if ($sunshineExe) {
+        $dxgi = Join-Path (Split-Path -Parent $sunshineExe) "tools\dxgi-info.exe"
+        if (Test-Path $dxgi) {
+            Write-Host "`n"
+            Write-TuiStep "Sunshine 偵測到的顯示器列表 (dxgi-info.exe)："
+            & $dxgi
+        }
     }
 
     $mmExe = Join-Path $global:ToolsDir "MultiMonitorTool.exe"
@@ -239,16 +256,16 @@ function Invoke-NetworkAndPrivacyHelper {
 }
 
 Invoke-TuiMenuLoop -Title "低延遲遠端桌面一鍵部署工具箱 (Tailscale + Sunshine + Moonlight)" -GetStatusItems {
-    $tsExe = Test-CommandOrPath "tailscale.exe" @("C:\Program Files\Tailscale\tailscale.exe")
+    $tsExe = Find-RemoteComponent -AppKey "Tailscale" -ExeName "tailscale.exe" -RegistryDisplayPattern "*Tailscale*" -DirNamePatterns @("*Tailscale*")
     $tsIp = ""
     if ($tsExe) {
         try { $tsIp = ((& $tsExe ip -4 2>$null) | Select-Object -First 1) } catch { }
     }
-    $sunshineExe = Test-CommandOrPath "sunshine.exe" @("C:\Program Files\Sunshine\sunshine.exe")
+    $sunshineExe = Find-RemoteComponent -AppKey "Sunshine" -ExeName "sunshine.exe" -RegistryDisplayPattern "*Sunshine*" -DirNamePatterns @("*Sunshine*")
     $sunshineSvc = Get-Service "SunshineService" -ErrorAction SilentlyContinue
-    $moonlightExe = Test-CommandOrPath "Moonlight.exe" @("C:\Program Files\Moonlight Game Streaming\Moonlight.exe")
+    $moonlightExe = Find-RemoteComponent -AppKey "Moonlight" -ExeName "Moonlight.exe" -RegistryDisplayPattern "*Moonlight*" -DirNamePatterns @("*Moonlight*")
     $mmTool = Test-Path (Join-Path $global:ToolsDir "MultiMonitorTool.exe")
-    $localSend = Test-CommandOrPath "localsend_app.exe" @("C:\Program Files\LocalSend\localsend_app.exe", "$env:LOCALAPPDATA\Programs\LocalSend\localsend_app.exe")
+    $localSend = Find-RemoteComponent -AppKey "LocalSend" -ExeName "localsend_app.exe" -RegistryDisplayPattern "*LocalSend*" -DirNamePatterns @("*LocalSend*")
 
     @(
         @{ Label = "工具目錄"; Value = $global:ToolsDir; Color = "Cyan" },
