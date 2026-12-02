@@ -189,18 +189,56 @@ function Install-Moonlight {
 
 function Install-VirtualDisplayDriver {
     $ok = Install-ViaWingetOrUrl -DisplayName "Virtual Display Driver" -WingetId "VirtualDrivers.Virtual-Display-Driver" -FallbackUrl "" -FallbackFilename ""
-    if ($ok) { return }
+    if (-not $ok) {
+        $vddDir = Join-Path $global:ToolsDir "VirtualDisplayDriver"
+        $res = Install-GitHubLatestAsset -DisplayName "Virtual Display Driver" -Repo "VirtualDrivers/Virtual-Display-Driver" -AssetPattern "VDD.Control*.zip" -DestDir $vddDir
+        if (-not $res) { return }
+    }
 
-    $vddDir = Join-Path $global:ToolsDir "VirtualDisplayDriver"
-    $res = Install-GitHubLatestAsset -DisplayName "Virtual Display Driver" -Repo "VirtualDrivers/Virtual-Display-Driver" -AssetPattern "VDD.Control*.zip" -DestDir $vddDir
-    if (-not $res) { return }
+    # Check if virtual display adapter is already loaded in Windows
+    $activeVdd = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "Virtual Display|MttVDD|IddSample" }
+    if ($activeVdd) {
+        Write-TuiInfo "虛擬螢幕驅動已在系統中啟用：$($activeVdd.Name)"
+        return
+    }
 
-    $installBat = Get-ChildItem -Path $vddDir -Filter "*install*.bat" -Recurse | Select-Object -First 1
-    if ($installBat) {
-        Write-TuiWarn "已下載虛擬螢幕驅動至 $vddDir，即將開啟安裝腳本 (需管理員權限)..."
-        Start-Process "cmd.exe" -ArgumentList "/c `"$($installBat.FullName)`"" -Verb RunAs -Wait
+    # Locate MttVDD.inf & devcon.exe (or VDD Control.exe) from WinGet package or ToolsDir
+    $searchRoots = @(
+        "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\VirtualDrivers.Virtual-Display-Driver*",
+        (Join-Path $global:ToolsDir "VirtualDisplayDriver")
+    )
+    $infFile = $null
+    $devconExe = $null
+    $vddCtrlExe = $null
+    foreach ($root in $searchRoots) {
+        if (-not (Test-Path $root)) { continue }
+        $entries = Get-ChildItem -Path $root -Recurse -ErrorAction SilentlyContinue
+        if (-not $infFile) {
+            $infFile = $entries | Where-Object { $_.Name -eq "MttVDD.inf" -and $_.FullName -notmatch "ARM64" } | Select-Object -First 1
+        }
+        if (-not $devconExe) {
+            $devconExe = $entries | Where-Object { $_.Name -eq "devcon.exe" } | Select-Object -First 1
+        }
+        if (-not $vddCtrlExe) {
+            $vddCtrlExe = $entries | Where-Object { $_.Name -eq "VDD Control.exe" } | Select-Object -First 1
+        }
+    }
+
+    if ($devconExe -and $infFile) {
+        Write-TuiStep "正在將虛擬螢幕驅動 (MttVDD.inf) 安裝進 Windows（需系統管理員授權）..."
+        Start-Process $devconExe.FullName -ArgumentList "install `"$($infFile.FullName)`" root\MttVDD" -Verb RunAs -Wait
+        $recheck = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "Virtual Display|MttVDD|IddSample" }
+        if ($recheck) {
+            Write-TuiInfo "虛擬螢幕驅動掛載成功！"
+            return
+        }
+    }
+
+    if ($vddCtrlExe) {
+        Write-TuiWarn "即將為您開啟 VDD Control.exe，請於視窗內點擊安裝驅動並啟用 1 顆虛擬螢幕..."
+        Start-Process $vddCtrlExe.FullName -Wait
     } else {
-        Write-TuiInfo "虛擬螢幕驅動控制工具已下載至 $vddDir。"
+        Write-TuiWarn "找不到 VDD Control.exe 或 devcon.exe，請確認驅動是否已啟用。"
     }
 }
 
@@ -431,6 +469,57 @@ function Invoke-ClientFullSetup {
     Write-TuiInfo "主控端組件部署完成！登入同一個 Tailscale 帳號後，在 Moonlight 輸入被控端 100.x.y.z 即可配對。"
 }
 
+function Get-FriendlyMonitorList {
+    $mmExe = Join-Path $global:ToolsDir "MultiMonitorTool.exe"
+    $monitors = New-Object System.Collections.Generic.List[hashtable]
+
+    if (Test-Path $mmExe) {
+        $tmpCsv = Join-Path $env:TEMP "ts_monitors_$PID.csv"
+        try {
+            & $mmExe /scomma $tmpCsv
+            Start-Sleep -Milliseconds 300
+            if (Test-Path $tmpCsv) {
+                $rows = Import-Csv $tmpCsv -Encoding Default
+                foreach ($r in $rows) {
+                    if (-not $r.Name) { continue }
+                    $mName = if ($r.'Monitor Name') { $r.'Monitor Name' } else { "一般顯示器" }
+                    $adapter = if ($r.Adapter) { $r.Adapter } else { "" }
+                    $res = if ($r.Resolution) { $r.Resolution } else { "未知解析度" }
+                    $isPrimary = ($r.Primary -eq "Yes")
+                    $isVirtual = ($mName -match "Virtual|MttVDD|VDD|IddSample") -or ($adapter -match "Virtual|MttVDD|VDD|IddSample")
+                    $monitors.Add(@{
+                        Device    = $r.Name
+                        Label     = $mName
+                        Adapter   = $adapter
+                        Res       = $res
+                        Primary   = $isPrimary
+                        IsVirtual = $isVirtual
+                    })
+                }
+            }
+        } catch {
+        } finally {
+            if (Test-Path $tmpCsv) { Remove-Item $tmpCsv -Force -ErrorAction SilentlyContinue }
+        }
+    }
+
+    if ($monitors.Count -eq 0) {
+        Add-Type -AssemblyName System.Windows.Forms -ErrorAction SilentlyContinue
+        foreach ($s in [System.Windows.Forms.Screen]::AllScreens) {
+            $monitors.Add(@{
+                Device    = $s.DeviceName
+                Label     = $(if ($s.Primary) { "主要顯示器" } else { "延伸顯示器" })
+                Adapter   = ""
+                Res       = "$($s.Bounds.Width)x$($s.Bounds.Height)"
+                Primary   = $s.Primary
+                IsVirtual = $false
+            })
+        }
+    }
+
+    return $monitors
+}
+
 function Set-SunshinePrivacyMode {
     param([bool]$Enable)
 
@@ -458,12 +547,82 @@ function Set-SunshinePrivacyMode {
             Install-MultiMonitorTool
         }
         $mmExe = Join-Path $global:ToolsDir "MultiMonitorTool.exe"
-        Write-Host "`n請對照上方 dxgi-info 輸出填入螢幕代號（直接按 Enter 使用預設值）：" -ForegroundColor Cyan
-        $vddDisp = (Read-Host "虛擬螢幕代號 (預設 \\.\DISPLAY3)").Trim()
-        if (-not $vddDisp) { $vddDisp = "\\.\DISPLAY3" }
-        $physRaw = (Read-Host "實體螢幕代號，多顆請以空白分隔 (預設 \\.\DISPLAY1 \\.\DISPLAY2)").Trim()
-        if (-not $physRaw) { $physRaw = "\\.\DISPLAY1 \\.\DISPLAY2" }
-        $primaryPhys = ($physRaw -split '\s+')[0]
+        $mons = @(Get-FriendlyMonitorList)
+        $virtualMons = @($mons | Where-Object { $_.IsVirtual })
+
+        if ($virtualMons.Count -eq 0) {
+            Write-TuiWarn "目前尚未偵測到任何啟用中的虛擬螢幕！"
+            $instVdd = Read-Host "是否立即安裝 / 啟用 Virtual Display Driver？(Y/n)"
+            if ($instVdd -notmatch "^[nN]") {
+                Install-VirtualDisplayDriver
+                $mons = @(Get-FriendlyMonitorList)
+                $virtualMons = @($mons | Where-Object { $_.IsVirtual })
+            }
+        }
+
+        if ($mons.Count -lt 2) {
+            Write-TuiErr "至少需要 1 顆實體螢幕與 1 顆虛擬螢幕才能切換防窺模式（目前僅偵測到 $($mons.Count) 顆）。"
+            return
+        }
+
+        Write-Host "`n【 已自動偵測到以下螢幕 】" -ForegroundColor Cyan
+        for ($i = 0; $i -lt $mons.Count; $i++) {
+            $m = $mons[$i]
+            $kindTag = if ($m.IsVirtual) { "[虛擬]" } else { "[實體]" }
+            $priTag = if ($m.Primary) { " [主螢幕]" } else { "" }
+            $adapterInfo = if ($m.Adapter) { " - $($m.Adapter)" } else { "" }
+            $color = if ($m.IsVirtual) { "Green" } else { "White" }
+            Write-Host ("  [{0}] {1} | {2}{3}{4} {5}" -f ($i + 1), $m.Res, $m.Label, $adapterInfo, $priTag, $kindTag) -ForegroundColor $color
+        }
+
+        $physMons = @($mons | Where-Object { -not $_.IsVirtual })
+        $vddDisp = ""
+        $physList = @()
+
+        if ($virtualMons.Count -ge 1 -and $physMons.Count -ge 1) {
+            $vIndices = @(); $pIndices = @()
+            for ($i = 0; $i -lt $mons.Count; $i++) {
+                if ($mons[$i].IsVirtual) { $vIndices += ($i + 1) } else { $pIndices += ($i + 1) }
+            }
+            Write-Host "`n已自動配對：連線時關閉實體螢幕 [$($pIndices -join ', ')]，只保留虛擬螢幕 [$($vIndices[0])]。" -ForegroundColor Green
+            $useAuto = Read-Host "是否直接套用此配對？(Y/n)"
+            if ($useAuto -notmatch "^[nN]") {
+                $vddDisp = $virtualMons[0].Device
+                $physList = @($physMons | ForEach-Object { $_.Device })
+            }
+        }
+
+        if (-not $vddDisp) {
+            $vPick = (Read-Host "請輸入要當作「虛擬螢幕」的編號 [1-$($mons.Count)]").Trim()
+            $vIdx = 0
+            if (-not [int]::TryParse($vPick, [ref]$vIdx) -or $vIdx -lt 1 -or $vIdx -gt $mons.Count) {
+                Write-TuiErr "無效的螢幕編號。"
+                return
+            }
+            $vddDisp = $mons[$vIdx - 1].Device
+
+            $pPickRaw = (Read-Host "請輸入要關閉的「實體螢幕」編號（多顆以空白或逗號分隔，直接 Enter 代表除虛擬外全部）").Trim()
+            if (-not $pPickRaw) {
+                for ($i = 0; $i -lt $mons.Count; $i++) {
+                    if (($i + 1) -ne $vIdx) { $physList += $mons[$i].Device }
+                }
+            } else {
+                foreach ($tok in ($pPickRaw -split '[\s,]+')) {
+                    $pIdx = 0
+                    if ([int]::TryParse($tok, [ref]$pIdx) -and $pIdx -ge 1 -and $pIdx -le $mons.Count -and $pIdx -ne $vIdx) {
+                        $physList += $mons[$pIdx - 1].Device
+                    }
+                }
+            }
+        }
+
+        if ($physList.Count -eq 0) {
+            Write-TuiErr "未選擇任何實體螢幕，已取消。"
+            return
+        }
+
+        $physRaw = $physList -join ' '
+        $primaryPhys = $physList[0]
 
         $prepCmds = @(
             @{ do = "`"$mmExe`" /enable $vddDisp"; undo = "`"$mmExe`" /enable $physRaw" },
