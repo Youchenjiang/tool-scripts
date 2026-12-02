@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
+# @tool-id: domain-cert-auditor
+# @use-py: cli_utils, net_utils
+
 Domain Certificate & Attack Surface Auditor (網域資產與憑證安全稽核工具)
 ----------------------------------------------------------------------
 Features:
@@ -17,16 +20,20 @@ import argparse
 import socket
 import ssl
 import json
-import urllib.request
 import urllib.parse
 from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-try:
-    from cryptography import x509
-except ImportError:
-    print("[!] Missing required package: cryptography. Please install with: pip install cryptography")
-    sys.exit(1)
+# region CommonPyLoader
+_COMMON_LIB = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "common", "lib"))
+if os.path.isdir(_COMMON_LIB) and _COMMON_LIB not in sys.path:
+    sys.path.insert(0, _COMMON_LIB)
+from py.cli_utils import ensure_utf8_stdio, require_package
+from py.net_utils import urllib_fetch_text
+# endregion CommonPyLoader
+
+ensure_utf8_stdio()
+x509 = require_package("cryptography.x509", "cryptography")
 
 
 class CertAuditor:
@@ -42,19 +49,15 @@ class CertAuditor:
         """Fetch historical subdomains from crt.sh Certificate Transparency logs."""
         print(f"[*] Querying crt.sh Certificate Transparency logs for {self.domain}...")
         url = f"https://crt.sh/?q=%25.{urllib.parse.quote(self.domain)}&output=json"
-        req = urllib.request.Request(
-            url,
-            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
-        )
         try:
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                data = json.loads(resp.read().decode("utf-8", errors="ignore"))
-                for item in data:
-                    name_val = item.get("name_value", "")
-                    for name in name_val.split("\n"):
-                        name = name.strip().lower()
-                        if name.endswith(self.domain) and "*" not in name:
-                            self.subdomains.add(name)
+            body = urllib_fetch_text(url, timeout=15.0, retries=2)
+            data = json.loads(body)
+            for item in data:
+                name_val = item.get("name_value", "")
+                for name in name_val.split("\n"):
+                    name = name.strip().lower()
+                    if name.endswith(self.domain) and "*" not in name:
+                        self.subdomains.add(name)
             print(f"[+] Retrieved {len(self.subdomains)} unique subdomains from crt.sh")
         except Exception as e:
             print(f"[-] crt.sh query timed out or failed ({e}). Using existing list or primary domain.")
