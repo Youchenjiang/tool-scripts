@@ -717,6 +717,12 @@ function Set-SunshinePrivacyMode {
             $vWidth = [int]$Matches[1]; $vHeight = [int]$Matches[2]
         }
 
+        $scalePick = (Read-Host "請輸入虛擬螢幕縮放比例 % (預設 150，可輸入 100/125/150/175/200)").Trim()
+        $vScale = 150
+        if ($scalePick -match '^(\d+)$') {
+            $vScale = [int]$Matches[1]
+        }
+
         $normalCfg     = Join-Path $global:ToolsDir "monitors-normal.cfg"
         $privacyOnBat  = Join-Path $global:ToolsDir "privacy-on.bat"
         $privacyOnPs1  = Join-Path $global:ToolsDir "privacy-on.ps1"
@@ -740,6 +746,7 @@ function Set-SunshinePrivacyMode {
 `$physList = @($(($physList | ForEach-Object { "'$_'" }) -join ', '))
 `$vWidth = $vWidth
 `$vHeight = $vHeight
+`$vScale = $vScale
 `$stopFlag = '$stopFlag'
 `$watchdogPs1 = '$watchdogPs1'
 
@@ -770,6 +777,10 @@ Start-Sleep -Seconds 1
 Start-Sleep -Seconds 1
 & `$mmExe /SetPrimary `$targetVdd | Out-Null
 Start-Sleep -Seconds 1
+if (`$vScale -gt 0) {
+    & `$mmExe /SetScale `$targetVdd `$vScale | Out-Null
+    Start-Sleep -Seconds 1
+}
 
 # Verify VDD is actually active before disabling physical monitors
 & `$mmExe /scomma `$tmpCsv | Out-Null
