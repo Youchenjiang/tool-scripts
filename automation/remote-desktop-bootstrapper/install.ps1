@@ -719,29 +719,89 @@ function Set-SunshinePrivacyMode {
 
         $normalCfg     = Join-Path $global:ToolsDir "monitors-normal.cfg"
         $privacyOnBat  = Join-Path $global:ToolsDir "privacy-on.bat"
+        $privacyOnPs1  = Join-Path $global:ToolsDir "privacy-on.ps1"
         $privacyOffBat = Join-Path $global:ToolsDir "privacy-off.bat"
+
+        $vddPnp = Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | Where-Object { ($_.FriendlyName -match "MttVDD|Virtual Display Driver") -and ($_.FriendlyName -notmatch "GameViewer") } | Select-Object -First 1
+        $vddPnpId = if ($vddPnp) { $vddPnp.InstanceId } else { "" }
 
         # Save current physical monitor layout before enabling privacy mode
         & $mmExe /SaveConfig $normalCfg
         Write-TuiInfo "已備份當前實體螢幕排列設定：$normalCfg"
 
+        $onPs1Code = @"
+`$ErrorActionPreference = 'SilentlyContinue'
+`$mmExe = '$mmExe'
+`$vddPnpId = '$vddPnpId'
+`$fallbackVdd = '$vddDisp'
+`$physList = @($(($physList | ForEach-Object { "'$_'" }) -join ', '))
+`$vWidth = $vWidth
+`$vHeight = $vHeight
+
+if (`$vddPnpId) { & pnputil /enable-device "`$vddPnpId" | Out-Null }
+
+# Dynamically find the VDD display name after pnputil enable (wait up to 10s)
+`$tmpCsv = Join-Path `$env:TEMP "mm_vdd_find_`$PID.csv"
+`$targetVdd = ""
+for (`$i = 0; `$i -lt 10; `$i++) {
+    Start-Sleep -Seconds 1
+    & `$mmExe /scomma `$tmpCsv | Out-Null
+    if (Test-Path `$tmpCsv) {
+        `$rows = Import-Csv `$tmpCsv
+        `$vRow = `$rows | Where-Object { (`$_.Adapter -match 'Virtual Display Driver|MttVDD' -or `$_.'Monitor Name' -match 'VDD by MTT' -or `$_.'Short Monitor ID' -eq 'MTT1337') -and `$_.Adapter -notmatch 'GameViewer' } | Select-Object -First 1
+        if (`$vRow -and `$vRow.Name) {
+            `$targetVdd = `$vRow.Name
+            break
+        }
+    }
+}
+Remove-Item `$tmpCsv -Force -ErrorAction SilentlyContinue
+if (-not `$targetVdd) { `$targetVdd = `$fallbackVdd }
+
+& `$mmExe /enable `$targetVdd | Out-Null
+Start-Sleep -Seconds 1
+& `$mmExe /SetMonitors "Name=`$targetVdd Width=`$vWidth Height=`$vHeight DisplayFrequency=60" | Out-Null
+Start-Sleep -Seconds 1
+& `$mmExe /SetPrimary `$targetVdd | Out-Null
+Start-Sleep -Seconds 1
+
+# Verify VDD is actually active before disabling physical monitors
+& `$mmExe /scomma `$tmpCsv | Out-Null
+`$vddActive = `$false
+if (Test-Path `$tmpCsv) {
+    `$rows = Import-Csv `$tmpCsv
+    `$vRow = `$rows | Where-Object { `$_.Name -eq `$targetVdd } | Select-Object -First 1
+    if (`$vRow -and `$vRow.Active -eq 'Yes') { `$vddActive = `$true }
+    Remove-Item `$tmpCsv -Force -ErrorAction SilentlyContinue
+}
+if (`$vddActive -and `$physList.Count -gt 0) {
+    & `$mmExe /disable @physList | Out-Null
+}
+"@
+        [System.IO.File]::WriteAllText($privacyOnPs1, $onPs1Code, [System.Text.UTF8Encoding]::new($false))
+
         $onLines = @(
             '@echo off',
-            "`"$mmExe`" /enable $vddDisp",
-            'ping -n 2 127.0.0.1 >nul',
-            "`"$mmExe`" /SetMonitors `"Name=$vddDisp Width=$vWidth Height=$vHeight DisplayFrequency=60`"",
-            'ping -n 2 127.0.0.1 >nul',
-            "`"$mmExe`" /SetPrimary $vddDisp",
-            'ping -n 2 127.0.0.1 >nul',
-            "`"$mmExe`" /disable $physRaw"
+            "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$privacyOnPs1`""
         ) -join "`r`n"
 
-        $offLines = @(
-            '@echo off',
-            "`"$mmExe`" /LoadConfig `"$normalCfg`"",
-            'ping -n 2 127.0.0.1 >nul',
-            "`"$mmExe`" /disable $vddDisp"
-        ) -join "`r`n"
+        $offList = [System.Collections.Generic.List[string]]::new()
+        $offList.Add('@echo off')
+        if ($vddPnpId) {
+            $offList.Add("pnputil /disable-device `"$vddPnpId`" >nul 2>&1")
+            $offList.Add('ping -n 3 127.0.0.1 >nul')
+        } else {
+            $offList.Add("`"$mmExe`" /LoadConfig `"$normalCfg`"")
+            $offList.Add('ping -n 2 127.0.0.1 >nul')
+        }
+        $offList.Add("`"$mmExe`" /enable $physRaw")
+        $offList.Add('ping -n 2 127.0.0.1 >nul')
+        $offList.Add("`"$mmExe`" /SetPrimary $primaryPhys")
+        if (-not $vddPnpId) {
+            $offList.Add('ping -n 2 127.0.0.1 >nul')
+            $offList.Add("`"$mmExe`" /disable $vddDisp")
+        }
+        $offLines = $offList -join "`r`n"
 
         Set-Content -Path $privacyOnBat -Value $onLines -Encoding ASCII
         Set-Content -Path $privacyOffBat -Value $offLines -Encoding ASCII
