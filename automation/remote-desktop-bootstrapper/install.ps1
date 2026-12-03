@@ -713,7 +713,7 @@ function Set-SunshinePrivacyMode {
         Set-Content -Path $privacyOffBat -Value $offLines -Encoding ASCII
 
         $prepCmds = @(
-            @{ do = "`"$privacyOnBat`""; undo = "`"$privacyOffBat`"" }
+            @{ do = "`"$privacyOnBat`""; undo = "`"$privacyOffBat`""; elevated = $true }
         )
         $desktop | Add-Member -NotePropertyName "prep-cmd" -NotePropertyValue $prepCmds -Force
         Write-TuiInfo "已生成序列防窺腳本 (含顯示卡切換緩衝延遲) 並寫入 $($st.AppsJsonPath)"
