@@ -195,6 +195,15 @@ function Install-Tailscale {
         -FallbackFilename "tailscale-setup-latest-amd64.msi" | Out-Null
 }
 
+function Set-SunshineServiceRecovery {
+    if (Get-Service "SunshineService" -ErrorAction SilentlyContinue) {
+        & sc.exe failure SunshineService reset= 86400 actions= restart/5000/restart/10000/restart/30000 2>&1 | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            Write-TuiInfo "已配置 SunshineService 崩潰自動重啟復原策略 (5s/10s/30s)。"
+        }
+    }
+}
+
 function Install-Sunshine {
     $loc = Join-Path $global:AppBaseDir "Sunshine"
     $ok = Install-ViaWingetOrUrl -DisplayName "Sunshine" -WingetId "LizardByte.Sunshine" -FallbackUrl "" -FallbackFilename "" -Location $loc
@@ -202,6 +211,7 @@ function Install-Sunshine {
         $installer = Install-GitHubLatestAsset -DisplayName "Sunshine" -Repo "LizardByte/Sunshine" -AssetPattern "*windows*installer*.exe"
         if ($installer) { Start-Process $installer -Wait }
     }
+    Set-SunshineServiceRecovery
 }
 
 function Install-Moonlight {
@@ -906,6 +916,7 @@ Remove-Item `$pidFile -Force -ErrorAction SilentlyContinue
     $restart = Read-Host "是否立即重啟 SunshineService 使設定生效？(Y/n)"
     if ($restart -notmatch "^[nN]") {
         try {
+            Set-SunshineServiceRecovery
             Restart-Service "SunshineService" -Force -ErrorAction Stop
             Write-TuiInfo "SunshineService 已重啟並套用新設定！"
         } catch {
