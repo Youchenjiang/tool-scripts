@@ -945,42 +945,87 @@ Remove-Item `$pidFile -Force -ErrorAction SilentlyContinue
 
 function Invoke-NetworkAndPrivacyHelper {
     Write-TuiBanner -Title "Tailscale P2P 連線與防窺螢幕設定"
+    Write-Host "  正在讀取連線與顯示器狀態..." -ForegroundColor DarkGray
     $st = Get-RemoteComponentStates
+
     if ($st.TailscaleOk) {
-        Write-TuiStep "Tailscale 狀態 (確認對方顯示 direct 而非 relay)："
-        & $st.TailscaleExe status
+        Write-TuiStep "Tailscale 在線節點 (確認 active 顯示 direct 而非 relay)："
+        $tsLines = @(& $st.TailscaleExe status 2>$null)
+        $onlineLines = @($tsLines | Where-Object { $_ -and ($_ -notmatch 'offline') })
+        $offlineCount = ($tsLines | Where-Object { $_ -match 'offline' }).Count
+        foreach ($line in $onlineLines) {
+            if ($line -match 'direct') {
+                Write-Host "  $line" -ForegroundColor Green
+            } elseif ($line -match 'relay') {
+                Write-Host "  $line" -ForegroundColor Yellow
+            } else {
+                Write-Host "  $line" -ForegroundColor Gray
+            }
+        }
+        if ($offlineCount -gt 0) {
+            Write-Host "  (已隱藏 $offlineCount 台離線裝置)" -ForegroundColor DarkGray
+        }
     } else {
         Write-TuiWarn "尚未安裝 Tailscale。"
     }
 
-    if ($st.SunshineOk) {
-        $dxgi = Join-Path (Split-Path -Parent $st.SunshineExe) "tools\dxgi-info.exe"
-        if (Test-Path $dxgi) {
-            Write-Host "`n"
-            Write-TuiStep "Sunshine 偵測到的顯示器列表 (dxgi-info.exe)："
-            & $dxgi
+    Write-Host ""
+    Write-TuiStep "目前作用中顯示器摘要："
+    $mons = @(Get-FriendlyMonitorList)
+    if ($mons.Count -gt 0) {
+        $vCount = @($mons | Where-Object { $_.IsVirtual }).Count
+        $pCount = @($mons | Where-Object { -not $_.IsVirtual }).Count
+        if ($vCount -ge 1 -and $pCount -eq 0) {
+            Write-TuiWarn "目前處於【防窺連線中】（僅虛擬螢幕啟用，實體螢幕已關閉）"
         }
+        foreach ($m in $mons) {
+            $kindTag = if ($m.IsVirtual) { "[虛擬]" } else { "[實體]" }
+            $priTag  = if ($m.Primary) { " [主螢幕]" } else { "" }
+            $color   = if ($m.IsVirtual) { "Green" } else { "White" }
+            Write-Host ("  - {0} | {1}{2} {3}" -f $m.Res, $m.Label, $priTag, $kindTag) -ForegroundColor $color
+        }
+    } else {
+        Write-TuiWarn "無法取得顯示器清單。"
     }
+
+    $svcColor = if ($st.SunshineSvc -and $st.SunshineSvc.Status -eq 'Running') { "Green" } else { "Yellow" }
+    $svcText  = if ($st.SunshineSvc) { $st.SunshineSvc.Status } else { "未註冊" }
+    $recText  = "未設定"
+    if ($st.SunshineSvc) {
+        $qf = (& sc.exe qfailure SunshineService 2>$null) -join "`n"
+        if ($qf -match 'RESTART') { $recText = "已啟用崩潰自動重啟" }
+    }
+    Write-Host ("`n  Sunshine 服務：{0} ({1})" -f $svcText, $recText) -ForegroundColor $svcColor
 
     Write-Host "`n--------------------------------------------------------" -ForegroundColor DarkGray
     Write-Host "  [1] 一鍵寫入 / 啟用防窺模式 (自動配置 Sunshine apps.json)" -ForegroundColor Cyan
     Write-Host "  [2] 停用 / 還原防窺模式 (移除 Desktop prep-cmd)" -ForegroundColor Yellow
     Write-Host "  [3] 開啟 Sunshine 管理後台 (https://localhost:47990)" -ForegroundColor Green
+    Write-Host "  [4] 重啟 SunshineService 並套用崩潰自動復原" -ForegroundColor White
     if ($st.DittoOk) {
         if ($st.DittoRunning) {
-            Write-Host "  [4] 終止 Ditto 背景服務 (目前運行中)" -ForegroundColor Red
+            Write-Host "  [5] 終止 Ditto 背景服務 (目前運行中)" -ForegroundColor Red
         } else {
-            Write-Host "  [4] 啟動 Ditto 背景服務 (目前未啟動)" -ForegroundColor Cyan
+            Write-Host "  [5] 啟動 Ditto 背景服務 (目前未啟動)" -ForegroundColor Cyan
         }
     }
     Write-Host "  [0] 返回主選單" -ForegroundColor Gray
-    $maxOpt = if ($st.DittoOk) { "4" } else { "3" }
+    $maxOpt = if ($st.DittoOk) { "5" } else { "4" }
     $sub = (Read-Host "請選擇操作 [0-$maxOpt]").Trim()
     switch ($sub) {
         "1" { Set-SunshinePrivacyMode -Enable $true }
         "2" { Set-SunshinePrivacyMode -Enable $false }
         "3" { Start-Process "https://localhost:47990" }
         "4" {
+            try {
+                Set-SunshineServiceRecovery
+                Restart-Service "SunshineService" -Force -ErrorAction Stop
+                Write-TuiInfo "SunshineService 已重啟！"
+            } catch {
+                Write-TuiWarn "重啟服務需要系統管理員權限。"
+            }
+        }
+        "5" {
             if (-not $st.DittoOk) { Write-TuiErr "尚未安裝 Ditto。"; return }
             if ($st.DittoRunning) {
                 Get-Process "Ditto" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
