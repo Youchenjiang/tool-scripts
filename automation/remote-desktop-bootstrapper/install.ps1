@@ -685,12 +685,25 @@ function Set-SunshinePrivacyMode {
             New-Item -ItemType Directory -Path $global:ToolsDir -Force | Out-Null
         }
 
+        $resPick = (Read-Host "請輸入虛擬螢幕目標解析度 (預設 1920x1080，可輸入如 2560x1440)").Trim()
+        $vWidth = 1920; $vHeight = 1080
+        if ($resPick -match '^(\d+)\s*[xX*]\s*(\d+)$') {
+            $vWidth = [int]$Matches[1]; $vHeight = [int]$Matches[2]
+        }
+
+        $normalCfg     = Join-Path $global:ToolsDir "monitors-normal.cfg"
         $privacyOnBat  = Join-Path $global:ToolsDir "privacy-on.bat"
         $privacyOffBat = Join-Path $global:ToolsDir "privacy-off.bat"
+
+        # Save current physical monitor layout before enabling privacy mode
+        & $mmExe /SaveConfig $normalCfg
+        Write-TuiInfo "已備份當前實體螢幕排列設定：$normalCfg"
 
         $onLines = @(
             '@echo off',
             "`"$mmExe`" /enable $vddDisp",
+            'ping -n 2 127.0.0.1 >nul',
+            "`"$mmExe`" /SetMonitors `"Name=$vddDisp Width=$vWidth Height=$vHeight DisplayFrequency=60`"",
             'ping -n 2 127.0.0.1 >nul',
             "`"$mmExe`" /SetPrimary $vddDisp",
             'ping -n 2 127.0.0.1 >nul',
@@ -699,9 +712,7 @@ function Set-SunshinePrivacyMode {
 
         $offLines = @(
             '@echo off',
-            "`"$mmExe`" /enable $physRaw",
-            'ping -n 3 127.0.0.1 >nul',
-            "`"$mmExe`" /SetPrimary $primaryPhys",
+            "`"$mmExe`" /LoadConfig `"$normalCfg`"",
             'ping -n 2 127.0.0.1 >nul',
             "`"$mmExe`" /disable $vddDisp"
         ) -join "`r`n"
@@ -713,8 +724,8 @@ function Set-SunshinePrivacyMode {
             @{ do = "`"$privacyOnBat`""; undo = "`"$privacyOffBat`""; elevated = $true }
         )
         $desktop | Add-Member -NotePropertyName "prep-cmd" -NotePropertyValue $prepCmds -Force
-        Write-TuiInfo "已生成序列防窺腳本 (含顯示卡切換緩衝延遲) 並寫入 $($st.AppsJsonPath)"
-        Write-TuiWarn "提示：離開 Moonlight 時請用「結束串流 (Ctrl+Alt+Shift+Q 或長按卡片選 Quit)」，不要只按視窗 X，Sunshine 才會觸發還原螢幕！"
+        Write-TuiInfo "已生成防窺腳本 (虛擬螢幕 ${vWidth}x${vHeight} + LoadConfig 精準還原) 並寫入 $($st.AppsJsonPath)"
+        Write-TuiWarn "提示：離開 Moonlight 時請用「結束串流 (Ctrl+Alt+Shift+Q 或卡片選 Quit)」，Sunshine 才會觸發還原螢幕！"
     } else {
         if ($desktop.PSObject.Properties['prep-cmd']) {
             $desktop.PSObject.Properties.Remove('prep-cmd')
