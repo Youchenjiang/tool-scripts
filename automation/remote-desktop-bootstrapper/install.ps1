@@ -12,6 +12,32 @@ param(
 $OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
+# Prevent accidental mouse click inside CMD/PowerShell from freezing execution (QuickEdit)
+try {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public class ConsoleQuickEditGuard {
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern IntPtr GetStdHandle(int nStdHandle);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool GetConsoleMode(IntPtr hConsoleHandle, out uint lpMode);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool SetConsoleMode(IntPtr hConsoleHandle, uint dwMode);
+    public static void Disable() {
+        IntPtr h = GetStdHandle(-10);
+        uint mode;
+        if (GetConsoleMode(h, out mode)) {
+            mode &= ~0x0040u; // ENABLE_QUICK_EDIT_MODE
+            mode |= 0x0080u;  // ENABLE_EXTENDED_FLAGS
+            SetConsoleMode(h, mode);
+        }
+    }
+}
+'@ -ErrorAction SilentlyContinue
+    [ConsoleQuickEditGuard]::Disable()
+} catch { }
+
 $ScriptDir = if ($PSScriptRoot) { $PSScriptRoot } elseif ($env:TS_POLYGLOT_DIR) { $env:TS_POLYGLOT_DIR.TrimEnd('\') } else { (Get-Location).Path }
 
 #region CommonLibLoader
@@ -800,6 +826,7 @@ function Invoke-NetworkAndPrivacyHelper {
 }
 
 Invoke-TuiMenuLoop -Title "低延遲遠端桌面一鍵部署工具箱 (Tailscale + Sunshine + Moonlight)" -GetStatusItems {
+    Write-Host "  正在掃描組件與連線狀態，請稍候..." -ForegroundColor DarkGray
     $st = Get-RemoteComponentStates
 
     @(
