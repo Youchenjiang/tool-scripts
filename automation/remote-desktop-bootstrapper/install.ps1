@@ -317,7 +317,7 @@ function Get-RemoteComponentStates {
     $moonlightExe = Find-RemoteComponent -AppKey "Moonlight" -ExeName "Moonlight.exe" -RegistryDisplayPattern "*Moonlight*" -DirNamePatterns @("*Moonlight*")
     $mmTool = Test-Path (Join-Path $global:ToolsDir "MultiMonitorTool.exe")
 
-    $vddInstalled = $false
+    $vddPkgOk = $false
     $vddRegRoots = @(
         "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*",
         "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*",
@@ -325,14 +325,10 @@ function Get-RemoteComponentStates {
     )
     foreach ($regRoot in $vddRegRoots) {
         if (Get-ItemProperty $regRoot -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "*Virtual Display Driver*" }) {
-            $vddInstalled = $true; break
+            $vddPkgOk = $true; break
         }
     }
-    if (-not $vddInstalled) {
-        if (Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "Virtual Display|MttVDD|IddSample" }) {
-            $vddInstalled = $true
-        }
-    }
+    $vddDriverOk = [bool](Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "Virtual Display|MttVDD|IddSample" })
 
     $localSend = Find-RemoteComponent -AppKey "LocalSend" -ExeName "localsend_app.exe" -RegistryDisplayPattern "*LocalSend*" -DirNamePatterns @("*LocalSend*")
     $dittoExe = Find-RemoteComponent -AppKey "Ditto" -ExeName "Ditto.exe" -RegistryDisplayPattern "*Ditto*" -DirNamePatterns @("*Ditto*")
@@ -365,7 +361,8 @@ function Get-RemoteComponentStates {
         PrivacyOk    = $privacyOk
         MoonlightExe = $moonlightExe
         MoonlightOk  = [bool]$moonlightExe
-        VddOk             = $vddInstalled
+        VddPkgOk          = $vddPkgOk
+        VddOk             = $vddDriverOk
         MmToolOk          = $mmTool
         LocalSendOk       = [bool]$localSend
         DittoExe          = $dittoExe
@@ -799,7 +796,7 @@ Invoke-TuiMenuLoop -Title "低延遲遠端桌面一鍵部署工具箱 (Tailscale
         @{ Label = "Tailscale"; Value = $(if ($st.TailscaleOk) { "[已安裝] $(if ($st.TailscaleIp) { "IP: $($st.TailscaleIp)" } else { '未登入/未連線' })" } else { "[未安裝]" }); Color = $(if ($st.TailscaleIp) { "Green" } elseif ($st.TailscaleOk) { "Yellow" } else { "Red" }) },
         @{ Label = "Sunshine"; Value = $(if ($st.SunshineOk) { "[已安裝] Service: $(if ($st.SunshineSvc) { $st.SunshineSvc.Status } else { '未註冊服務' })" } else { "[未安裝]" }); Color = $(if ($st.SunshineSvc -and $st.SunshineSvc.Status -eq 'Running') { "Green" } elseif ($st.SunshineOk) { "Yellow" } else { "Gray" }) },
         @{ Label = "Moonlight"; Value = $(if ($st.MoonlightOk) { "[已安裝] 主控端就緒" } else { "[未安裝]" }); Color = $(if ($st.MoonlightOk) { "Green" } else { "Gray" }) },
-        @{ Label = "VDD 虛擬螢幕"; Value = $(if ($st.VddOk) { "[已安裝] Virtual Display Driver" } else { "[未安裝] 防窺必備" }); Color = $(if ($st.VddOk) { "Green" } else { "Gray" }) },
+        @{ Label = "VDD 虛擬螢幕"; Value = $(if ($st.VddOk) { "[已掛載] 虛擬螢幕驅動就緒" } elseif ($st.VddPkgOk) { "[未掛載] 已下載控制包，請於 [3] 掛載驅動" } else { "[未安裝] 防窺必備" }); Color = $(if ($st.VddOk) { "Green" } elseif ($st.VddPkgOk) { "Yellow" } else { "Gray" }) },
         @{ Label = "防窺模式"; Value = $(if ($st.PrivacyOk) { "[已啟用] Sunshine prep-cmd 已配置" } else { "[未啟用] 可於 [4] 一鍵開啟" }); Color = $(if ($st.PrivacyOk) { "Green" } else { "Yellow" }) },
         @{ Label = "MultiMonitor"; Value = $(if ($st.MmToolOk) { "[已就緒] $(Join-Path $global:ToolsDir 'MultiMonitorTool.exe')" } else { "[未下載] 防窺切螢幕用" }); Color = $(if ($st.MmToolOk) { "Green" } else { "Gray" }) },
         @{ Label = "Ditto 剪貼簿"; Value = $(if ($st.DittoOk) { if ($st.DittoRunning) { "[已安裝] 背景運行中 (支援 IP 直連同步)" } else { "[已安裝] 未啟動 (可於 [4] 啟動)" } } else { "[未安裝] (推薦，Tailscale IP 直連同步)" }); Color = $(if ($st.DittoRunning) { "Green" } elseif ($st.DittoOk) { "Yellow" } else { "Gray" }) },
