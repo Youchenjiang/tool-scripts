@@ -721,6 +721,9 @@ function Set-SunshinePrivacyMode {
         $privacyOnBat  = Join-Path $global:ToolsDir "privacy-on.bat"
         $privacyOnPs1  = Join-Path $global:ToolsDir "privacy-on.ps1"
         $privacyOffBat = Join-Path $global:ToolsDir "privacy-off.bat"
+        $watchdogPs1   = Join-Path $global:ToolsDir "privacy-watchdog.ps1"
+        $stopFlag      = Join-Path $global:ToolsDir "privacy-watchdog.stop"
+        $sunshineLog   = Join-Path (Split-Path -Parent $st.AppsJsonPath) "sunshine.log"
 
         $vddPnp = Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | Where-Object { ($_.FriendlyName -match "MttVDD|Virtual Display Driver") -and ($_.FriendlyName -notmatch "GameViewer") } | Select-Object -First 1
         $vddPnpId = if ($vddPnp) { $vddPnp.InstanceId } else { "" }
@@ -737,7 +740,10 @@ function Set-SunshinePrivacyMode {
 `$physList = @($(($physList | ForEach-Object { "'$_'" }) -join ', '))
 `$vWidth = $vWidth
 `$vHeight = $vHeight
+`$stopFlag = '$stopFlag'
+`$watchdogPs1 = '$watchdogPs1'
 
+if (Test-Path `$stopFlag) { Remove-Item `$stopFlag -Force -ErrorAction SilentlyContinue }
 if (`$vddPnpId) { & pnputil /enable-device "`$vddPnpId" | Out-Null }
 
 # Dynamically find the VDD display name after pnputil enable (wait up to 10s)
@@ -777,6 +783,8 @@ if (Test-Path `$tmpCsv) {
 if (`$vddActive -and `$physList.Count -gt 0) {
     & `$mmExe /disable @physList | Out-Null
 }
+
+Start-Process -FilePath 'powershell.exe' -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"`$watchdogPs1`"" -WindowStyle Hidden
 "@
         [System.IO.File]::WriteAllText($privacyOnPs1, $onPs1Code, [System.Text.UTF8Encoding]::new($false))
 
@@ -787,6 +795,7 @@ if (`$vddActive -and `$physList.Count -gt 0) {
 
         $offList = [System.Collections.Generic.List[string]]::new()
         $offList.Add('@echo off')
+        $offList.Add("type nul > `"$stopFlag`" 2>nul")
         if ($vddPnpId) {
             $offList.Add("pnputil /disable-device `"$vddPnpId`" >nul 2>&1")
             $offList.Add('ping -n 3 127.0.0.1 >nul')
@@ -803,8 +812,69 @@ if (`$vddActive -and `$physList.Count -gt 0) {
         }
         $offLines = $offList -join "`r`n"
 
+        $watchdogCode = @"
+`$ErrorActionPreference = 'SilentlyContinue'
+`$logPath  = '$sunshineLog'
+`$stopFlag = '$stopFlag'
+`$offBat   = '$privacyOffBat'
+`$pidFile  = '$($global:ToolsDir)\privacy-watchdog.pid'
+
+# Stop any previous watchdog instance
+if (Test-Path `$pidFile) {
+    `$oldPid = (Get-Content `$pidFile -Raw).Trim()
+    if (`$oldPid -and `$oldPid -ne `$PID) {
+        Stop-Process -Id ([int]`$oldPid) -Force -ErrorAction SilentlyContinue
+    }
+}
+Set-Content -Path `$pidFile -Value `$PID -Encoding ASCII
+
+function Read-LogTailFromOffset([string]`$path, [ref]`$offset) {
+    if (-not (Test-Path `$path)) { return "" }
+    `$fs = [System.IO.File]::Open(`$path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+    try {
+        if (`$fs.Length -lt `$offset.Value) { `$offset.Value = 0 }
+        if (`$fs.Length -eq `$offset.Value) { return "" }
+        `$fs.Seek(`$offset.Value, [System.IO.SeekOrigin]::Begin) | Out-Null
+        `$sr = New-Object System.IO.StreamReader(`$fs, [System.Text.Encoding]::UTF8)
+        `$text = `$sr.ReadToEnd()
+        `$offset.Value = `$fs.Position
+        return `$text
+    } finally {
+        `$fs.Close()
+    }
+}
+
+[long]`$offset = 0
+if (Test-Path `$logPath) { `$offset = (Get-Item `$logPath).Length }
+
+while (-not (Test-Path `$stopFlag)) {
+    Start-Sleep -Seconds 2
+    if (Test-Path `$stopFlag) { break }
+    `$chunk = Read-LogTailFromOffset `$logPath ([ref]`$offset)
+    if (`$chunk -match 'CLIENT DISCONNECTED|Ping Timeout|Async encoder teardown complete') {
+        # Wait 5s grace period in case client reconnects immediately
+        `$reconnected = `$false
+        for (`$i = 0; `$i -lt 5; `$i++) {
+            Start-Sleep -Seconds 1
+            if (Test-Path `$stopFlag) { `$reconnected = `$true; break }
+            `$more = Read-LogTailFromOffset `$logPath ([ref]`$offset)
+            if (`$more -match 'Desktop resolution|Creating encoder|CLIENT CONNECTED') {
+                `$reconnected = `$true; break
+            }
+        }
+        if (-not `$reconnected -and -not (Test-Path `$stopFlag)) {
+            Start-Process -FilePath 'cmd.exe' -ArgumentList "/c `"`"`$offBat`"`"" -WindowStyle Hidden -Wait
+            Restart-Service 'SunshineService' -Force -ErrorAction SilentlyContinue
+            break
+        }
+    }
+}
+Remove-Item `$pidFile -Force -ErrorAction SilentlyContinue
+"@
+
         Set-Content -Path $privacyOnBat -Value $onLines -Encoding ASCII
         Set-Content -Path $privacyOffBat -Value $offLines -Encoding ASCII
+        [System.IO.File]::WriteAllText($watchdogPs1, $watchdogCode, [System.Text.UTF8Encoding]::new($false))
 
         $prepCmds = @(
             @{ do = "`"$privacyOnBat`""; undo = "`"$privacyOffBat`""; elevated = $true }
