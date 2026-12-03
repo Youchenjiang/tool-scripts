@@ -642,6 +642,24 @@ function Set-SunshinePrivacyMode {
         $mmExe = Join-Path $global:ToolsDir "MultiMonitorTool.exe"
         $mons = @(Get-FriendlyMonitorList)
         $virtualMons = @($mons | Where-Object { $_.IsVirtual })
+        $physMonsCheck = @($mons | Where-Object { -not $_.IsVirtual })
+
+        if ($virtualMons.Count -ge 1 -and $physMonsCheck.Count -eq 0) {
+            Write-TuiErr "偵測到目前正處於「防窺連線中」（實體螢幕已關閉，僅虛擬螢幕啟用中）。"
+            Write-TuiWarn "為避免覆蓋正常的實體螢幕設定，請先結束遠端連線、待實體螢幕亮起後再重新執行此設定！"
+            return
+        }
+
+        if ($virtualMons.Count -eq 0) {
+            $disabledVdd = Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | Where-Object { ($_.FriendlyName -match "MttVDD|Virtual Display Driver") -and ($_.FriendlyName -notmatch "GameViewer") -and ($_.Status -ne "OK") } | Select-Object -First 1
+            if ($disabledVdd) {
+                Write-TuiStep "偵測到虛擬螢幕裝置目前處於停用狀態，正在暫時啟用以進行配對..."
+                & pnputil /enable-device "$($disabledVdd.InstanceId)" | Out-Null
+                Start-Sleep -Seconds 2
+                $mons = @(Get-FriendlyMonitorList)
+                $virtualMons = @($mons | Where-Object { $_.IsVirtual })
+            }
+        }
 
         if ($virtualMons.Count -eq 0) {
             Write-TuiWarn "目前尚未偵測到任何啟用中的虛擬螢幕！"
