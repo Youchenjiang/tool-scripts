@@ -195,8 +195,8 @@ function Install-VirtualDisplayDriver {
         if (-not $res) { return }
     }
 
-    # Check if virtual display adapter is already loaded in Windows
-    $activeVdd = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "Virtual Display|MttVDD|IddSample" }
+    # Check if virtual display adapter is already loaded in Windows (exclude UU GameViewer)
+    $activeVdd = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { ($_.Name -match "MttVDD|IddSample|Virtual Display Driver") -and ($_.Name -notmatch "GameViewer") }
     if ($activeVdd) {
         Write-TuiInfo "虛擬螢幕驅動已在系統中啟用：$($activeVdd.Name)"
         return
@@ -227,7 +227,7 @@ function Install-VirtualDisplayDriver {
     if ($devconExe -and $infFile) {
         Write-TuiStep "正在將虛擬螢幕驅動 (MttVDD.inf) 安裝進 Windows（需系統管理員授權）..."
         Start-Process $devconExe.FullName -ArgumentList "install `"$($infFile.FullName)`" root\MttVDD" -Verb RunAs -Wait
-        $recheck = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "Virtual Display|MttVDD|IddSample" }
+        $recheck = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { ($_.Name -match "MttVDD|IddSample|Virtual Display Driver") -and ($_.Name -notmatch "GameViewer") }
         if ($recheck) {
             Write-TuiInfo "虛擬螢幕驅動掛載成功！"
             return
@@ -328,7 +328,7 @@ function Get-RemoteComponentStates {
             $vddPkgOk = $true; break
         }
     }
-    $vddDriverOk = [bool](Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "Virtual Display|MttVDD|IddSample" })
+    $vddDriverOk = [bool](Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { ($_.Name -match "MttVDD|IddSample|Virtual Display Driver") -and ($_.Name -notmatch "GameViewer") })
 
     $localSend = Find-RemoteComponent -AppKey "LocalSend" -ExeName "localsend_app.exe" -RegistryDisplayPattern "*LocalSend*" -DirNamePatterns @("*LocalSend*")
     $dittoExe = Find-RemoteComponent -AppKey "Ditto" -ExeName "Ditto.exe" -RegistryDisplayPattern "*Ditto*" -DirNamePatterns @("*Ditto*")
