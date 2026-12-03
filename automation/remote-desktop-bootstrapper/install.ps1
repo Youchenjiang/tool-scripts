@@ -347,7 +347,7 @@ function Get-RemoteComponentStates {
                 $appsData = (Get-Content $appsJsonPath -Raw -Encoding UTF8) | ConvertFrom-Json
                 $desktopApp = $appsData.apps | Where-Object { $_.name -eq "Desktop" } | Select-Object -First 1
                 if ($desktopApp -and $desktopApp.'prep-cmd') {
-                    $hasMm = $desktopApp.'prep-cmd' | Where-Object { $_.do -match 'MultiMonitorTool\.exe' }
+                    $hasMm = $desktopApp.'prep-cmd' | Where-Object { $_.do -match 'MultiMonitorTool\.exe|privacy-on\.bat' }
                     if ($hasMm) { $privacyOk = $true }
                 }
             } catch { }
@@ -684,13 +684,40 @@ function Set-SunshinePrivacyMode {
         $physRaw = $physList -join ' '
         $primaryPhys = $physList[0]
 
+        if (-not (Test-Path $global:ToolsDir)) {
+            New-Item -ItemType Directory -Path $global:ToolsDir -Force | Out-Null
+        }
+
+        $privacyOnBat  = Join-Path $global:ToolsDir "privacy-on.bat"
+        $privacyOffBat = Join-Path $global:ToolsDir "privacy-off.bat"
+
+        $onLines = @(
+            '@echo off',
+            "`"$mmExe`" /enable $vddDisp",
+            'ping -n 2 127.0.0.1 >nul',
+            "`"$mmExe`" /SetPrimary $vddDisp",
+            'ping -n 2 127.0.0.1 >nul',
+            "`"$mmExe`" /disable $physRaw"
+        ) -join "`r`n"
+
+        $offLines = @(
+            '@echo off',
+            "`"$mmExe`" /enable $physRaw",
+            'ping -n 3 127.0.0.1 >nul',
+            "`"$mmExe`" /SetPrimary $primaryPhys",
+            'ping -n 2 127.0.0.1 >nul',
+            "`"$mmExe`" /disable $vddDisp"
+        ) -join "`r`n"
+
+        Set-Content -Path $privacyOnBat -Value $onLines -Encoding ASCII
+        Set-Content -Path $privacyOffBat -Value $offLines -Encoding ASCII
+
         $prepCmds = @(
-            @{ do = "`"$mmExe`" /enable $vddDisp"; undo = "`"$mmExe`" /enable $physRaw" },
-            @{ do = "`"$mmExe`" /SetPrimary $vddDisp"; undo = "`"$mmExe`" /SetPrimary $primaryPhys" },
-            @{ do = "`"$mmExe`" /disable $physRaw"; undo = "`"$mmExe`" /disable $vddDisp" }
+            @{ do = "`"$privacyOnBat`""; undo = "`"$privacyOffBat`"" }
         )
         $desktop | Add-Member -NotePropertyName "prep-cmd" -NotePropertyValue $prepCmds -Force
-        Write-TuiInfo "已將防窺切換指令寫入 $($st.AppsJsonPath)（備份：apps.json.bak）"
+        Write-TuiInfo "已生成序列防窺腳本 (含顯示卡切換緩衝延遲) 並寫入 $($st.AppsJsonPath)"
+        Write-TuiWarn "提示：離開 Moonlight 時請用「結束串流 (Ctrl+Alt+Shift+Q 或長按卡片選 Quit)」，不要只按視窗 X，Sunshine 才會觸發還原螢幕！"
     } else {
         if ($desktop.PSObject.Properties['prep-cmd']) {
             $desktop.PSObject.Properties.Remove('prep-cmd')
