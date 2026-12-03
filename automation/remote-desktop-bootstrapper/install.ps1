@@ -772,14 +772,14 @@ Remove-Item `$tmpCsv -Force -ErrorAction SilentlyContinue
 if (-not `$targetVdd) { `$targetVdd = `$fallbackVdd }
 
 & `$mmExe /enable `$targetVdd | Out-Null
-Start-Sleep -Seconds 1
+Start-Sleep -Milliseconds 400
 & `$mmExe /SetMonitors "Name=`$targetVdd Width=`$vWidth Height=`$vHeight DisplayFrequency=60" | Out-Null
-Start-Sleep -Seconds 1
+Start-Sleep -Milliseconds 400
 & `$mmExe /SetPrimary `$targetVdd | Out-Null
-Start-Sleep -Seconds 1
+Start-Sleep -Milliseconds 400
 if (`$vScale -gt 0) {
     & `$mmExe /SetScale `$targetVdd `$vScale | Out-Null
-    Start-Sleep -Seconds 1
+    Start-Sleep -Milliseconds 400
 }
 
 # Verify VDD is actually active before disabling physical monitors
