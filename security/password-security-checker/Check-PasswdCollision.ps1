@@ -1,3 +1,7 @@
+﻿# ==============================================================================
+# @tool-id: password-security-checker
+# @use: Tui
+# ==============================================================================
 #來源：
 #	黑暗執行緒:小工具：快速檢測密碼是否外洩或被列入已知清單
 #	https://blog.darkthread.net/blog/pwd-hibp-check/
@@ -37,6 +41,13 @@ param(
 )
 
 $ProgressPreference = 'SilentlyContinue'
+$ScriptSourceDir = if ($PSScriptRoot) { $PSScriptRoot } elseif ($env:TS_POLYGLOT_DIR) { $env:TS_POLYGLOT_DIR.TrimEnd('\') } else { (Get-Location).Path }
+
+#region CommonLibLoader
+$__repoRoot = Split-Path -Parent (Split-Path -Parent $ScriptSourceDir)
+$__tuiPath = Join-Path $__repoRoot "common\lib\ps\Tui.ps1"
+if (Test-Path $__tuiPath) { . $__tuiPath }
+#endregion CommonLibLoader
 
 # 檢查密碼函式
 function Test-PasswordSecurity {
@@ -60,9 +71,9 @@ function Test-PasswordSecurity {
             $found = $response.Content.Split("`n") | Select-String -Pattern $remaining -CaseSensitive
         }
         catch {
-            Write-Host "錯誤：無法連線到 HIBP API" -ForegroundColor Red
-            Write-Host "請檢查網路連線或稍後再試" -ForegroundColor Yellow
-            Write-Host "錯誤詳情：$($_.Exception.Message)" -ForegroundColor DarkGray
+            Write-TuiErr "無法連線到 HIBP API"
+            Write-TuiWarn "請檢查網路連線或稍後再試"
+            Write-Host "  錯誤詳情：$($_.Exception.Message)" -ForegroundColor DarkGray
             return
         } 
         
@@ -75,7 +86,7 @@ function Test-PasswordSecurity {
             Write-Host $found -ForegroundColor Cyan
         }
         else {
-            Write-Host "呼~ HIBP 資料庫未收錄此密碼" -ForegroundColor Green
+            Write-TuiInfo "呼~ HIBP 資料庫未收錄此密碼"
             
             # 計算密碼強度
             $charPool = 0
@@ -86,7 +97,7 @@ function Test-PasswordSecurity {
             if ($CheckPassword -cmatch '[^0-9a-zA-Z]') { $charPool += 32; $setNames += '符號' }
             
             if ($charPool -eq 0) {
-                Write-Host "警告：無法判斷字元類型" -ForegroundColor Yellow
+                Write-TuiWarn "無法判斷字元類型"
                 return
             }
             
@@ -107,26 +118,26 @@ function Test-PasswordSecurity {
         }
     }
     catch {
-        Write-Host "發生未預期的錯誤：$($_.Exception.Message)" -ForegroundColor Red
+        Write-TuiErr "發生未預期的錯誤：$($_.Exception.Message)"
     }
 }
 
 # 主程式邏輯
 if ($Password) {
     # 非互動模式：直接檢查提供的密碼
-    Write-Host "檢查密碼..." -ForegroundColor Cyan
+    Write-TuiStep "檢查密碼..."
     Test-PasswordSecurity -CheckPassword $Password
 }
 else {
     # 互動模式：循環輸入
-    Write-Host "密碼安全檢查工具 (Have I Been Pwned)" -ForegroundColor Cyan
-    Write-Host "直接按 Enter 離開" -ForegroundColor Gray
+    Write-TuiBanner -Title "密碼安全檢查工具 (Have I Been Pwned)"
+    Write-Host "  直接按 Enter 離開" -ForegroundColor Gray
     Write-Host ""
     
     while ($true) {
         $secString = Read-Host "請輸入要檢查的密碼" -AsSecureString
         if ($secString.Length -eq 0) {
-            Write-Host "Bye~" -ForegroundColor Green
+            Write-TuiInfo "Bye~"
             break
         }
         
