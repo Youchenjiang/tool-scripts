@@ -36,6 +36,7 @@ ALLOWED_TYPES = [
 # /* SCOPES_PLACEHOLDER_START */
 ALLOWED_SCOPES = [
     "core",
+    "common",
     "automation",
     "data",
     "media",
