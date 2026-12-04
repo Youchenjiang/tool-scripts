@@ -757,7 +757,19 @@ function Set-SunshinePrivacyMode {
         $privacyOffBat = Join-Path $global:ToolsDir "privacy-off.bat"
         $watchdogPs1   = Join-Path $global:ToolsDir "privacy-watchdog.ps1"
         $stopFlag      = Join-Path $global:ToolsDir "privacy-watchdog.stop"
+        $ahkScript     = Join-Path $global:ToolsDir "right-click-helper.ahk"
         $sunshineLog   = Join-Path (Split-Path -Parent $st.AppsJsonPath) "sunshine.log"
+
+        if (-not (Test-Path $ahkScript)) {
+            $ahkCode = @(
+                '#Requires AutoHotkey v2.0',
+                '#SingleInstance Force',
+                '; Remote desktop right-click helper (only active during Moonlight session)',
+                '; Edit the hotkey below anytime to customize (e.g., RAlt::RButton or ^LButton::RButton)',
+                '!LButton::RButton'
+            ) -join "`r`n"
+            [System.IO.File]::WriteAllText($ahkScript, $ahkCode, [System.Text.UTF8Encoding]::new($false))
+        }
 
         $vddPnp = Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | Where-Object { ($_.FriendlyName -match "MttVDD|Virtual Display Driver") -and ($_.FriendlyName -notmatch "GameViewer") } | Select-Object -First 1
         $vddPnpId = if ($vddPnp) { $vddPnp.InstanceId } else { "" }
@@ -777,6 +789,7 @@ function Set-SunshinePrivacyMode {
 `$vScale = $vScale
 `$stopFlag = '$stopFlag'
 `$watchdogPs1 = '$watchdogPs1'
+`$ahkScript = '$ahkScript'
 
 if (Test-Path `$stopFlag) { Remove-Item `$stopFlag -Force -ErrorAction SilentlyContinue }
 if (`$vddPnpId) { & pnputil /enable-device "`$vddPnpId" | Out-Null }
@@ -823,6 +836,13 @@ if (`$vddActive -and `$physList.Count -gt 0) {
     & `$mmExe /disable @physList | Out-Null
 }
 
+if (Test-Path `$ahkScript) {
+    `$ahkExe = Get-ChildItem 'C:\Program Files\AutoHotkey', "`$env:LOCALAPPDATA\Programs\AutoHotkey" -Filter 'AutoHotkey*.exe' -Recurse -ErrorAction SilentlyContinue | Where-Object { `$_.Name -match '^AutoHotkey(64|32)?\.exe$' } | Select-Object -First 1
+    if (`$ahkExe) {
+        Start-Process -FilePath `$ahkExe.FullName -ArgumentList "`"`$ahkScript`""
+    }
+}
+
 Start-Process -FilePath 'powershell.exe' -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"`$watchdogPs1`"" -WindowStyle Hidden
 "@
         [System.IO.File]::WriteAllText($privacyOnPs1, $onPs1Code, [System.Text.UTF8Encoding]::new($false))
@@ -835,6 +855,7 @@ Start-Process -FilePath 'powershell.exe' -ArgumentList "-NoProfile -ExecutionPol
         $offList = [System.Collections.Generic.List[string]]::new()
         $offList.Add('@echo off')
         $offList.Add("type nul > `"$stopFlag`" 2>nul")
+        $offList.Add("powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command `"Get-CimInstance Win32_Process -Filter \`"Name like 'AutoHotkey%.exe'\`" | Where-Object { `$_.CommandLine -like '*right-click-helper.ahk*' } | ForEach-Object { Stop-Process -Id `$_.ProcessId -Force -ErrorAction SilentlyContinue }`" >nul 2>&1")
         if ($vddPnpId) {
             $offList.Add("pnputil /disable-device `"$vddPnpId`" >nul 2>&1")
             $offList.Add('ping -n 3 127.0.0.1 >nul')
