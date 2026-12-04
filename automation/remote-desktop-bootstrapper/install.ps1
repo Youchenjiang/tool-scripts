@@ -500,6 +500,35 @@ function Confirm-InstallLocations {
     }
 }
 
+function Set-SunshineFirewallAndNetwork {
+    Write-TuiStep "正在檢查 Tailscale 網卡設定檔與 Sunshine 防火牆規則..."
+    try {
+        $tsProfile = Get-NetConnectionProfile -InterfaceAlias "Tailscale" -ErrorAction SilentlyContinue
+        if ($tsProfile) {
+            if ($tsProfile.NetworkCategory -ne "Private") {
+                Set-NetConnectionProfile -InterfaceAlias "Tailscale" -NetworkCategory Private -ErrorAction Stop
+                Write-TuiInfo "已將 Tailscale 網卡設為 Private（私人網路）。"
+            } else {
+                Write-TuiInfo "Tailscale 網卡已為 Private。"
+            }
+        } else {
+            Write-TuiWarn "尚未偵測到作用中的 Tailscale 網卡，略過網路設定檔切換。"
+        }
+
+        if (-not (Get-NetFirewallRule -DisplayName "Sunshine Streaming TCP" -ErrorAction SilentlyContinue)) {
+            New-NetFirewallRule -DisplayName "Sunshine Streaming TCP" -Direction Inbound -Protocol TCP -LocalPort 47984,47989,48010 -Action Allow -Profile Any -ErrorAction Stop | Out-Null
+            Write-TuiInfo "已新增防火牆規則：Sunshine Streaming TCP (47984,47989,48010)"
+        }
+        if (-not (Get-NetFirewallRule -DisplayName "Sunshine Streaming UDP" -ErrorAction SilentlyContinue)) {
+            New-NetFirewallRule -DisplayName "Sunshine Streaming UDP" -Direction Inbound -Protocol UDP -LocalPort 47998-48010 -Action Allow -Profile Any -ErrorAction Stop | Out-Null
+            Write-TuiInfo "已新增防火牆規則：Sunshine Streaming UDP (47998-48010)"
+        }
+        Write-TuiInfo "Sunshine 防火牆通訊埠放行就緒！"
+    } catch {
+        Write-TuiWarn "設定網路設定檔或防火牆需要系統管理員權限：$($_.Exception.Message)"
+    }
+}
+
 function Invoke-HostFullSetup {
     Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $true
     Write-TuiStep "開始被控端 (Host) 完整配置：Tailscale + Sunshine + 虛擬螢幕 + MultiMonitorTool"
@@ -512,6 +541,7 @@ function Invoke-HostFullSetup {
     if (Read-TuiConfirm -Prompt "是否一併安裝 Ditto (支援跨 Tailscale 自動同步 Ctrl+C / Ctrl+V)？" -Default $true) {
         Install-Ditto
     }
+    Set-SunshineFirewallAndNetwork
     Write-TuiInfo "被控端組件部署完成！記得登入 Tailscale 並開啟「Run unattended」，以及打開 https://localhost:47990 初始化 Sunshine。"
 }
 
@@ -1061,6 +1091,13 @@ function Invoke-NetworkAndPrivacyHelper {
     }
     Write-Host ("`n  Sunshine 服務：{0} ({1})" -f $svcText, $recText) -ForegroundColor $svcColor
 
+    $tsNet = Get-NetConnectionProfile -InterfaceAlias "Tailscale" -ErrorAction SilentlyContinue
+    $tsCat = if ($tsNet) { $tsNet.NetworkCategory } else { "未偵測" }
+    $fwTcp = [bool](Get-NetFirewallRule -DisplayName "Sunshine Streaming TCP" -ErrorAction SilentlyContinue)
+    $fwUdp = [bool](Get-NetFirewallRule -DisplayName "Sunshine Streaming UDP" -ErrorAction SilentlyContinue)
+    $netColor = if ($tsCat -eq "Private" -and $fwTcp -and $fwUdp) { "Green" } else { "Yellow" }
+    Write-Host ("  網路與防火牆  ：Tailscale={0} | TCP放行={1} | UDP放行={2}" -f $tsCat, $(if ($fwTcp) { "OK" } else { "未設定" }), $(if ($fwUdp) { "OK" } else { "未設定" })) -ForegroundColor $netColor
+
     $ahkRule = "未設定"
     $ahkPath = Join-Path $global:ToolsDir "right-click-helper.ahk"
     if (Test-Path $ahkPath) {
@@ -1074,15 +1111,16 @@ function Invoke-NetworkAndPrivacyHelper {
     Write-Host "  [3] 開啟 Sunshine 管理後台 (https://localhost:47990)" -ForegroundColor Green
     Write-Host "  [4] 重啟 SunshineService 並套用崩潰自動復原" -ForegroundColor White
     Write-Host "  [5] 設定遠端右鍵熱鍵 (目前：$ahkRule)" -ForegroundColor Cyan
+    Write-Host "  [6] 放行 Tailscale Private 與 Sunshine 防火牆埠" -ForegroundColor White
     if ($st.DittoOk) {
         if ($st.DittoRunning) {
-            Write-Host "  [6] 終止 Ditto 背景服務 (目前運行中)" -ForegroundColor Red
+            Write-Host "  [7] 終止 Ditto 背景服務 (目前運行中)" -ForegroundColor Red
         } else {
-            Write-Host "  [6] 啟動 Ditto 背景服務 (目前未啟動)" -ForegroundColor Cyan
+            Write-Host "  [7] 啟動 Ditto 背景服務 (目前未啟動)" -ForegroundColor Cyan
         }
     }
     Write-Host "  [0] 返回主選單" -ForegroundColor Gray
-    $maxOpt = if ($st.DittoOk) { "6" } else { "5" }
+    $maxOpt = if ($st.DittoOk) { "7" } else { "6" }
     $sub = Read-TuiInput -Prompt "請選擇操作 [0-$maxOpt]"
     switch ($sub) {
         "1" { Set-SunshinePrivacyMode -Enable $true }
@@ -1098,7 +1136,8 @@ function Invoke-NetworkAndPrivacyHelper {
             }
         }
         "5" { Set-RemoteRightClickHelper }
-        "6" {
+        "6" { Set-SunshineFirewallAndNetwork }
+        "7" {
             if (-not $st.DittoOk) { Write-TuiErr "尚未安裝 Ditto。"; return }
             if ($st.DittoRunning) {
                 Get-Process "Ditto" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
