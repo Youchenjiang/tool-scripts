@@ -42,6 +42,8 @@ $ToolAliases = @{
     "burp"           = "security\burpsuite-pro-installer"
     "ida"            = "security\ida-pro-bootstrapper"
     "ghidra"         = "security\ghidra-bootstrapper"
+    "ctf"            = "security\ctf-workspace-installer"
+    "ctf-workspace"  = "security\ctf-workspace-installer"
     "remote"         = "automation\remote-desktop-bootstrapper"
     "remote-desktop" = "automation\remote-desktop-bootstrapper"
 }

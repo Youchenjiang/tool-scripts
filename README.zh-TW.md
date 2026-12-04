@@ -111,8 +111,10 @@ tool-scripts/
 │   ├── burpsuite-pro-installer/ # Burp Suite Pro 一鍵自動化安裝與 JDK 21 隔離啟動器
 │   ├── ghidra-bootstrapper/    # Ghidra 12.2 + OpenJDK 25 LTS 無黑窗靜音引導器
 │   ├── ida-pro-bootstrapper/   # IDA Pro 9.1 .conda + idapyswitch + idalib 與補丁工具箱
-│   └── windows-endpoint-triage/ # Windows 本機端點快速應急鑑識與威脅獵捕工具
+│   ├── windows-endpoint-triage/ # Windows 本機端點快速應急鑑識與威脅獵捕工具
+│   └── ctf-workspace-installer/ # 一鍵重建 WSL2 + Kali Linux + HexStrike AI + Docker + Claude Code 的 CTF 解題工作區安裝包
 └── text/                       # 文字轉換與編碼
+    ├── md-to-ieee-docx/        # Markdown 轉 IEEE 雙欄論文格式 Word (.docx) 工具
     ├── markdown-toolkit/       # Markdown 綜合處理工具箱（TXT/HTML轉檔、代碼提取、目錄生成）
     ├── text-converter-zh/      # 中文簡繁轉換工具
     ├── base64-converter/       # Base64 編解碼工具
@@ -170,8 +172,10 @@ tool-scripts/
 - **Ghidra 12.2 + JDK 25 無黑窗引導器** ([security/ghidra-bootstrapper/](security/ghidra-bootstrapper/)) - 自動部署 Ghidra 12.2 與 Adoptium OpenJDK 25 LTS、設定 UTF-8 No BOM `launch.properties` 與靜音 VBS 雙捷徑。 → [詳細說明](security/ghidra-bootstrapper/README.zh-TW.md)
 - **IDA Pro 9.1 自動化維護工具箱** ([security/ida-pro-bootstrapper/](security/ida-pro-bootstrapper/)) - 具備登錄檔與全磁碟嗅探、獨立 `.conda` Python 3.11、`idapyswitch`、`idalib` 與授權補丁自動配置。 → [詳細說明](security/ida-pro-bootstrapper/README.zh-TW.md)
 - **Windows 本機端點快速應急鑑識工具** ([security/windows-endpoint-triage/](security/windows-endpoint-triage/)) - 專為 DFIR 與威脅獵捕設計之 Windows 原生 PowerShell 應急鑑識工具組，涵蓋即時鑑識、常駐守護自動快照、事後歷史數位跡證倒查與三大類開機自啟項目（註冊表/服務/排程）原生管理，自動產出獨立 HTML 鑑識報告。 → [詳細說明](security/windows-endpoint-triage/README.zh-TW.md)
+- **CTF 工作區一鍵安裝包** ([security/ctf-workspace-installer/](security/ctf-workspace-installer/)) - 在 Windows 上一鍵重建完整 CTF 解題環境（WSL2 + Kali Linux、CTF 工具鏈、HexStrike AI、Ghidra、Docker 映像檔、VS Code + Claude Code 與預先配置的工作區 skill／子 Agent／範本）。 → [詳細說明](security/ctf-workspace-installer/README.zh-TW.md)
 
 ### 📝 文字轉換與編碼
+- **MD 轉 IEEE 雙欄論文 Word (MD to IEEE DOCX)** ([text/md-to-ieee-docx/](text/md-to-ieee-docx/)) - 將 Markdown 轉換為 IEEE 雙欄論文排版 `.docx`（標楷體＋Times New Roman 9.5pt、學術三線表、寬表與寬圖自動跨欄）。 → [詳細說明](text/md-to-ieee-docx/README.zh-TW.md)
 - **Markdown 工具箱 (Markdown Toolkit)** ([text/markdown-toolkit/](text/markdown-toolkit/)) - 輕量、零依賴的 Markdown 綜合處理工具箱（TXT/HTML 轉檔、智慧斷句排版、代碼區塊提取、目錄生成）。 → [詳細說明](text/markdown-toolkit/README.zh-TW.md)
 - **文字轉換工具 (簡繁中文)** ([text/text-converter-zh/](text/text-converter-zh/)) - 可選擇性的中文簡繁轉換工具組，提供轉換前審核工作流程與 JSON 設定。 → [詳細說明](text/text-converter-zh/README.md)
 - **Base64 轉換工具** ([text/base64-converter/](text/base64-converter/)) - 支援字串與檔案的 Base64 編解碼工具。 → [詳細說明](text/base64-converter/README.md)

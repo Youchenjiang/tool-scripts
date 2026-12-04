@@ -117,8 +117,10 @@ tool-scripts/
 │   ├── burpsuite-pro-installer/ # Burp Suite Pro automated installer & JDK 21 pinned launcher
 │   ├── ghidra-bootstrapper/    # Ghidra 12.2 + OpenJDK 25 LTS zero-console bootstrapper
 │   ├── ida-pro-bootstrapper/   # IDA Pro 9.1 .conda + idapyswitch + idalib & patch bootstrapper
-│   └── windows-endpoint-triage/ # Windows native endpoint emergency forensic triage & threat hunting tool
+│   ├── windows-endpoint-triage/ # Windows native endpoint emergency forensic triage & threat hunting tool
+│   └── ctf-workspace-installer/ # One-click WSL2 + Kali Linux + HexStrike AI + Docker + Claude Code CTF environment installer
 └── text/                       # Text transformation & encoding
+    ├── md-to-ieee-docx/        # Markdown to IEEE two-column academic Word (.docx) builder
     ├── markdown-toolkit/       # Markdown conversion, formatting, code extraction & TOC toolkit
     ├── text-converter-zh/      # Chinese Simplified ↔ Traditional converter
     ├── base64-converter/       # Base64 encoding/decoding utility
@@ -176,8 +178,10 @@ Practical script tools categorized by function:
 - **Ghidra 12.2 Bootstrapper** ([security/ghidra-bootstrapper/](security/ghidra-bootstrapper/)) - Automated Ghidra 12.2 + Adoptium OpenJDK 25 LTS installer with UTF-8 No BOM `launch.properties`, zero-console VBS wrapper, and dual shortcuts. → [Details](security/ghidra-bootstrapper/README.md)
 - **IDA Pro 9.1 Bootstrapper** ([security/ida-pro-bootstrapper/](security/ida-pro-bootstrapper/)) - Automated IDA Pro 9.1 setup with registry/multi-drive discovery, isolated `.conda` Python 3.11, `idapyswitch`, `idalib`, and dual shortcuts. → [Details](security/ida-pro-bootstrapper/README.md)
 - **Windows Endpoint Forensic Triage** ([security/windows-endpoint-triage/](security/windows-endpoint-triage/)) - Native Windows PowerShell incident response triage suite covering live triage, automated watcher daemon with incident snapshots, retrospective historical forensics, and native 3-pillar autostart item management. → [Details](security/windows-endpoint-triage/README.md)
+- **CTF Workspace Installer** ([security/ctf-workspace-installer/](security/ctf-workspace-installer/)) - One-click Windows bootstrapper for a full CTF solving environment: WSL2 + Kali Linux, CTF toolchains, HexStrike AI, Ghidra, Docker images, VS Code + Claude Code, and pre-configured skills/subagents/templates. → [Details](security/ctf-workspace-installer/README.md)
 
 ### 📝 Text & Encoding
+- **MD to IEEE DOCX** ([text/md-to-ieee-docx/](text/md-to-ieee-docx/)) - Convert Markdown documents into IEEE two-column academic paper Word (`.docx`) files with `DFKai-SB` + `Times New Roman` typography and three-line tables. → [Details](text/md-to-ieee-docx/README.md)
 - **Markdown Toolkit** ([text/markdown-toolkit/](text/markdown-toolkit/)) - Lightweight utility toolkit for Markdown conversions (TXT/HTML to MD), quote-safe paragraph formatting, code block extraction, and TOC generation. → [Details](text/markdown-toolkit/README.md)
 - **Text Converter (Simplified ↔ Traditional Chinese)** ([text/text-converter-zh/](text/text-converter-zh/)) - Selective Chinese text conversion toolkit with review-before-convert workflow. → [Details](text/text-converter-zh/README.md)
 - **Base64 Converter** ([text/base64-converter/](text/base64-converter/)) - Utility for encoding and decoding strings or files to/from Base64 format. → [Details](text/base64-converter/README.md)
