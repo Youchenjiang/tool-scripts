@@ -12,32 +12,6 @@ param(
 $OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# Prevent accidental mouse click inside CMD/PowerShell from freezing execution (QuickEdit)
-try {
-    Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-public class ConsoleQuickEditGuard {
-    [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern IntPtr GetStdHandle(int nStdHandle);
-    [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern bool GetConsoleMode(IntPtr hConsoleHandle, out uint lpMode);
-    [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern bool SetConsoleMode(IntPtr hConsoleHandle, uint dwMode);
-    public static void Disable() {
-        IntPtr h = GetStdHandle(-10);
-        uint mode;
-        if (GetConsoleMode(h, out mode)) {
-            mode &= ~0x0040u; // ENABLE_QUICK_EDIT_MODE
-            mode |= 0x0080u;  // ENABLE_EXTENDED_FLAGS
-            SetConsoleMode(h, mode);
-        }
-    }
-}
-'@ -ErrorAction SilentlyContinue
-    [ConsoleQuickEditGuard]::Disable()
-} catch { }
-
 $ScriptDir = if ($PSScriptRoot) { $PSScriptRoot } elseif ($env:TS_POLYGLOT_DIR) { $env:TS_POLYGLOT_DIR.TrimEnd('\') } else { (Get-Location).Path }
 
 #region CommonLibLoader
@@ -430,7 +404,7 @@ function Invoke-InstallSingleMenu {
         Write-Host "  [$($i + 1)] $($missing[$i].Label)" -ForegroundColor White
     }
     Write-Host "  [0] 返回主選單" -ForegroundColor Gray
-    $sub = (Read-Host "請選擇要補裝的項目 [0-$($missing.Count)]").Trim()
+    $sub = Read-TuiInput -Prompt "請選擇要補裝的項目 [0-$($missing.Count)]"
     if ($sub -eq "0" -or -not $sub) { return }
     $idx = 0
     if ([int]::TryParse($sub, [ref]$idx) -and $idx -ge 1 -and $idx -le $missing.Count) {
@@ -452,8 +426,7 @@ function Invoke-UninstallMenu {
                 if ($st.VddOk) { Uninstall-ViaWinget "Virtual Display Driver" "VirtualDrivers.Virtual-Display-Driver" | Out-Null }
                 if ($st.MmToolOk) { Remove-MultiMonitorTool }
                 if ($st.TailscaleOk) {
-                    $rmTs = Read-Host "是否一併解除安裝 Tailscale？(y/N)"
-                    if ($rmTs -match "^[yY]") { Uninstall-ViaWinget "Tailscale" "Tailscale.Tailscale" "Tailscale" | Out-Null }
+                    if (Read-TuiConfirm -Prompt "是否一併解除安裝 Tailscale？" -Default $false) { Uninstall-ViaWinget "Tailscale" "Tailscale.Tailscale" "Tailscale" | Out-Null }
                 }
             }
         })
@@ -465,8 +438,7 @@ function Invoke-UninstallMenu {
                 if ($st.MoonlightOk) { Uninstall-ViaWinget "Moonlight" "MoonlightGameStreamingProject.Moonlight" "Moonlight" | Out-Null }
                 if ($st.LocalSendOk) { Uninstall-ViaWinget "LocalSend" "LocalSend.LocalSend" "LocalSend" | Out-Null }
                 if ($st.TailscaleOk) {
-                    $rmTs = Read-Host "是否一併解除安裝 Tailscale？(y/N)"
-                    if ($rmTs -match "^[yY]") { Uninstall-ViaWinget "Tailscale" "Tailscale.Tailscale" "Tailscale" | Out-Null }
+                    if (Read-TuiConfirm -Prompt "是否一併解除安裝 Tailscale？" -Default $false) { Uninstall-ViaWinget "Tailscale" "Tailscale.Tailscale" "Tailscale" | Out-Null }
                 }
             }
         })
@@ -489,7 +461,7 @@ function Invoke-UninstallMenu {
         Write-Host "  [$($i + 1)] $($entries[$i].Label)" -ForegroundColor $entries[$i].Color
     }
     Write-Host "  [0] 返回主選單" -ForegroundColor Gray
-    $sub = (Read-Host "請選擇要解除安裝的項目 [0-$($entries.Count)]").Trim()
+    $sub = Read-TuiInput -Prompt "請選擇要解除安裝的項目 [0-$($entries.Count)]"
     if ($sub -eq "0" -or -not $sub) { return }
     $idx = 0
     if ([int]::TryParse($sub, [ref]$idx) -and $idx -ge 1 -and $idx -le $entries.Count) {
@@ -509,18 +481,17 @@ function Confirm-InstallLocations {
     if ($IncludeAppBase)  { Write-Host "  - 應用程式目錄 (Sunshine / Moonlight / LocalSend) : $global:AppBaseDir" -ForegroundColor White }
     if ($IncludeToolsDir) { Write-Host "  - 可攜工具目錄 (MultiMonitorTool / VDD)           : $global:ToolsDir" -ForegroundColor White }
 
-    $ans = Read-Host "是否需要變更上述安裝目錄？(y/N)"
-    if ($ans -match "^[yY]") {
+    if (Read-TuiConfirm -Prompt "是否需要變更上述安裝目錄？" -Default $false) {
         if ($IncludeAppBase) {
-            $newApp = (Read-Host "請輸入新的應用程式基底目錄 (Enter 保留 $global:AppBaseDir)").Trim().Trim('"')
-            if ($newApp) {
+            $newApp = Read-TuiInput -Prompt "請輸入新的應用程式基底目錄" -Default $global:AppBaseDir -TrimQuotes
+            if ($newApp -and $newApp -ne $global:AppBaseDir) {
                 $global:AppBaseDir = $newApp
                 Set-SavedAppPath -AppName "RemoteAppBase" -Path $global:AppBaseDir | Out-Null
             }
         }
         if ($IncludeToolsDir) {
-            $newTools = (Read-Host "請輸入新的可攜工具目錄 (Enter 保留 $global:ToolsDir)").Trim().Trim('"')
-            if ($newTools) {
+            $newTools = Read-TuiInput -Prompt "請輸入新的可攜工具目錄" -Default $global:ToolsDir -TrimQuotes
+            if ($newTools -and $newTools -ne $global:ToolsDir) {
                 $global:ToolsDir = $newTools
                 Set-SavedAppPath -AppName "RemoteDesktop" -Path $global:ToolsDir | Out-Null
             }
@@ -535,12 +506,10 @@ function Invoke-HostFullSetup {
     Install-Tailscale
     Install-Sunshine
     Install-MultiMonitorTool
-    $ans = Read-Host "是否一併安裝 Virtual Display Driver (連線自動關實體螢幕防窺用)？(Y/n)"
-    if ($ans -notmatch "^[nN]") {
+    if (Read-TuiConfirm -Prompt "是否一併安裝 Virtual Display Driver (連線自動關實體螢幕防窺用)？" -Default $true) {
         Install-VirtualDisplayDriver
     }
-    $ansDitto = Read-Host "是否一併安裝 Ditto (支援跨 Tailscale 自動同步 Ctrl+C / Ctrl+V)？(Y/n)"
-    if ($ansDitto -notmatch "^[nN]") {
+    if (Read-TuiConfirm -Prompt "是否一併安裝 Ditto (支援跨 Tailscale 自動同步 Ctrl+C / Ctrl+V)？" -Default $true) {
         Install-Ditto
     }
     Write-TuiInfo "被控端組件部署完成！記得登入 Tailscale 並開啟「Run unattended」，以及打開 https://localhost:47990 初始化 Sunshine。"
@@ -551,12 +520,10 @@ function Invoke-ClientFullSetup {
     Write-TuiStep "開始主控端 (Client) 完整配置：Tailscale + Moonlight"
     Install-Tailscale
     Install-Moonlight
-    $ansDitto = Read-Host "是否一併安裝 Ditto (支援跨 Tailscale 自動同步 Ctrl+C / Ctrl+V)？(Y/n)"
-    if ($ansDitto -notmatch "^[nN]") {
+    if (Read-TuiConfirm -Prompt "是否一併安裝 Ditto (支援跨 Tailscale 自動同步 Ctrl+C / Ctrl+V)？" -Default $true) {
         Install-Ditto
     }
-    $ans = Read-Host "是否一併安裝 LocalSend (跨設備手動傳檔/傳字用)？(y/N)"
-    if ($ans -match "^[yY]") {
+    if (Read-TuiConfirm -Prompt "是否一併安裝 LocalSend (跨設備手動傳檔/傳字用)？" -Default $false) {
         Install-LocalSend
     }
     Write-TuiInfo "主控端組件部署完成！登入同一個 Tailscale 帳號後，在 Moonlight 輸入被控端 100.x.y.z 即可配對。"
@@ -663,8 +630,7 @@ function Set-SunshinePrivacyMode {
 
         if ($virtualMons.Count -eq 0) {
             Write-TuiWarn "目前尚未偵測到任何啟用中的虛擬螢幕！"
-            $instVdd = Read-Host "是否立即安裝 / 啟用 Virtual Display Driver？(Y/n)"
-            if ($instVdd -notmatch "^[nN]") {
+            if (Read-TuiConfirm -Prompt "是否立即安裝 / 啟用 Virtual Display Driver？" -Default $true) {
                 Install-VirtualDisplayDriver
                 $mons = @(Get-FriendlyMonitorList)
                 $virtualMons = @($mons | Where-Object { $_.IsVirtual })
@@ -696,15 +662,14 @@ function Set-SunshinePrivacyMode {
                 if ($mons[$i].IsVirtual) { $vIndices += ($i + 1) } else { $pIndices += ($i + 1) }
             }
             Write-Host "`n已自動配對：連線時關閉實體螢幕 [$($pIndices -join ', ')]，只保留虛擬螢幕 [$($vIndices[0])]。" -ForegroundColor Green
-            $useAuto = Read-Host "是否直接套用此配對？(Y/n)"
-            if ($useAuto -notmatch "^[nN]") {
+            if (Read-TuiConfirm -Prompt "是否直接套用此配對？" -Default $true) {
                 $vddDisp = $virtualMons[0].Device
                 $physList = @($physMons | ForEach-Object { $_.Device })
             }
         }
 
         if (-not $vddDisp) {
-            $vPick = (Read-Host "請輸入要當作「虛擬螢幕」的編號 [1-$($mons.Count)]").Trim()
+            $vPick = Read-TuiInput -Prompt "請輸入要當作「虛擬螢幕」的編號 [1-$($mons.Count)]"
             $vIdx = 0
             if (-not [int]::TryParse($vPick, [ref]$vIdx) -or $vIdx -lt 1 -or $vIdx -gt $mons.Count) {
                 Write-TuiErr "無效的螢幕編號。"
@@ -712,7 +677,7 @@ function Set-SunshinePrivacyMode {
             }
             $vddDisp = $mons[$vIdx - 1].Device
 
-            $pPickRaw = (Read-Host "請輸入要關閉的「實體螢幕」編號（多顆以空白或逗號分隔，直接 Enter 代表除虛擬外全部）").Trim()
+            $pPickRaw = Read-TuiInput -Prompt "請輸入要關閉的「實體螢幕」編號（多顆以空白或逗號分隔，直接 Enter 代表除虛擬外全部）"
             if (-not $pPickRaw) {
                 for ($i = 0; $i -lt $mons.Count; $i++) {
                     if (($i + 1) -ne $vIdx) { $physList += $mons[$i].Device }
@@ -739,13 +704,13 @@ function Set-SunshinePrivacyMode {
             New-Item -ItemType Directory -Path $global:ToolsDir -Force | Out-Null
         }
 
-        $resPick = (Read-Host "請輸入虛擬螢幕目標解析度 (預設 1920x1080，可輸入如 2560x1440)").Trim()
+        $resPick = Read-TuiInput -Prompt "請輸入虛擬螢幕目標解析度 (如 2560x1440)" -Default "1920x1080"
         $vWidth = 1920; $vHeight = 1080
         if ($resPick -match '^(\d+)\s*[xX*]\s*(\d+)$') {
             $vWidth = [int]$Matches[1]; $vHeight = [int]$Matches[2]
         }
 
-        $scalePick = (Read-Host "請輸入虛擬螢幕縮放比例 % (預設 150，可輸入 100/125/150/175/200)").Trim()
+        $scalePick = Read-TuiInput -Prompt "請輸入虛擬螢幕縮放比例 % (100/125/150/175/200)" -Default "150"
         $vScale = 150
         if ($scalePick -match '^(\d+)$') {
             $vScale = [int]$Matches[1]
@@ -945,8 +910,7 @@ Remove-Item `$pidFile -Force -ErrorAction SilentlyContinue
     $outJson = $json | ConvertTo-Json -Depth 10
     [System.IO.File]::WriteAllText($st.AppsJsonPath, $outJson, $utf8NoBom)
 
-    $restart = Read-Host "是否立即重啟 SunshineService 使設定生效？(Y/n)"
-    if ($restart -notmatch "^[nN]") {
+    if (Read-TuiConfirm -Prompt "是否立即重啟 SunshineService 使設定生效？" -Default $true) {
         try {
             Set-SunshineServiceRecovery
             Restart-Service "SunshineService" -Force -ErrorAction Stop
@@ -982,8 +946,7 @@ function Set-RemoteRightClickHelper {
     $ahkExe = Get-AutoHotkeyExe
     if (-not $ahkExe) {
         Write-TuiWarn "尚未安裝 AutoHotkey v2。"
-        $inst = Read-Host "是否立即透過 winget 安裝 AutoHotkey v2？(Y/n)"
-        if ($inst -match "^[nN]") { return }
+        if (-not (Read-TuiConfirm -Prompt "是否立即透過 winget 安裝 AutoHotkey v2？" -Default $true)) { return }
         & winget install --id AutoHotkey.AutoHotkey --silent --accept-package-agreements --accept-source-agreements
         $ahkExe = Get-AutoHotkeyExe
         if (-not $ahkExe) {
@@ -1006,7 +969,7 @@ function Set-RemoteRightClickHelper {
     Write-Host "  [5] 自訂熱鍵語法      (例如 F13::RButton)" -ForegroundColor Yellow
     Write-Host "  [6] 停用 / 移除右鍵熱鍵" -ForegroundColor Red
     Write-Host "  [0] 取消返回" -ForegroundColor Gray
-    $pick = (Read-Host "請選擇 [0-6]").Trim()
+    $pick = Read-TuiInput -Prompt "請選擇 [0-6]"
 
     $newRule = ""
     switch ($pick) {
@@ -1015,7 +978,7 @@ function Set-RemoteRightClickHelper {
         "3" { $newRule = "^LButton::RButton" }
         "4" { $newRule = "+LButton::RButton" }
         "5" {
-            $custom = (Read-Host "請輸入 AutoHotkey v2 映射語法 (如 RControl::RButton)").Trim()
+            $custom = Read-TuiInput -Prompt "請輸入 AutoHotkey v2 映射語法 (如 RControl::RButton)"
             if ($custom -notmatch '::') { Write-TuiErr "格式無效（需包含 ::）。"; return }
             $newRule = $custom
         }
@@ -1120,7 +1083,7 @@ function Invoke-NetworkAndPrivacyHelper {
     }
     Write-Host "  [0] 返回主選單" -ForegroundColor Gray
     $maxOpt = if ($st.DittoOk) { "6" } else { "5" }
-    $sub = (Read-Host "請選擇操作 [0-$maxOpt]").Trim()
+    $sub = Read-TuiInput -Prompt "請選擇操作 [0-$maxOpt]"
     switch ($sub) {
         "1" { Set-SunshinePrivacyMode -Enable $true }
         "2" { Set-SunshinePrivacyMode -Enable $false }
@@ -1171,9 +1134,9 @@ Invoke-TuiMenuLoop -Title "低延遲遠端桌面一鍵部署工具箱 (Tailscale
     @{ Key = "3"; Label = "單獨補裝 / 更新單一組件 (子選單)"; Color = "White"; Action = { Invoke-InstallSingleMenu } },
     @{ Key = "4"; Label = "連線診斷、防窺指令與 Sunshine 後台"; Color = "Yellow"; Action = { Invoke-NetworkAndPrivacyHelper } },
     @{ Key = "5"; Label = "變更可攜工具目錄 (記憶於 HKCU)"; Color = "White"; Action = {
-        $custom = Read-Host "請輸入新的工具目錄 (目前: $global:ToolsDir)"
-        if ($custom) {
-            $global:ToolsDir = $custom.Trim().Trim('"')
+        $custom = Read-TuiInput -Prompt "請輸入新的工具目錄" -Default $global:ToolsDir -TrimQuotes
+        if ($custom -and $custom -ne $global:ToolsDir) {
+            $global:ToolsDir = $custom
             Set-SavedAppPath -AppName "RemoteDesktop" -Path $global:ToolsDir | Out-Null
             Write-TuiInfo "已切換並記憶目錄至：$global:ToolsDir"
         }
