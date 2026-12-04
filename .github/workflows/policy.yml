@@ -39,7 +39,7 @@ jobs:
     steps:
       - name: Check out the base branch PR contract
         if: github.event_name == 'pull_request'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
