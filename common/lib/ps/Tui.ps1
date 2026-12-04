@@ -5,6 +5,40 @@
 
 $script:TuiLogFile = $null
 
+function Disable-TuiQuickEdit {
+    <#
+    .SYNOPSIS
+        Disables Windows Console QuickEdit mode so accidental mouse clicks do not freeze execution.
+    #>
+    try {
+        if (-not ('TuiConsoleQuickEditGuard' -as [type])) {
+            Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public class TuiConsoleQuickEditGuard {
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern IntPtr GetStdHandle(int nStdHandle);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool GetConsoleMode(IntPtr hConsoleHandle, out uint lpMode);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool SetConsoleMode(IntPtr hConsoleHandle, uint dwMode);
+    public static void Disable() {
+        IntPtr h = GetStdHandle(-10);
+        uint mode;
+        if (GetConsoleMode(h, out mode)) {
+            mode &= ~0x0040u; // ENABLE_QUICK_EDIT_MODE
+            mode |= 0x0080u;  // ENABLE_EXTENDED_FLAGS
+            SetConsoleMode(h, mode);
+        }
+    }
+}
+'@ -ErrorAction SilentlyContinue
+        }
+        [TuiConsoleQuickEditGuard]::Disable()
+    } catch { }
+}
+Disable-TuiQuickEdit
+
 function Set-TuiLogFile {
     param([string]$Path)
     $script:TuiLogFile = $Path
