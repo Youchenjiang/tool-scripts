@@ -1,0 +1,38 @@
+{
+  "name": "tool-scripts",
+  "archetype": "script-tool",
+  "ecosystem": "generic",
+  "flow": "direct-push",
+  "features": [
+    "direct-push"
+  ],
+  "scopes": [
+    "core",
+    "common",
+    "automation",
+    "data",
+    "media",
+    "text",
+    "security",
+    "ai",
+    "cli",
+    "test",
+    "deps",
+    "docs",
+    "ci",
+    "setup",
+    "catalog",
+    "agent",
+    "chore"
+  ],
+  "build": {
+    "lint": "",
+    "test": "",
+    "build": ""
+  },
+  "release": {
+    "strategy": "github-tag",
+    "versionFile": "VERSION",
+    "syncFiles": []
+  }
+}
