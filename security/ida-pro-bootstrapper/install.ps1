@@ -179,9 +179,9 @@ Invoke-TuiMenuLoop -Title "IDA Professional 9.1 一鍵自動化維護工具箱" 
         if (Test-Path $idaExe) { Start-Process $idaExe -WorkingDirectory $global:IdaInstallDir; Write-TuiInfo "已啟動 IDA Pro 9.1！" } else { Write-TuiErr "未找到 ida.exe！" }
     } },
     @{ Key = "6"; Label = "變更 / 重新指定 IDA 目錄"; Color = "Yellow"; Action = {
-        $custom = Read-Host "請輸入新的 IDA 安裝目錄"
-        if ($custom -and (Test-Path (Join-Path $custom.Trim().Trim('"') "ida.exe"))) {
-            $global:IdaInstallDir = (Resolve-Path $custom.Trim().Trim('"')).Path
+        $custom = Read-TuiInput -Prompt "請輸入新的 IDA 安裝目錄" -TrimQuotes
+        if ($custom -and (Test-Path (Join-Path $custom "ida.exe"))) {
+            $global:IdaInstallDir = (Resolve-Path $custom).Path
             Set-SavedAppPath -AppName "IDA Pro 9.1" -Path $global:IdaInstallDir | Out-Null
             Write-TuiInfo "已切換並記憶目錄至：$global:IdaInstallDir"
         } else {
