@@ -39,10 +39,9 @@ Set-SavedAppPath -AppName "BurpSuitePro" -Path $global:InstallDir | Out-Null
 function Set-TargetDirectory {
     param ([string]$NewPath)
     if ([string]::IsNullOrWhiteSpace($NewPath)) {
-        Write-Host "`n請輸入目標安裝目錄路徑 (按 Enter 保留當前: $global:InstallDir):" -ForegroundColor Yellow
-        $inputPath = Read-Host "目標路徑"
-        if ([string]::IsNullOrWhiteSpace($inputPath)) { return }
-        $NewPath = $inputPath.Trim('"')
+        $inputPath = Read-TuiInput -Prompt "請輸入目標安裝目錄路徑" -Default $global:InstallDir -TrimQuotes
+        if ([string]::IsNullOrWhiteSpace($inputPath) -or $inputPath -eq $global:InstallDir) { return }
+        $NewPath = $inputPath
     }
 
     if (-not (Test-Path $NewPath)) {
@@ -147,11 +146,10 @@ function Ensure-LoaderJar {
     }
 
     Write-TuiWarn "目標目錄未找到 loader.jar：[1] 輸入自訂下載連結  [0] 略過"
-    $c = Read-Host "請輸入選項 (預設 1)"
-    if ([string]::IsNullOrWhiteSpace($c) -or $c -eq "1") {
-        $url = Read-Host "請貼上 loader.jar 下載網址 (URL)"
+    $c = Read-TuiInput -Prompt "請輸入選項" -Default "1"
+    if ($c -eq "1") {
+        $url = Read-TuiInput -Prompt "請貼上 loader.jar 下載網址 (URL)" -TrimQuotes
         if (-not [string]::IsNullOrWhiteSpace($url)) {
-            $url = $url.Trim('"', "'", " ")
             if (Invoke-ResilientDownload -Url $url -OutFile $loaderPath -MinBytes (10 * 1024) -EngineSearchPaths @($global:InstallDir, $ScriptSourceDir)) {
                 Write-TuiInfo "loader.jar 下載成功！"
                 return $true
@@ -183,8 +181,7 @@ function Register-BurpShortcuts {
 
 function Run-FullSetup {
     Write-Host "`n【目標目錄確認】: $global:InstallDir" -ForegroundColor Cyan
-    $ans = Read-Host "是否需要變更目標安裝目錄？(y/N)"
-    if ($ans -match "^[yY]") { Set-TargetDirectory }
+    if (Read-TuiConfirm -Prompt "是否需要變更目標安裝目錄？" -Default $false) { Set-TargetDirectory }
 
     $jdk = Find-JavaJdk -MajorVersion 21 -ExtraSearchDirs @($global:InstallDir, $ScriptSourceDir)
     if (-not $jdk) {
