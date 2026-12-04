@@ -1,4 +1,8 @@
-﻿<#
+﻿# ==============================================================================
+# @tool-id: direct-pdf-printer
+# @use: Tui
+# ==============================================================================
+<#
 .SYNOPSIS
     Direct PDF Printer for Windows (底層直接送印工具)
 .DESCRIPTION
@@ -13,14 +17,22 @@ param(
     [string]$PrinterName
 )
 
+$ScriptSourceDir = if ($PSScriptRoot) { $PSScriptRoot } elseif ($env:TS_POLYGLOT_DIR) { $env:TS_POLYGLOT_DIR.TrimEnd('\') } else { (Get-Location).Path }
+
+#region CommonLibLoader
+$__repoRoot = Split-Path -Parent (Split-Path -Parent $ScriptSourceDir)
+$__tuiPath = Join-Path $__repoRoot "common\lib\ps\Tui.ps1"
+if (Test-Path $__tuiPath) { . $__tuiPath }
+#endregion CommonLibLoader
+
 # 若未指定檔案，顯示選擇檔案或提示
 if (-not $PdfPath) {
-    Write-Host "請提供 PDF 檔案路徑，或將 PDF 檔案拖曳至本腳本上執行。" -ForegroundColor Yellow
-    $PdfPath = Read-Host "請輸入 PDF 檔案完整路徑"
+    Write-TuiWarn "請提供 PDF 檔案路徑，或將 PDF 檔案拖曳至本腳本上執行。"
+    $PdfPath = Read-TuiInput -Prompt "請輸入 PDF 檔案完整路徑" -TrimQuotes
 }
 
 if (-not (Test-Path $PdfPath)) {
-    Write-Error "找不到指定檔案: $PdfPath"
+    Write-TuiErr "找不到指定檔案: $PdfPath"
     exit 1
 }
 
@@ -30,18 +42,16 @@ if (-not $PrinterName) {
     $PrinterName = $defaultPrinter
 }
 
-Write-Host "==========================================" -ForegroundColor Cyan
-Write-Host "   Windows 系統底層直接列印工具" -ForegroundColor Cyan
-Write-Host "==========================================" -ForegroundColor Cyan
-Write-Host "[*] 列印目標: $PdfPath"
-Write-Host "[*] 使用印表機: $PrinterName"
+Write-TuiBanner -Title "Windows 系統底層直接列印工具"
+Write-TuiStep "列印目標: $PdfPath"
+Write-TuiStep "使用印表機: $PrinterName"
 
 # 暫存圖檔目錄
 $TempFolder = Join-Path $env:TEMP ("DirectPdfPrint_" + [System.Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $TempFolder -Force | Out-Null
 
 try {
-    Write-Host "[*] 正在透過 PyMuPDF 擷取頁面影像..."
+    Write-TuiStep "正在透過 PyMuPDF 擷取頁面影像..."
     $PyCmd = @'
 import pymupdf, sys, os
 doc = pymupdf.open(sys.argv[1])
@@ -54,11 +64,11 @@ print(f"Extracted {len(doc)} pages.")
 
     $files = Get-ChildItem (Join-Path $TempFolder "page_*.jpg") | Sort-Object Name
     if ($files.Count -eq 0) {
-        Write-Error "無法擷取 PDF 頁面影像，請確認 Python 環境已安裝 pymupdf。"
+        Write-TuiErr "無法擷取 PDF 頁面影像，請確認 Python 環境已安裝 pymupdf。"
         exit 1
     }
 
-    Write-Host "[+] 成功解析 $($files.Count) 頁，逐頁送入列印通道..." -ForegroundColor Green
+    Write-TuiInfo "成功解析 $($files.Count) 頁，逐頁送入列印通道..."
 
     Add-Type -AssemblyName System.Drawing
 
@@ -92,12 +102,10 @@ print(f"Extracted {len(doc)} pages.")
         }
     })
 
-    Write-Host "[*] 正在發送列印工作..." -ForegroundColor Yellow
+    Write-TuiStep "正在發送列印工作..."
     $doc.Print()
 
-    Write-Host "==========================================" -ForegroundColor Green
-    Write-Host "[+] 列印工作已成功遞交！" -ForegroundColor Green
-    Write-Host "==========================================" -ForegroundColor Green
+    Write-TuiInfo "列印工作已成功遞交！"
 }
 finally {
     Remove-Item $TempFolder -Recurse -Force -ErrorAction SilentlyContinue
