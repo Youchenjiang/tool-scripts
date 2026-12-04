@@ -3,6 +3,20 @@
 # Provides unified ANSI status banners, diagnostic dashboards, and menu loops.
 # ==============================================================================
 
+$script:TuiLogFile = $null
+
+function Set-TuiLogFile {
+    param([string]$Path)
+    $script:TuiLogFile = $Path
+}
+
+function Write-TuiLogLine {
+    param([string]$Line)
+    if ($script:TuiLogFile) {
+        Add-Content -Path $script:TuiLogFile -Value ("{0} {1}" -f (Get-Date -Format 'HH:mm:ss'), $Line) -Encoding UTF8 -ErrorAction SilentlyContinue
+    }
+}
+
 function Write-TuiBanner {
     <#
     .SYNOPSIS
@@ -23,26 +37,73 @@ function Write-TuiBanner {
     Write-Host $bar -ForegroundColor Cyan
     Write-Host $centered -ForegroundColor Cyan
     Write-Host $bar -ForegroundColor Cyan
+    Write-TuiLogLine "=== $Title ==="
 }
 
 function Write-TuiStep {
     param([string]$Message)
     Write-Host "  -> $Message" -ForegroundColor Cyan
+    Write-TuiLogLine "-> $Message"
 }
 
 function Write-TuiInfo {
     param([string]$Message)
     Write-Host "  [+] $Message" -ForegroundColor Green
+    Write-TuiLogLine "[+] $Message"
 }
 
 function Write-TuiWarn {
     param([string]$Message)
     Write-Host "  [!] $Message" -ForegroundColor Yellow
+    Write-TuiLogLine "[!] $Message"
 }
 
 function Write-TuiErr {
     param([string]$Message)
     Write-Host "  [X] $Message" -ForegroundColor Red
+    Write-TuiLogLine "[X] $Message"
+}
+
+function Read-TuiConfirm {
+    <#
+    .SYNOPSIS
+        Prompts the user for a Yes/No confirmation with a default choice.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Prompt,
+
+        [bool]$Default = $true
+    )
+
+    $hint = if ($Default) { "Y/n" } else { "y/N" }
+    $ans = Read-Host "$Prompt [$hint]"
+    if ([string]::IsNullOrWhiteSpace($ans)) { return $Default }
+    return ($ans.Trim() -match '^[Yy]')
+}
+
+function Read-TuiInput {
+    <#
+    .SYNOPSIS
+        Prompts the user for text input with an optional default value and quote trimming.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Prompt,
+
+        [string]$Default = "",
+
+        [switch]$TrimQuotes
+    )
+
+    $label = if ($Default) { "$Prompt [預設: $Default]" } else { $Prompt }
+    $ans = Read-Host $label
+    if ([string]::IsNullOrWhiteSpace($ans)) { return $Default }
+    $val = $ans.Trim()
+    if ($TrimQuotes) { $val = $val.Trim('"').Trim("'") }
+    return $val
 }
 
 function Show-TuiDashboard {
