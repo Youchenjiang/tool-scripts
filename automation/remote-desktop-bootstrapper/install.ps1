@@ -761,14 +761,7 @@ function Set-SunshinePrivacyMode {
         $sunshineLog   = Join-Path (Split-Path -Parent $st.AppsJsonPath) "sunshine.log"
 
         if (-not (Test-Path $ahkScript)) {
-            $ahkCode = @(
-                '#Requires AutoHotkey v2.0',
-                '#SingleInstance Force',
-                '; Remote desktop right-click helper (only active during Moonlight session)',
-                '; Edit the hotkey below anytime to customize (e.g., RAlt::RButton or ^LButton::RButton)',
-                '!LButton::RButton'
-            ) -join "`r`n"
-            [System.IO.File]::WriteAllText($ahkScript, $ahkCode, [System.Text.UTF8Encoding]::new($false))
+            Write-RightClickAhkScript -Path $ahkScript -HotkeyRule "!LButton::RButton"
         }
 
         $vddPnp = Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | Where-Object { ($_.FriendlyName -match "MttVDD|Virtual Display Driver") -and ($_.FriendlyName -notmatch "GameViewer") } | Select-Object -First 1
@@ -964,6 +957,93 @@ Remove-Item `$pidFile -Force -ErrorAction SilentlyContinue
     }
 }
 
+function Get-AutoHotkeyExe {
+    $cmd = Get-Command AutoHotkey64.exe, AutoHotkey.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cmd) { return $cmd.Source }
+    $found = Get-ChildItem 'C:\Program Files\AutoHotkey', "$env:LOCALAPPDATA\Programs\AutoHotkey" -Filter 'AutoHotkey*.exe' -Recurse -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^AutoHotkey(64|32)?\.exe$' } | Select-Object -First 1
+    if ($found) { return $found.FullName }
+    return ""
+}
+
+function Write-RightClickAhkScript {
+    param([string]$Path, [string]$HotkeyRule)
+    $ahkCode = @(
+        '#Requires AutoHotkey v2.0',
+        '#SingleInstance Force',
+        '; Remote desktop right-click helper (only active during Moonlight session)',
+        $HotkeyRule
+    ) -join "`r`n"
+    [System.IO.File]::WriteAllText($Path, $ahkCode, [System.Text.UTF8Encoding]::new($false))
+}
+
+function Set-RemoteRightClickHelper {
+    $ahkScript = Join-Path $global:ToolsDir "right-click-helper.ahk"
+    $ahkExe = Get-AutoHotkeyExe
+    if (-not $ahkExe) {
+        Write-TuiWarn "尚未安裝 AutoHotkey v2。"
+        $inst = Read-Host "是否立即透過 winget 安裝 AutoHotkey v2？(Y/n)"
+        if ($inst -match "^[nN]") { return }
+        & winget install --id AutoHotkey.AutoHotkey --silent --accept-package-agreements --accept-source-agreements
+        $ahkExe = Get-AutoHotkeyExe
+        if (-not $ahkExe) {
+            Write-TuiErr "找不到 AutoHotkey v2 執行檔，請確認安裝是否成功。"
+            return
+        }
+    }
+
+    $currRule = "未設定"
+    if (Test-Path $ahkScript) {
+        $ruleLine = Get-Content $ahkScript -ErrorAction SilentlyContinue | Where-Object { $_ -match '::' } | Select-Object -First 1
+        if ($ruleLine) { $currRule = $ruleLine.Trim() }
+    }
+
+    Write-Host "`n【 遠端右鍵熱鍵設定 (目前：$currRule) 】" -ForegroundColor Cyan
+    Write-Host "  [1] Alt + 滑鼠左鍵    (!LButton::RButton)" -ForegroundColor White
+    Write-Host "  [2] 右 Alt 鍵         (RAlt::RButton)" -ForegroundColor White
+    Write-Host "  [3] Ctrl + 滑鼠左鍵   (^LButton::RButton)" -ForegroundColor White
+    Write-Host "  [4] Shift + 滑鼠左鍵  (+LButton::RButton)" -ForegroundColor White
+    Write-Host "  [5] 自訂熱鍵語法      (例如 F13::RButton)" -ForegroundColor Yellow
+    Write-Host "  [6] 停用 / 移除右鍵熱鍵" -ForegroundColor Red
+    Write-Host "  [0] 取消返回" -ForegroundColor Gray
+    $pick = (Read-Host "請選擇 [0-6]").Trim()
+
+    $newRule = ""
+    switch ($pick) {
+        "1" { $newRule = "!LButton::RButton" }
+        "2" { $newRule = "RAlt::RButton" }
+        "3" { $newRule = "^LButton::RButton" }
+        "4" { $newRule = "+LButton::RButton" }
+        "5" {
+            $custom = (Read-Host "請輸入 AutoHotkey v2 映射語法 (如 RControl::RButton)").Trim()
+            if ($custom -notmatch '::') { Write-TuiErr "格式無效（需包含 ::）。"; return }
+            $newRule = $custom
+        }
+        "6" {
+            Get-CimInstance Win32_Process -Filter "Name like 'AutoHotkey%.exe'" -ErrorAction SilentlyContinue |
+                Where-Object { $_.CommandLine -like '*right-click-helper.ahk*' } |
+                ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+            Remove-Item $ahkScript -Force -ErrorAction SilentlyContinue
+            Write-TuiInfo "已停用並移除遠端右鍵熱鍵。"
+            return
+        }
+        "0" { return }
+        default { Write-TuiErr "無效選項。"; return }
+    }
+
+    if (-not (Test-Path $global:ToolsDir)) { New-Item -ItemType Directory -Path $global:ToolsDir -Force | Out-Null }
+    Write-RightClickAhkScript -Path $ahkScript -HotkeyRule $newRule
+    Write-TuiInfo "已更新右鍵熱鍵：$newRule"
+
+    $running = @(Get-CimInstance Win32_Process -Filter "Name like 'AutoHotkey%.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -like '*right-click-helper.ahk*' })
+    if ($running.Count -gt 0) {
+        $running | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        Start-Process -FilePath $ahkExe -ArgumentList "`"$ahkScript`""
+        Write-TuiInfo "已即時重載執行中的右鍵熱鍵！"
+    }
+}
+
 function Invoke-NetworkAndPrivacyHelper {
     Write-TuiBanner -Title "Tailscale P2P 連線與防窺螢幕設定"
     Write-Host "  正在讀取連線與顯示器狀態..." -ForegroundColor DarkGray
@@ -1018,20 +1098,28 @@ function Invoke-NetworkAndPrivacyHelper {
     }
     Write-Host ("`n  Sunshine 服務：{0} ({1})" -f $svcText, $recText) -ForegroundColor $svcColor
 
+    $ahkRule = "未設定"
+    $ahkPath = Join-Path $global:ToolsDir "right-click-helper.ahk"
+    if (Test-Path $ahkPath) {
+        $rl = Get-Content $ahkPath -ErrorAction SilentlyContinue | Where-Object { $_ -match '::' } | Select-Object -First 1
+        if ($rl) { $ahkRule = $rl.Trim() }
+    }
+
     Write-Host "`n--------------------------------------------------------" -ForegroundColor DarkGray
     Write-Host "  [1] 一鍵寫入 / 啟用防窺模式 (自動配置 Sunshine apps.json)" -ForegroundColor Cyan
     Write-Host "  [2] 停用 / 還原防窺模式 (移除 Desktop prep-cmd)" -ForegroundColor Yellow
     Write-Host "  [3] 開啟 Sunshine 管理後台 (https://localhost:47990)" -ForegroundColor Green
     Write-Host "  [4] 重啟 SunshineService 並套用崩潰自動復原" -ForegroundColor White
+    Write-Host "  [5] 設定遠端右鍵熱鍵 (目前：$ahkRule)" -ForegroundColor Cyan
     if ($st.DittoOk) {
         if ($st.DittoRunning) {
-            Write-Host "  [5] 終止 Ditto 背景服務 (目前運行中)" -ForegroundColor Red
+            Write-Host "  [6] 終止 Ditto 背景服務 (目前運行中)" -ForegroundColor Red
         } else {
-            Write-Host "  [5] 啟動 Ditto 背景服務 (目前未啟動)" -ForegroundColor Cyan
+            Write-Host "  [6] 啟動 Ditto 背景服務 (目前未啟動)" -ForegroundColor Cyan
         }
     }
     Write-Host "  [0] 返回主選單" -ForegroundColor Gray
-    $maxOpt = if ($st.DittoOk) { "5" } else { "4" }
+    $maxOpt = if ($st.DittoOk) { "6" } else { "5" }
     $sub = (Read-Host "請選擇操作 [0-$maxOpt]").Trim()
     switch ($sub) {
         "1" { Set-SunshinePrivacyMode -Enable $true }
@@ -1046,7 +1134,8 @@ function Invoke-NetworkAndPrivacyHelper {
                 Write-TuiWarn "重啟服務需要系統管理員權限。"
             }
         }
-        "5" {
+        "5" { Set-RemoteRightClickHelper }
+        "6" {
             if (-not $st.DittoOk) { Write-TuiErr "尚未安裝 Ditto。"; return }
             if ($st.DittoRunning) {
                 Get-Process "Ditto" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
