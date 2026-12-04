@@ -8,6 +8,7 @@ Cross-platform pure standard library implementation (0 external dependencies).
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -84,6 +85,21 @@ def install_hooks() -> int:
             )
             print("[hooks] Configured commit.template -> .gitmessage.txt")
         except OSError:
+            pass
+
+    project_json = repo_root / "tools" / "project.json"
+    if project_json.exists():
+        try:
+            cfg = json.loads(project_json.read_text(encoding="utf-8"))
+            if cfg.get("flow") == "direct-push":
+                subprocess.run(
+                    ["git", "config", "repo.directPush", "true"],
+                    cwd=repo_root,
+                    check=False,
+                    capture_output=True,
+                )
+                print("[hooks] Configured repo.directPush -> true (direct-push flow)")
+        except (OSError, json.JSONDecodeError):
             pass
 
     print(f"[hooks] Setup complete ({installed} hook(s) installed).")
