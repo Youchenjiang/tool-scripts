@@ -1,7 +1,23 @@
+# -*- coding: utf-8 -*-
+"""
+# @tool-id: pdf-merger
+# @use-py: cli_utils, tui
+"""
+
 import sys
 import os
 import glob
 import argparse
+
+# region CommonPyLoader
+_COMMON_LIB = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "common", "lib"))
+if os.path.isdir(_COMMON_LIB) and _COMMON_LIB not in sys.path:
+    sys.path.insert(0, _COMMON_LIB)
+from py.cli_utils import ensure_utf8_stdio
+from py.tui import tui_confirm, tui_err, tui_info, tui_step, tui_warn
+# endregion CommonPyLoader
+
+ensure_utf8_stdio()
 from pypdf import PdfWriter
 
 def collect_files(input_paths):
@@ -37,9 +53,9 @@ def merge_pdfs(files, output_path):
         print(f"Writing to: {output_path}")
         merger.write(output_path)
         merger.close()
-        print("Done!")
+        tui_info("Done!")
     except Exception as e:
-        print(f"Error merging PDFs: {e}")
+        tui_err(f"Error merging PDFs: {e}")
 
 def main():
     parser = argparse.ArgumentParser(description="Merge multiple PDF files into one.")
@@ -51,19 +67,17 @@ def main():
     files = collect_files(args.inputs)
     
     if not files:
-        print("No PDF files found to merge.")
+        tui_warn("No PDF files found to merge.")
         sys.exit(0)
         
-    print(f"\nFound {len(files)} files to merge:")
+    tui_step(f"Found {len(files)} files to merge:")
     for f in files:
         print(f" - {f}")
         
     print(f"\nOutput file: {args.output}")
     
-    try:
-        input("\nPress Enter to start merging (or Ctrl+C to abort)...")
-    except KeyboardInterrupt:
-        print("\nAborted.")
+    if not tui_confirm("Start merging?", default=True):
+        tui_warn("Aborted.")
         sys.exit(0)
         
     merge_pdfs(files, args.output)
