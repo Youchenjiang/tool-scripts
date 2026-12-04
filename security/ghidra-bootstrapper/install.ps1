@@ -172,9 +172,9 @@ Invoke-TuiMenuLoop -Title "Ghidra SRE 12.2 + JDK 25 一鍵維護工具箱" -GetS
         if (Test-Path $vbs) { Start-Process "wscript.exe" "`"$vbs`"" -WorkingDirectory $global:GhidraDir; Write-TuiInfo "已啟動 Ghidra 12.2！" } else { Write-TuiErr "尚未生成 Ghidra.vbs！" }
     } },
     @{ Key = "5"; Label = "變更 / 重新指定 Ghidra 目錄 (記憶於 HKCU)"; Color = "Yellow"; Action = {
-        $custom = Read-Host "請輸入新的 Ghidra 目錄 (例如 C:\MyAPP\Sec\Ghidra)"
+        $custom = Read-TuiInput -Prompt "請輸入新的 Ghidra 目錄 (例如 C:\MyAPP\Sec\Ghidra)" -TrimQuotes
         if ($custom) {
-            $global:GhidraDir = $custom.Trim().Trim('"')
+            $global:GhidraDir = $custom
             Set-SavedAppPath -AppName "Ghidra" -Path $global:GhidraDir | Out-Null
             Write-TuiInfo "已切換並記憶目錄至：$global:GhidraDir"
         }
