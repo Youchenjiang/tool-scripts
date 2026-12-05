@@ -841,6 +841,42 @@ function Restart-SunshineServiceWithUac {
     }
 }
 
+function Register-MonitorRestoreHotkey {
+    param([string]$OffBatPath)
+    $taskName = "RemoteDesktop-RestoreMonitors"
+    $scPath = Join-Path ([Environment]::GetFolderPath('Programs')) "還原實體螢幕 (RemoteDesktop).lnk"
+    try {
+        $action    = New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c `"$OffBatPath`""
+        $trigger   = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+        $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Highest
+        $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+        Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force -ErrorAction Stop | Out-Null
+        Write-TuiInfo "已註冊免 UAC 還原排程：$taskName (登入自動還原 + 隨按即跑)"
+    } catch {
+        Write-TuiWarn "註冊高權限還原排程需要系統管理員權限：$($_.Exception.Message)"
+    }
+    try {
+        $wsh = New-Object -ComObject WScript.Shell
+        $sc = $wsh.CreateShortcut($scPath)
+        $sc.TargetPath = "schtasks.exe"
+        $sc.Arguments = "/run /tn `"$taskName`""
+        $sc.WindowStyle = 7
+        $sc.Hotkey = "Ctrl+Alt+Shift+R"
+        $sc.Description = "Force restore physical monitors without UAC"
+        $sc.Save()
+        Write-TuiInfo "已綁定全域急救熱鍵：Ctrl + Alt + Shift + R"
+    } catch {
+        Write-TuiWarn "建立全域快捷鍵捷徑失敗：$($_.Exception.Message)"
+    }
+}
+
+function Unregister-MonitorRestoreHotkey {
+    $taskName = "RemoteDesktop-RestoreMonitors"
+    $scPath = Join-Path ([Environment]::GetFolderPath('Programs')) "還原實體螢幕 (RemoteDesktop).lnk"
+    Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+    if (Test-Path $scPath) { Remove-Item $scPath -Force -ErrorAction SilentlyContinue }
+}
+
 function Set-SunshinePrivacyMode {
     param([bool]$Enable)
 
@@ -1261,6 +1297,7 @@ Remove-Item `$pidFile -Force -ErrorAction SilentlyContinue
             Write-TuiInfo "已新增「Desktop (Tablet)」卡片 (${tWidth}x${tHeight} 3:2 無黑邊)！"
         }
 
+        Register-MonitorRestoreHotkey -OffBatPath $privacyOffBat
         Write-TuiInfo "已生成防窺腳本 (虛擬螢幕 ${vWidth}x${vHeight} + LoadConfig 精準還原) 並寫入 $($st.AppsJsonPath)"
         Write-TuiWarn "提示：離開 Moonlight 時請用「結束串流 (Ctrl+Alt+Shift+Q 或卡片選 Quit)」，Sunshine 才會觸發還原螢幕！"
     } else {
@@ -1268,7 +1305,8 @@ Remove-Item `$pidFile -Force -ErrorAction SilentlyContinue
             $desktop.PSObject.Properties.Remove('prep-cmd')
         }
         $json.apps = @($json.apps | Where-Object { $_.name -ne "Desktop (Tablet)" })
-        Write-TuiInfo "已從 Desktop 移除防窺指令（並清理 Desktop (Tablet) 卡片）。"
+        Unregister-MonitorRestoreHotkey
+        Write-TuiInfo "已從 Desktop 移除防窺指令（並清理 Desktop (Tablet) 卡片與全域還原熱鍵）。"
     }
 
     $outJson = $json | ConvertTo-Json -Depth 10
