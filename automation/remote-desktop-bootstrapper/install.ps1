@@ -1561,11 +1561,19 @@ function Invoke-DisplayAndPrivacyMenu {
             $offBat = Join-Path $global:ToolsDir "privacy-off.bat"
             if (Test-Path $offBat) {
                 Write-TuiStep "正在執行還原腳本：$offBat"
-                Start-Process -FilePath "cmd.exe" -ArgumentList "/c `"$offBat`"" -Wait -NoNewWindow
+                if (Test-IsAdministrator) {
+                    Start-Process -FilePath "cmd.exe" -ArgumentList "/c `"$offBat`"" -Wait -NoNewWindow
+                } else {
+                    Start-Process -FilePath "cmd.exe" -ArgumentList "/c `"$offBat`"" -Verb RunAs -WindowStyle Hidden -Wait
+                }
             } else {
                 $vddPnp = Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | Where-Object { ($_.FriendlyName -match "MttVDD|Virtual Display Driver") -and ($_.FriendlyName -notmatch "GameViewer") -and ($_.Status -eq "OK") }
                 foreach ($v in $vddPnp) {
-                    & pnputil /disable-device "$($v.InstanceId)" | Out-Null
+                    if (Test-IsAdministrator) {
+                        & pnputil /disable-device "$($v.InstanceId)" | Out-Null
+                    } else {
+                        Start-Process "pnputil.exe" -ArgumentList "/disable-device `"$($v.InstanceId)`"" -Verb RunAs -WindowStyle Hidden -Wait | Out-Null
+                    }
                 }
                 Start-Sleep -Seconds 2
                 & DisplaySwitch.exe /extend | Out-Null
