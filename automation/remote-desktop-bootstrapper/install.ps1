@@ -1355,6 +1355,48 @@ function Invoke-InstallAndUpdateMenu {
     )
 }
 
+function Get-VddScaleSetting {
+    $ps1 = Join-Path $global:ToolsDir "privacy-on.ps1"
+    if (Test-Path $ps1) {
+        $m = Select-String -Path $ps1 -Pattern '^\s*\$vScale\s*=\s*(\d+)' | Select-Object -First 1
+        if ($m) { return [int]$m.Matches[0].Groups[1].Value }
+    }
+    return $null
+}
+
+function Set-VddScaleSetting {
+    $ps1 = Join-Path $global:ToolsDir "privacy-on.ps1"
+    if (-not (Test-Path $ps1)) {
+        Write-TuiErr "尚未建立防窺腳本，請先執行 [1] 啟用防窺模式。"
+        return
+    }
+    $cur = Get-VddScaleSetting
+    if (-not $cur) { $cur = 150 }
+    $pick = Read-TuiInput -Prompt "請輸入虛擬螢幕縮放比例 % (100/125/150/175/200)" -Default "$cur"
+    $newScale = $cur
+    if ($pick -match '^\d+$' -and [int]$pick -ge 100 -and [int]$pick -le 300) {
+        $newScale = [int]$pick
+    } else {
+        Write-TuiErr "無效的縮放比例：$pick"
+        return
+    }
+
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    $raw = [System.IO.File]::ReadAllText($ps1, $utf8NoBom)
+    $updated = [regex]::Replace($raw, '(?m)^(\s*\$vScale\s*=\s*)\d+', "`${1}$newScale")
+    [System.IO.File]::WriteAllText($ps1, $updated, $utf8NoBom)
+    Write-TuiInfo "已將虛擬螢幕預設縮放比例更新為 ${newScale}%（下次連線自動套用）。"
+
+    $mmExe = Join-Path $global:ToolsDir "MultiMonitorTool.exe"
+    if (Test-Path $mmExe) {
+        $vMon = Get-FriendlyMonitorList | Where-Object { $_.IsVirtual } | Select-Object -First 1
+        if ($vMon -and $vMon.Name) {
+            & $mmExe /SetScale $vMon.Name $newScale | Out-Null
+            Write-TuiInfo "已即時套用 ${newScale}% 至目前作用中的虛擬螢幕。"
+        }
+    }
+}
+
 function Invoke-DisplayAndPrivacyMenu {
     Invoke-TuiMenuLoop -Title "螢幕與防窺 (防窺模式 / 平板 3:2 / 右鍵熱鍵)" -SectionTitle "顯示器與防窺狀態" -ExitLabel "返回主選單" -PausePrompt "按 Enter 返回選單" -GetStatusItems {
         $st = Get-RemoteComponentStates
@@ -1395,17 +1437,22 @@ function Invoke-DisplayAndPrivacyMenu {
             }
         }
 
+        $curScale = Get-VddScaleSetting
+        $scaleVal = if ($curScale) { "${curScale}%" } else { "未設定" }
+
         @(
             @{ Label = "作用中螢幕";   Value = $monSummary; Color = $monColor },
             @{ Label = "VDD 驅動";     Value = $(if ($st.VddOk) { "[已掛載] 就緒" } else { "[未掛載] 請先於 [安裝與更新] 補裝" }); Color = $(if ($st.VddOk) { "Green" } else { "Yellow" }) },
             @{ Label = "防窺模式";     Value = $(if ($st.PrivacyOk) { "[已啟用] prep-cmd 已寫入" } else { "[未啟用]" }); Color = $(if ($st.PrivacyOk) { "Green" } else { "Yellow" }) },
+            @{ Label = "虛擬螢幕縮放"; Value = $scaleVal; Color = $(if ($curScale) { "Cyan" } else { "Gray" }) },
             @{ Label = "平板 3:2 卡片"; Value = $(if ($tabletOk) { "[已建立] Desktop (Tablet)" } else { "[未建立]" }); Color = $(if ($tabletOk) { "Green" } else { "Gray" }) },
             @{ Label = "右鍵熱鍵";     Value = $ahkRule; Color = $ahkColor }
         )
     } -Options @(
         @{ Key = "1"; Label = "啟用 / 重設防窺模式 (含平板 3:2 滿版卡片)"; Color = "Cyan"; Action = { Set-SunshinePrivacyMode -Enable $true } },
         @{ Key = "2"; Label = "停用 / 還原防窺模式 (移除 Desktop prep-cmd)"; Color = "Yellow"; Action = { Set-SunshinePrivacyMode -Enable $false } },
-        @{ Key = "3"; Label = "設定遠端右鍵熱鍵 (AutoHotkey)"; Color = "White"; Action = { Set-RemoteRightClickHelper } }
+        @{ Key = "3"; Label = "設定遠端右鍵熱鍵 (AutoHotkey)"; Color = "White"; Action = { Set-RemoteRightClickHelper } },
+        @{ Key = "4"; Label = "調整虛擬螢幕縮放比例 (%)"; Color = "Cyan"; Action = { Set-VddScaleSetting } }
     )
 }
 
