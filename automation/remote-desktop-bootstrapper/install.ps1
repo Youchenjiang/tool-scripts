@@ -1169,9 +1169,9 @@ while (-not (Test-Path `$stopFlag)) {
     if (Test-Path `$stopFlag) { break }
     `$chunk = Read-LogTailFromOffset `$logPath ([ref]`$offset)
     if (`$chunk -match 'CLIENT DISCONNECTED|Ping Timeout|Async encoder teardown complete') {
-        # Wait 5s grace period in case client reconnects immediately
+        # Wait 30s grace period in case client reconnects
         `$reconnected = `$false
-        for (`$i = 0; `$i -lt 5; `$i++) {
+        for (`$i = 0; `$i -lt 30; `$i++) {
             Start-Sleep -Seconds 1
             if (Test-Path `$stopFlag) { `$reconnected = `$true; break }
             `$more = Read-LogTailFromOffset `$logPath ([ref]`$offset)
