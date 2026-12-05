@@ -594,14 +594,29 @@ function Confirm-InstallLocations {
     }
 }
 
+function Test-IsAdministrator {
+    return ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+function Invoke-ElevatedPowerShellCommand {
+    param([string]$Command, [string]$Description)
+    Write-TuiStep "正在請求系統管理員權限 (UAC) $Description..."
+    try {
+        $proc = Start-Process "powershell.exe" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"$Command`"" -Verb RunAs -WindowStyle Hidden -Wait -PassThru
+        return ($proc -and $proc.ExitCode -eq 0)
+    } catch {
+        return $false
+    }
+}
+
 function Set-SunshineFirewallAndNetwork {
     Write-TuiStep "正在檢查 Tailscale 網卡設定檔與 Sunshine 防火牆規則..."
     try {
         $tsProfile = Get-NetConnectionProfile -InterfaceAlias "Tailscale" -ErrorAction SilentlyContinue
+        $needTsPrivate = $false
         if ($tsProfile) {
             if ($tsProfile.NetworkCategory -ne "Private") {
-                Set-NetConnectionProfile -InterfaceAlias "Tailscale" -NetworkCategory Private -ErrorAction Stop
-                Write-TuiInfo "已將 Tailscale 網卡設為 Private（私人網路）。"
+                $needTsPrivate = $true
             } else {
                 Write-TuiInfo "Tailscale 網卡已為 Private。"
             }
@@ -609,17 +624,42 @@ function Set-SunshineFirewallAndNetwork {
             Write-TuiWarn "尚未偵測到作用中的 Tailscale 網卡，略過網路設定檔切換。"
         }
 
-        if (-not (Get-NetFirewallRule -DisplayName "Sunshine Streaming TCP" -ErrorAction SilentlyContinue)) {
-            New-NetFirewallRule -DisplayName "Sunshine Streaming TCP" -Direction Inbound -Protocol TCP -LocalPort 47984,47989,48010 -Action Allow -Profile Any -ErrorAction Stop | Out-Null
-            Write-TuiInfo "已新增防火牆規則：Sunshine Streaming TCP (47984,47989,48010)"
+        $needTcp = -not (Get-NetFirewallRule -DisplayName "Sunshine Streaming TCP" -ErrorAction SilentlyContinue)
+        $needUdp = -not (Get-NetFirewallRule -DisplayName "Sunshine Streaming UDP" -ErrorAction SilentlyContinue)
+
+        if (-not $needTsPrivate -and -not $needTcp -and -not $needUdp) {
+            Write-TuiInfo "Sunshine 防火牆通訊埠放行就緒！"
+            return
         }
-        if (-not (Get-NetFirewallRule -DisplayName "Sunshine Streaming UDP" -ErrorAction SilentlyContinue)) {
-            New-NetFirewallRule -DisplayName "Sunshine Streaming UDP" -Direction Inbound -Protocol UDP -LocalPort 47998-48010 -Action Allow -Profile Any -ErrorAction Stop | Out-Null
-            Write-TuiInfo "已新增防火牆規則：Sunshine Streaming UDP (47998-48010)"
+
+        $cmds = New-Object System.Collections.Generic.List[string]
+        if ($needTsPrivate) {
+            $cmds.Add("Set-NetConnectionProfile -InterfaceAlias 'Tailscale' -NetworkCategory Private -ErrorAction Stop")
         }
-        Write-TuiInfo "Sunshine 防火牆通訊埠放行就緒！"
+        if ($needTcp) {
+            $cmds.Add("New-NetFirewallRule -DisplayName 'Sunshine Streaming TCP' -Direction Inbound -Protocol TCP -LocalPort 47984,47989,48010 -Action Allow -Profile Any -ErrorAction Stop | Out-Null")
+        }
+        if ($needUdp) {
+            $cmds.Add("New-NetFirewallRule -DisplayName 'Sunshine Streaming UDP' -Direction Inbound -Protocol UDP -LocalPort 47998-48010 -Action Allow -Profile Any -ErrorAction Stop | Out-Null")
+        }
+
+        if (Test-IsAdministrator) {
+            Invoke-Expression ($cmds -join "; ")
+            $ok = $true
+        } else {
+            $ok = Invoke-ElevatedPowerShellCommand -Command ($cmds -join "; ") -Description "設定 Tailscale 私人網路與 Sunshine 防火牆"
+        }
+
+        if ($ok) {
+            if ($needTsPrivate) { Write-TuiInfo "已將 Tailscale 網卡設為 Private（私人網路）。" }
+            if ($needTcp) { Write-TuiInfo "已新增防火牆規則：Sunshine Streaming TCP (47984,47989,48010)" }
+            if ($needUdp) { Write-TuiInfo "已新增防火牆規則：Sunshine Streaming UDP (47998-48010)" }
+            Write-TuiInfo "Sunshine 防火牆通訊埠放行就緒！"
+        } else {
+            Write-TuiWarn "未完成 UAC 授權，無法變更 Tailscale 網路設定檔或防火牆規則。"
+        }
     } catch {
-        Write-TuiWarn "設定網路設定檔或防火牆需要系統管理員權限：$($_.Exception.Message)"
+        Write-TuiWarn "設定網路設定檔或防火牆失敗：$($_.Exception.Message)"
     }
 }
 
@@ -765,8 +805,7 @@ function Add-VddCustomResolution {
                 elseif ($line -match 'Virtual Display Driver' -and $curId) { $vddInstanceId = $curId; break }
             }
             if ($vddInstanceId) {
-                $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-                if ($isAdmin) {
+                if (Test-IsAdministrator) {
                     $resOut = & pnputil.exe /restart-device "$vddInstanceId" 2>&1 | Out-String
                     if ($LASTEXITCODE -eq 0 -and $resOut -notmatch 'Access is denied|Failed') {
                         Write-TuiInfo "已重新載入 VDD 虛擬顯示卡，${Width}x${Height} 已立即生效。"
@@ -793,17 +832,11 @@ function Restart-SunshineServiceWithUac {
         Restart-Service "SunshineService" -Force -ErrorAction Stop
         Write-TuiInfo "SunshineService 已重啟並套用新設定！"
     } catch {
-        Write-TuiStep "正在請求系統管理員權限 (UAC) 重啟 SunshineService..."
-        try {
-            $elevCmd = "sc.exe failure SunshineService reset= 86400 actions= restart/5000/restart/5000/restart/5000 | Out-Null; Restart-Service 'SunshineService' -Force"
-            $proc = Start-Process "powershell.exe" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"$elevCmd`"" -Verb RunAs -WindowStyle Hidden -Wait -PassThru
-            if ($proc -and $proc.ExitCode -eq 0) {
-                Write-TuiInfo "SunshineService 已提權重啟並套用新設定！"
-            } else {
-                Write-TuiWarn "未完成提權重啟，請確認 UAC 授權或手動重啟 SunshineService。"
-            }
-        } catch {
-            Write-TuiWarn "已取消 UAC 授權，請手動重啟 SunshineService。"
+        $elevCmd = "sc.exe failure SunshineService reset= 86400 actions= restart/5000/restart/5000/restart/5000 | Out-Null; Restart-Service 'SunshineService' -Force"
+        if (Invoke-ElevatedPowerShellCommand -Command $elevCmd -Description "重啟 SunshineService") {
+            Write-TuiInfo "SunshineService 已提權重啟並套用新設定！"
+        } else {
+            Write-TuiWarn "未完成提權重啟，請確認 UAC 授權或手動重啟 SunshineService。"
         }
     }
 }
@@ -849,7 +882,13 @@ function Set-SunshinePrivacyMode {
             $disabledVdd = Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | Where-Object { ($_.FriendlyName -match "MttVDD|Virtual Display Driver") -and ($_.FriendlyName -notmatch "GameViewer") -and ($_.Status -ne "OK") } | Select-Object -First 1
             if ($disabledVdd) {
                 Write-TuiStep "偵測到虛擬螢幕裝置目前處於停用狀態，正在暫時啟用以進行配對..."
-                & pnputil /enable-device "$($disabledVdd.InstanceId)" | Out-Null
+                if (Test-IsAdministrator) {
+                    & pnputil /enable-device "$($disabledVdd.InstanceId)" | Out-Null
+                } else {
+                    try {
+                        Start-Process "pnputil.exe" -ArgumentList "/enable-device `"$($disabledVdd.InstanceId)`"" -Verb RunAs -WindowStyle Hidden -Wait | Out-Null
+                    } catch { }
+                }
                 Start-Sleep -Seconds 2
                 $mons = @(Get-FriendlyMonitorList)
                 $virtualMons = @($mons | Where-Object { $_.IsVirtual })
