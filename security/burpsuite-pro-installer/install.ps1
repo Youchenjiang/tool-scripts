@@ -206,6 +206,45 @@ function Run-FullSetup {
     Write-TuiInfo "Burp Suite Pro 一鍵自動化配置完成！"
 }
 
+function Invoke-BurpRepairMenu {
+    Invoke-TuiMenuLoop -Title "Burp Suite Pro 單獨補裝與修復" -SectionTitle "組件狀態" -ExitLabel "返回主選單" -PausePrompt "按 Enter 返回選單" -GetStatusItems {
+        $jdk = Find-JavaJdk -MajorVersion 21 -ExtraSearchDirs @($global:InstallDir, $ScriptSourceDir)
+        $jar = Get-BurpJarFile
+        $hasLoader = Test-Path (Join-Path $global:InstallDir "loader.jar")
+        $engine = Get-DownloadEngine -SearchPaths @($global:InstallDir, $ScriptSourceDir)
+        $sc = Test-DualShortcuts -ShortcutName "Burp Suite Pro"
+
+        @(
+            @{ Label = "JDK 21";     Value = $(if ($jdk) { "[已就緒]" } else { "[未安裝]" }); Color = $(if ($jdk) { "Green" } else { "Red" }) },
+            @{ Label = "Burp JAR";   Value = $(if ($jar) { "[已就緒] $jar" } else { "[未下載]" }); Color = $(if ($jar) { "Green" } else { "Yellow" }) },
+            @{ Label = "loader.jar"; Value = $(if ($hasLoader) { "[已就緒]" } else { "[未配置]" }); Color = $(if ($hasLoader) { "Green" } else { "Yellow" }) },
+            @{ Label = "下載核心";   Value = $(if ($engine.Type -eq "aria2c") { "[極速] aria2c" } else { "[標準] $($engine.Type)" }); Color = $(if ($engine.Type -eq "aria2c") { "Green" } else { "Yellow" }) },
+            @{ Label = "系統捷徑";   Value = $(if ($sc.Desktop -or $sc.StartMenu) { "[已就緒]" } else { "[未建立]" }); Color = $(if ($sc.Desktop -or $sc.StartMenu) { "Green" } else { "Yellow" }) }
+        )
+    } -Options @(
+        @{ Key = "1"; Label = "下載 / 更新 Burp Suite Pro 主程式"; Color = "White"; Action = { Download-BurpJar } },
+        @{ Key = "2"; Label = "檢查 / 下載 loader.jar"; Color = "White"; Action = { Ensure-LoaderJar -CustomUrl $LoaderUrl } },
+        @{ Key = "3"; Label = "重新生成啟動腳本 (Burp.bat / VBS)"; Color = "White"; Action = {
+            $jdk = Find-JavaJdk -MajorVersion 21 -ExtraSearchDirs @($global:InstallDir, $ScriptSourceDir)
+            $jar = Get-BurpJarFile
+            if ($jdk -and $jar) { Create-StartupScripts -JavaExePath $jdk.JavaExe -BurpJarName $jar } else { Write-TuiErr "缺少 JDK 21 或 Burp JAR！" }
+        } },
+        @{ Key = "4"; Label = "重新建立桌面與開始功能表捷徑"; Color = "White"; Action = { Register-BurpShortcuts } },
+        @{ Key = "5"; Label = "下載 / 啟用 aria2c.exe (16 連線極速加速器)"; Color = "Cyan"; Action = { Install-Aria2c -TargetDir $global:InstallDir } }
+    )
+}
+
+function Invoke-BurpSettingsMenu {
+    Invoke-TuiMenuLoop -Title "Burp Suite Pro 目錄與清理" -SectionTitle "目錄設定" -ExitLabel "返回主選單" -PausePrompt "按 Enter 返回選單" -GetStatusItems {
+        @(
+            @{ Label = "目標目錄"; Value = $global:InstallDir; Color = "Cyan" }
+        )
+    } -Options @(
+        @{ Key = "1"; Label = "變更目標安裝目錄"; Color = "White"; Action = { Set-TargetDirectory } },
+        @{ Key = "2"; Label = "清理暫存檔案 (*.aria2 / *.zip / *.tmp)"; Color = "Gray"; Action = { Clean-TempFiles } }
+    )
+}
+
 Invoke-TuiMenuLoop -Title "Burp Suite Pro 一鍵自動化維護工具箱" -GetStatusItems {
     $jdk = Find-JavaJdk -MajorVersion 21 -ExtraSearchDirs @($global:InstallDir, $ScriptSourceDir)
     $jar = Get-BurpJarFile
@@ -214,28 +253,19 @@ Invoke-TuiMenuLoop -Title "Burp Suite Pro 一鍵自動化維護工具箱" -GetSt
     $sc = Test-DualShortcuts -ShortcutName "Burp Suite Pro"
 
     @(
-        @{ Label = "目標目錄"; Value = $global:InstallDir; Color = "Cyan" },
-        @{ Label = "下載核心"; Value = $(if ($engine.Type -eq "aria2c") { "[極速] aria2c (16 連線)" } else { "[標準] $($engine.Type)" }); Color = $(if ($engine.Type -eq "aria2c") { "Green" } else { "Yellow" }) },
-        @{ Label = "JDK 21"; Value = $(if ($jdk) { "[已就緒] $($jdk.Home)" } else { "[未安裝] 需安裝 JDK 21" }); Color = $(if ($jdk) { "Green" } else { "Red" }) },
-        @{ Label = "Burp JAR"; Value = $(if ($jar) { "[已就緒] $jar" } else { "[未下載]" }); Color = $(if ($jar) { "Green" } else { "Yellow" }) },
+        @{ Label = "目標目錄";   Value = $global:InstallDir; Color = "Cyan" },
+        @{ Label = "下載核心";   Value = $(if ($engine.Type -eq "aria2c") { "[極速] aria2c (16 連線)" } else { "[標準] $($engine.Type)" }); Color = $(if ($engine.Type -eq "aria2c") { "Green" } else { "Yellow" }) },
+        @{ Label = "JDK 21";     Value = $(if ($jdk) { "[已就緒] $($jdk.Home)" } else { "[未安裝] 需安裝 JDK 21" }); Color = $(if ($jdk) { "Green" } else { "Red" }) },
+        @{ Label = "Burp JAR";   Value = $(if ($jar) { "[已就緒] $jar" } else { "[未下載]" }); Color = $(if ($jar) { "Green" } else { "Yellow" }) },
         @{ Label = "loader.jar"; Value = $(if ($hasLoader) { "[已就緒]" } else { "[未配置]" }); Color = $(if ($hasLoader) { "Green" } else { "Yellow" }) },
-        @{ Label = "系統捷徑"; Value = $(if ($sc.Desktop -or $sc.StartMenu) { "[已就緒]" } else { "[未建立]" }); Color = $(if ($sc.Desktop -or $sc.StartMenu) { "Green" } else { "Yellow" }) }
+        @{ Label = "系統捷徑";   Value = $(if ($sc.Desktop -or $sc.StartMenu) { "[已就緒]" } else { "[未建立]" }); Color = $(if ($sc.Desktop -or $sc.StartMenu) { "Green" } else { "Yellow" }) }
     )
 } -Options @(
-    @{ Key = "1"; Label = "一鍵全自動完整配置 (JDK 21 + 下載 + 腳本 + 捷徑)"; Color = "Cyan"; Action = { Run-FullSetup } },
-    @{ Key = "2"; Label = "變更目標安裝目錄"; Color = "White"; Action = { Set-TargetDirectory } },
-    @{ Key = "3"; Label = "下載 / 更新 Burp Suite Pro 主程式"; Color = "White"; Action = { Download-BurpJar } },
-    @{ Key = "4"; Label = "檢查 / 下載 loader.jar"; Color = "White"; Action = { Ensure-LoaderJar -CustomUrl $LoaderUrl } },
-    @{ Key = "5"; Label = "重新生成啟動腳本 (Burp.bat / VBS)"; Color = "White"; Action = {
-        $jdk = Find-JavaJdk -MajorVersion 21 -ExtraSearchDirs @($global:InstallDir, $ScriptSourceDir)
-        $jar = Get-BurpJarFile
-        if ($jdk -and $jar) { Create-StartupScripts -JavaExePath $jdk.JavaExe -BurpJarName $jar } else { Write-TuiErr "缺少 JDK 21 或 Burp JAR！" }
-    } },
-    @{ Key = "6"; Label = "重新建立桌面與開始功能表捷徑"; Color = "White"; Action = { Register-BurpShortcuts } },
-    @{ Key = "7"; Label = "直接啟動 Burp Suite Pro"; Color = "Green"; Action = {
+    @{ Key = "1"; Label = "直接啟動 Burp Suite Pro"; Color = "Green"; Action = {
         $vbs = Join-Path $global:InstallDir "Burp-Suite-Pro.vbs"
         if (Test-Path $vbs) { Start-Process "wscript.exe" "`"$vbs`"" -WorkingDirectory $global:InstallDir } else { Write-TuiErr "尚未生成啟動腳本！" }
     } },
-    @{ Key = "8"; Label = "下載 / 啟用 aria2c.exe (16 連線極速加速器)"; Color = "Cyan"; Action = { Install-Aria2c -TargetDir $global:InstallDir } },
-    @{ Key = "9"; Label = "清理暫存檔案 (*.aria2 / *.zip / *.tmp)"; Color = "Gray"; Action = { Clean-TempFiles } }
+    @{ Key = "2"; Label = "一鍵全自動完整配置 (JDK 21 + 下載 + 腳本 + 捷徑)"; Color = "Cyan"; Action = { Run-FullSetup } },
+    @{ Key = "3"; Label = "單獨補裝與修復   (JAR / loader / 腳本 / 捷徑 / aria2c)"; Color = "White"; Action = { Invoke-BurpRepairMenu }; NoPause = $true },
+    @{ Key = "4"; Label = "目錄設定與清理   (變更安裝目錄 / 清理暫存檔)"; Color = "Yellow"; Action = { Invoke-BurpSettingsMenu }; NoPause = $true }
 )
