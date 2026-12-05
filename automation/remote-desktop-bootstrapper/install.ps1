@@ -651,6 +651,43 @@ function Get-FriendlyMonitorList {
     return $monitors
 }
 
+function Add-VddCustomResolution {
+    param([int]$Width, [int]$Height)
+
+    $xmlCandidates = New-Object System.Collections.Generic.List[string]
+    if (Test-Path "C:\VirtualDisplayDriver\vdd_settings.xml") {
+        $xmlCandidates.Add("C:\VirtualDisplayDriver\vdd_settings.xml")
+    }
+    foreach ($root in @("$env:LOCALAPPDATA\Microsoft\WinGet\Packages\VirtualDrivers.Virtual-Display-Driver*", (Join-Path $global:ToolsDir "VirtualDisplayDriver"))) {
+        if (-not (Test-Path $root)) { continue }
+        Get-ChildItem -Path $root -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq "vdd_settings.xml" } | ForEach-Object {
+            $xmlCandidates.Add($_.FullName)
+        }
+    }
+
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    foreach ($xmlPath in ($xmlCandidates | Select-Object -Unique)) {
+        try {
+            [xml]$doc = [System.IO.File]::ReadAllText($xmlPath, $utf8NoBom)
+            $resNode = $doc.vdd_settings.resolutions
+            if (-not $resNode) { continue }
+            $exists = $resNode.resolution | Where-Object { [int]$_.width -eq $Width -and [int]$_.height -eq $Height }
+            if (-not $exists) {
+                $newRes = $doc.CreateElement("resolution")
+                $wEl = $doc.CreateElement("width"); $wEl.InnerText = "$Width"
+                $hEl = $doc.CreateElement("height"); $hEl.InnerText = "$Height"
+                $rEl = $doc.CreateElement("refresh_rate"); $rEl.InnerText = "60"
+                $null = $newRes.AppendChild($wEl)
+                $null = $newRes.AppendChild($hEl)
+                $null = $newRes.AppendChild($rEl)
+                $null = $resNode.AppendChild($newRes)
+                [System.IO.File]::WriteAllText($xmlPath, $doc.OuterXml, $utf8NoBom)
+                Write-TuiInfo "已將 ${Width}x${Height} 寫入 VDD 設定：$xmlPath"
+            }
+        } catch { }
+    }
+}
+
 function Set-SunshinePrivacyMode {
     param([bool]$Enable)
 
@@ -969,13 +1006,53 @@ Remove-Item `$pidFile -Force -ErrorAction SilentlyContinue
             @{ do = "`"$privacyOnBat`""; undo = "`"$privacyOffBat`""; elevated = $true }
         )
         $desktop | Add-Member -NotePropertyName "prep-cmd" -NotePropertyValue $prepCmds -Force
+        Add-VddCustomResolution -Width $vWidth -Height $vHeight
+
+        $addTablet = Read-TuiInput -Prompt "是否額外建立「Desktop (Tablet)」3:2 滿版卡片（給平板無黑邊專用）？(Y/n)"
+        if ($addTablet -notmatch "^[nN]") {
+            $tPick = Read-TuiInput -Prompt "請輸入平板專用 3:2 解析度 (預設 2160x1440，或輸入 3048x2032)"
+            $tWidth = 2160; $tHeight = 1440
+            if ($tPick -match '^(\d+)\s*[xX*]\s*(\d+)$') {
+                $tWidth = [int]$Matches[1]; $tHeight = [int]$Matches[2]
+            }
+            Add-VddCustomResolution -Width $tWidth -Height $tHeight
+
+            $privacyTabletBat = Join-Path $global:ToolsDir "privacy-on-tablet.bat"
+            $tabletLines = @(
+                '@echo off',
+                "`"$mmExe`" /enable $vddDisp",
+                'ping -n 2 127.0.0.1 >nul',
+                "`"$mmExe`" /SetMonitors `"Name=$vddDisp Width=$tWidth Height=$tHeight DisplayFrequency=60`"",
+                'ping -n 2 127.0.0.1 >nul',
+                "`"$mmExe`" /SetPrimary $vddDisp",
+                'ping -n 2 127.0.0.1 >nul',
+                "`"$mmExe`" /disable $physRaw"
+            ) -join "`r`n"
+            Set-Content -Path $privacyTabletBat -Value $tabletLines -Encoding ASCII
+
+            $tabletPrep = @(@{ do = "`"$privacyTabletBat`""; undo = "`"$privacyOffBat`""; elevated = $true })
+            $existingTablet = $json.apps | Where-Object { $_.name -eq "Desktop (Tablet)" } | Select-Object -First 1
+            if ($existingTablet) {
+                $existingTablet | Add-Member -NotePropertyName "prep-cmd" -NotePropertyValue $tabletPrep -Force
+            } else {
+                $tabletObj = [PSCustomObject]@{
+                    name        = "Desktop (Tablet)"
+                    'image-path' = "desktop.png"
+                    'prep-cmd'   = $tabletPrep
+                }
+                $json.apps = @($json.apps) + @($tabletObj)
+            }
+            Write-TuiInfo "已新增「Desktop (Tablet)」卡片 (${tWidth}x${tHeight} 3:2 無黑邊)！"
+        }
+
         Write-TuiInfo "已生成防窺腳本 (虛擬螢幕 ${vWidth}x${vHeight} + LoadConfig 精準還原) 並寫入 $($st.AppsJsonPath)"
         Write-TuiWarn "提示：離開 Moonlight 時請用「結束串流 (Ctrl+Alt+Shift+Q 或卡片選 Quit)」，Sunshine 才會觸發還原螢幕！"
     } else {
         if ($desktop.PSObject.Properties['prep-cmd']) {
             $desktop.PSObject.Properties.Remove('prep-cmd')
         }
-        Write-TuiInfo "已從 Desktop 移除防窺指令。"
+        $json.apps = @($json.apps | Where-Object { $_.name -ne "Desktop (Tablet)" })
+        Write-TuiInfo "已從 Desktop 移除防窺指令（並清理 Desktop (Tablet) 卡片）。"
     }
 
     $outJson = $json | ConvertTo-Json -Depth 10
