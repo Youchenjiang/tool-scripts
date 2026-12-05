@@ -187,7 +187,6 @@ function Invoke-TuiMenuLoop {
         [string]$SectionTitle = "當前設定與環境狀態"
     )
 
-    $lastNotice = ""
     while ($true) {
         if ($ClearScreenEachTurn) { Clear-Host }
         Write-TuiBanner -Title $Title
@@ -205,30 +204,28 @@ function Invoke-TuiMenuLoop {
         Write-Host "  [0] $ExitLabel" -ForegroundColor Gray
         Write-Host ("=" * 64) -ForegroundColor Cyan
 
-        if ($lastNotice) {
-            Write-TuiErr $lastNotice
-            $lastNotice = ""
-        }
-
         $rangeHint = if ($validKeys.Count -gt 0) { "$($validKeys[0])-$($validKeys[-1]), 0" } else { "0" }
-        $choice = Read-Host "請輸入選項號碼 [$rangeHint]"
-        $choice = if ($choice) { $choice.Trim() } else { "" }
+        while ($true) {
+            $choice = Read-Host "請輸入選項號碼 [$rangeHint]"
+            $choice = if ($choice) { $choice.Trim() } else { "" }
 
-        if ($choice -eq "0") { return }
-        if ($choice -eq "") { continue }
+            if ($choice -eq "0") { return }
+            if ($choice -eq "") { continue }
 
-        $matched = $Options | Where-Object { $_.Key -eq $choice } | Select-Object -First 1
-        if ($matched -and $matched.Action) {
-            & $matched.Action
-            if ($matched.NoPause) {
-                continue
-            } elseif ($ClearScreenEachTurn) {
-                $null = Read-Host "`n$PausePrompt"
+            $matched = $Options | Where-Object { $_.Key -eq $choice } | Select-Object -First 1
+            if ($matched -and $matched.Action) {
+                & $matched.Action
+                if (-not $matched.NoPause) {
+                    if ($ClearScreenEachTurn) {
+                        $null = Read-Host "`n$PausePrompt"
+                    } else {
+                        Write-Host ""
+                    }
+                }
+                break
             } else {
-                Write-Host ""
+                Write-TuiErr "無效選項 '$choice'，請重新輸入。"
             }
-        } else {
-            $lastNotice = "無效選項 '$choice'，請重新輸入。"
         }
     }
 }
