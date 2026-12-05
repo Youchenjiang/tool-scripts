@@ -390,28 +390,81 @@ function Invoke-UpgradeInstalledComponents {
 
     $st = Get-RemoteComponentStates
     $targets = @()
-    if ($st.TailscaleOk)  { $targets += @{ Name = "Tailscale"; Id = "Tailscale.Tailscale" } }
-    if ($st.MoonlightOk)  { $targets += @{ Name = "Moonlight"; Id = "MoonlightGameStreamingProject.Moonlight" } }
-    if ($st.VddPkgOk)     { $targets += @{ Name = "Virtual Display Driver"; Id = "VirtualDrivers.Virtual-Display-Driver" } }
-    if ($st.DittoOk)      { $targets += @{ Name = "Ditto"; Id = "Ditto.Ditto" } }
-    if ($st.LocalSendOk)  { $targets += @{ Name = "LocalSend"; Id = "LocalSend.LocalSend" } }
-    if ($st.SunshineOk)   { $targets += @{ Name = "Sunshine"; Id = "LizardByte.Sunshine" } }
+    if ($st.TailscaleOk)  { $targets += @{ Name = "Tailscale"; Id = "Tailscale.Tailscale"; Dir = "" } }
+    if ($st.MoonlightOk)  { $targets += @{ Name = "Moonlight"; Id = "MoonlightGameStreamingProject.Moonlight"; Dir = (Split-Path -Parent $st.MoonlightExe) } }
+    if ($st.VddPkgOk)     { $targets += @{ Name = "Virtual Display Driver"; Id = "VirtualDrivers.Virtual-Display-Driver"; Dir = "" } }
+    if ($st.DittoOk)      { $targets += @{ Name = "Ditto"; Id = "Ditto.Ditto"; Dir = (Split-Path -Parent $st.DittoExe) } }
+    if ($st.LocalSendOk)  { $targets += @{ Name = "LocalSend"; Id = "LocalSend.LocalSend"; Dir = (Split-Path -Parent (Find-RemoteComponent -AppKey "LocalSend" -ExeName "localsend_app.exe" -RegistryDisplayPattern "*LocalSend*" -DirNamePatterns @("*LocalSend*"))) } }
+    if ($st.SunshineOk)   { $targets += @{ Name = "Sunshine"; Id = "LizardByte.Sunshine"; Dir = (Split-Path -Parent $st.SunshineExe) } }
 
     if ($targets.Count -eq 0) {
         Write-TuiWarn "目前沒有已安裝的可更新組件。"
         return
     }
 
-    Write-TuiBanner -Title "檢查並更新已安裝組件 (winget upgrade)"
+    Write-TuiBanner -Title "檢查可用更新 (winget 版本比對)"
+    Write-TuiStep "正在向 winget 查詢各組件版本狀態，請稍候..."
+    $rawLines = @(& $winget.Source upgrade --accept-source-agreements 2>$null)
+
+    $upgradable = New-Object System.Collections.Generic.List[hashtable]
     foreach ($t in $targets) {
-        if ($t.Name -eq "Sunshine") {
-            $ans = Read-TuiInput -Prompt "更新 Sunshine 會暫時中斷遠端連線（若目前正在遠端操作建議先略過），是否繼續更新 Sunshine？(y/N)"
-            if ($ans -notmatch "^[yY]") { continue }
+        $matchedLine = $rawLines | Where-Object { $_ -match [regex]::Escape($t.Id) } | Select-Object -First 1
+        if ($matchedLine) {
+            # Extract version tokens after the Winget ID
+            $afterId = ($matchedLine -split [regex]::Escape($t.Id), 2)[1].Trim()
+            $tokens = @($afterId -split '\s{2,}' | Where-Object { $_ })
+            $curVer = if ($tokens.Count -ge 1) { $tokens[0] } else { "未知" }
+            $newVer = if ($tokens.Count -ge 2) { $tokens[1] } else { "新版" }
+            $upgradable.Add(@{
+                Name   = $t.Name
+                Id     = $t.Id
+                Dir    = $t.Dir
+                CurVer = $curVer
+                NewVer = $newVer
+            })
         }
-        Write-TuiStep "正在檢查更新 $($t.Name) ($($t.Id))..."
-        & $winget.Source upgrade --id $t.Id -e --accept-source-agreements --accept-package-agreements
     }
-    Write-TuiInfo "更新檢查完成！"
+
+    if ($upgradable.Count -eq 0) {
+        Write-TuiInfo "所有已安裝組件皆為最新版本，無需覆蓋更新！"
+        return
+    }
+
+    Write-Host "`n【 偵測到以下可用更新（手動安裝或自訂版本可略過） 】" -ForegroundColor Cyan
+    for ($i = 0; $i -lt $upgradable.Count; $i++) {
+        $u = $upgradable[$i]
+        $locNote = if ($u.Dir) { " (原路徑: $($u.Dir))" } else { "" }
+        Write-Host ("  [{0}] {1} : {2} -> {3}{4}" -f ($i + 1), $u.Name, $u.CurVer, $u.NewVer, $locNote) -ForegroundColor White
+    }
+    Write-Host "  [A] 全部更新" -ForegroundColor Yellow
+    Write-Host "  [0] 取消不更新" -ForegroundColor Gray
+
+    $pick = (Read-TuiInput -Prompt "請輸入要更新的項目 [0-$($upgradable.Count), A]").Trim()
+    if (-not $pick -or $pick -eq "0") { return }
+
+    $toRun = @()
+    if ($pick.ToUpper() -eq "A") {
+        $toRun = @($upgradable)
+    } else {
+        $idx = 0
+        if ([int]::TryParse($pick, [ref]$idx) -and $idx -ge 1 -and $idx -le $upgradable.Count) {
+            $toRun = @($upgradable[$idx - 1])
+        } else {
+            Write-TuiErr "無效選項。"
+            return
+        }
+    }
+
+    foreach ($item in $toRun) {
+        if ($item.Name -eq "Sunshine") {
+            if (-not (Read-TuiConfirm -Prompt "更新 Sunshine 會暫時中斷遠端連線，確定繼續？" -Default $false)) { continue }
+        }
+        Write-TuiStep "正在更新 $($item.Name) ($($item.CurVer) -> $($item.NewVer))..."
+        $upArgs = @("upgrade", "--id", $item.Id, "-e", "--accept-source-agreements", "--accept-package-agreements")
+        if ($item.Dir) { $upArgs += @("--location", $item.Dir) }
+        & $winget.Source @upArgs
+    }
+    Write-TuiInfo "更新作業完成！"
 }
 
 function Invoke-InstallSingleMenu {
