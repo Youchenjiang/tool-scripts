@@ -914,6 +914,17 @@ function Set-SunshinePrivacyMode {
             return
         }
 
+        $origPrimary = ($physMonsCheck | Where-Object { $_.Primary } | Select-Object -First 1).Device
+        if (-not $origPrimary -and $physMonsCheck.Count -gt 0) { $origPrimary = $physMonsCheck[0].Device }
+
+        if (-not (Test-Path $global:ToolsDir)) {
+            New-Item -ItemType Directory -Path $global:ToolsDir -Force | Out-Null
+        }
+        $normalCfg = Join-Path $global:ToolsDir "monitors-normal.cfg"
+        if ($physMonsCheck.Count -ge 1 -and $virtualMons.Count -eq 0) {
+            & $mmExe /SaveConfig $normalCfg
+        }
+
         $tempEnabledVddId = ""
         if ($virtualMons.Count -eq 0) {
             $disabledVdd = Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | Where-Object { ($_.FriendlyName -match "MttVDD|Virtual Display Driver") -and ($_.FriendlyName -notmatch "GameViewer") -and ($_.Status -ne "OK") } | Select-Object -First 1
@@ -928,9 +939,13 @@ function Set-SunshinePrivacyMode {
                     } catch { }
                 }
                 Start-Sleep -Seconds 2
-                # Prevent Windows from auto-switching to saved virtual-only topology
+                # Prevent Windows from keeping VDD as the only/primary display during setup
                 & DisplaySwitch.exe /extend | Out-Null
                 Start-Sleep -Seconds 1
+                if ($origPrimary) {
+                    & $mmExe /SetPrimary $origPrimary | Out-Null
+                    Start-Sleep -Milliseconds 500
+                }
                 $mons = @(Get-FriendlyMonitorList)
                 $virtualMons = @($mons | Where-Object { $_.IsVirtual })
             }
@@ -1006,7 +1021,7 @@ function Set-SunshinePrivacyMode {
         }
 
         $physRaw = $physList -join ' '
-        $primaryPhys = $physList[0]
+        $primaryPhys = if ($origPrimary) { $origPrimary } else { $physList[0] }
 
         if (-not (Test-Path $global:ToolsDir)) {
             New-Item -ItemType Directory -Path $global:ToolsDir -Force | Out-Null
