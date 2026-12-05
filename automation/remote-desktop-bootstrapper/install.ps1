@@ -688,6 +688,27 @@ function Add-VddCustomResolution {
     }
 }
 
+function Restart-SunshineServiceWithUac {
+    try {
+        Set-SunshineServiceRecovery
+        Restart-Service "SunshineService" -Force -ErrorAction Stop
+        Write-TuiInfo "SunshineService 已重啟並套用新設定！"
+    } catch {
+        Write-TuiStep "正在請求系統管理員權限 (UAC) 重啟 SunshineService..."
+        try {
+            $elevCmd = "sc.exe failure SunshineService reset= 86400 actions= restart/5000/restart/5000/restart/5000 | Out-Null; Restart-Service 'SunshineService' -Force"
+            $proc = Start-Process "powershell.exe" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"$elevCmd`"" -Verb RunAs -WindowStyle Hidden -Wait -PassThru
+            if ($proc -and $proc.ExitCode -eq 0) {
+                Write-TuiInfo "SunshineService 已提權重啟並套用新設定！"
+            } else {
+                Write-TuiWarn "未完成提權重啟，請確認 UAC 授權或手動重啟 SunshineService。"
+            }
+        } catch {
+            Write-TuiWarn "已取消 UAC 授權，請手動重啟 SunshineService。"
+        }
+    }
+}
+
 function Set-SunshinePrivacyMode {
     param([bool]$Enable)
 
@@ -1059,24 +1080,7 @@ Remove-Item `$pidFile -Force -ErrorAction SilentlyContinue
     [System.IO.File]::WriteAllText($st.AppsJsonPath, $outJson, $utf8NoBom)
 
     if (Read-TuiConfirm -Prompt "是否立即重啟 SunshineService 使設定生效？" -Default $true) {
-        try {
-            Set-SunshineServiceRecovery
-            Restart-Service "SunshineService" -Force -ErrorAction Stop
-            Write-TuiInfo "SunshineService 已重啟並套用新設定！"
-        } catch {
-            Write-TuiStep "正在請求系統管理員權限 (UAC) 重啟 SunshineService..."
-            try {
-                $elevCmd = "sc.exe failure SunshineService reset= 86400 actions= restart/5000/restart/5000/restart/5000 | Out-Null; Restart-Service 'SunshineService' -Force"
-                $proc = Start-Process "powershell.exe" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"$elevCmd`"" -Verb RunAs -WindowStyle Hidden -Wait -PassThru
-                if ($proc -and $proc.ExitCode -eq 0) {
-                    Write-TuiInfo "SunshineService 已提權重啟並套用新設定！"
-                } else {
-                    Write-TuiWarn "未完成提權重啟，請確認 UAC 授權或手動重啟 SunshineService。"
-                }
-            } catch {
-                Write-TuiWarn "已取消 UAC 授權，請手動重啟 SunshineService。"
-            }
-        }
+        Restart-SunshineServiceWithUac
     }
 }
 
@@ -1255,15 +1259,7 @@ function Invoke-NetworkAndPrivacyHelper {
         "1" { Set-SunshinePrivacyMode -Enable $true }
         "2" { Set-SunshinePrivacyMode -Enable $false }
         "3" { Start-Process "https://localhost:47990" }
-        "4" {
-            try {
-                Set-SunshineServiceRecovery
-                Restart-Service "SunshineService" -Force -ErrorAction Stop
-                Write-TuiInfo "SunshineService 已重啟！"
-            } catch {
-                Write-TuiWarn "重啟服務需要系統管理員權限。"
-            }
-        }
+        "4" { Restart-SunshineServiceWithUac }
         "5" { Set-RemoteRightClickHelper }
         "6" { Set-SunshineFirewallAndNetwork }
         "7" {
