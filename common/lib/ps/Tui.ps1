@@ -178,9 +178,10 @@ function Invoke-TuiMenuLoop {
         [Parameter(Mandatory = $true)]
         [hashtable[]]$Options,
 
-        [switch]$ClearScreenEachTurn
+        [bool]$ClearScreenEachTurn = $true
     )
 
+    $lastNotice = ""
     while ($true) {
         if ($ClearScreenEachTurn) { Clear-Host }
         Write-TuiBanner -Title $Title
@@ -198,18 +199,28 @@ function Invoke-TuiMenuLoop {
         Write-Host "  [0] 離開" -ForegroundColor Gray
         Write-Host ("=" * 64) -ForegroundColor Cyan
 
+        if ($lastNotice) {
+            Write-TuiErr $lastNotice
+            $lastNotice = ""
+        }
+
         $rangeHint = if ($validKeys.Count -gt 0) { "$($validKeys[0])-$($validKeys[-1]), 0" } else { "0" }
         $choice = Read-Host "請輸入選項號碼 [$rangeHint]"
         $choice = if ($choice) { $choice.Trim() } else { "" }
 
         if ($choice -eq "0") { return }
+        if ($choice -eq "") { continue }
 
         $matched = $Options | Where-Object { $_.Key -eq $choice } | Select-Object -First 1
         if ($matched -and $matched.Action) {
             & $matched.Action
-            Write-Host ""
+            if ($ClearScreenEachTurn) {
+                $null = Read-Host "`n按 Enter 返回主選單"
+            } else {
+                Write-Host ""
+            }
         } else {
-            Write-TuiErr "無效選項，請重新輸入。"
+            $lastNotice = "無效選項 '$choice'，請重新輸入。"
         }
     }
 }
