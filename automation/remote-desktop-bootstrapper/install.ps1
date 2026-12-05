@@ -1022,55 +1022,81 @@ param([int]`$Width = $vWidth, [int]`$Height = $vHeight)
 `$watchdogPs1 = '$watchdogPs1'
 `$ahkScript = '$ahkScript'
 
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public class FastDisp {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+    public struct DISPLAY_DEVICE {
+        public int cb;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceString;
+        public int StateFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceID;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceKey;
+    }
+    [DllImport("user32.dll")] public static extern bool EnumDisplayDevices(string lpDevice, uint iDevNum, ref DISPLAY_DEVICE lpDisplayDevice, uint dwFlags);
+    public static List<DISPLAY_DEVICE> List() {
+        var res = new List<DISPLAY_DEVICE>();
+        DISPLAY_DEVICE d = new DISPLAY_DEVICE();
+        d.cb = Marshal.SizeOf(d);
+        for (uint i = 0; EnumDisplayDevices(null, i, ref d, 0); i++) {
+            res.Add(d);
+            d = new DISPLAY_DEVICE { cb = Marshal.SizeOf(typeof(DISPLAY_DEVICE)) };
+        }
+        return res;
+    }
+}
+'@ -ErrorAction SilentlyContinue
+
 if (Test-Path `$stopFlag) { Remove-Item `$stopFlag -Force -ErrorAction SilentlyContinue }
 if (`$vddPnpId) { & pnputil /enable-device "`$vddPnpId" | Out-Null }
 
-# Dynamically find the VDD display name after pnputil enable (wait up to 10s)
-`$tmpCsv = Join-Path `$env:TEMP "mm_vdd_find_`$PID.csv"
+# Fast poll for Virtual Display Driver adapter via EnumDisplayDevices
 `$targetVdd = ""
-for (`$i = 0; `$i -lt 10; `$i++) {
-    Start-Sleep -Seconds 1
-    & `$mmExe /scomma `$tmpCsv | Out-Null
-    if (Test-Path `$tmpCsv) {
-        `$rows = Import-Csv `$tmpCsv
-        `$vRow = `$rows | Where-Object { `$_.Adapter -match 'Virtual Display Driver|MttVDD' -and `$_.Adapter -notmatch 'GameViewer' } | Select-Object -First 1
-        if (-not `$vRow) {
-            `$vRow = `$rows | Where-Object { (`$_.'Monitor Name' -match 'VDD by MTT' -or `$_.'Short Monitor ID' -eq 'MTT1337') -and `$_.Adapter -notmatch 'GameViewer' } | Select-Object -First 1
-        }
-        if (`$vRow -and `$vRow.Name) {
-            `$targetVdd = `$vRow.Name
-            break
-        }
+for (`$i = 0; `$i -lt 25; `$i++) {
+    `$devs = [FastDisp]::List()
+    `$vDev = `$devs | Where-Object { `$_.DeviceString -match 'Virtual Display Driver|MttVDD' -and `$_.DeviceString -notmatch 'GameViewer' } | Select-Object -First 1
+    if (`$vDev -and `$vDev.DeviceName) {
+        `$targetVdd = `$vDev.DeviceName
+        break
     }
+    Start-Sleep -Milliseconds 200
 }
-Remove-Item `$tmpCsv -Force -ErrorAction SilentlyContinue
 if (-not `$targetVdd) { `$targetVdd = `$fallbackVdd }
 
 & `$mmExe /enable `$targetVdd | Out-Null
-Start-Sleep -Milliseconds 400
-& `$mmExe /SetMonitors "Name=`$targetVdd Width=`$vWidth Height=`$vHeight DisplayFrequency=60" | Out-Null
-Start-Sleep -Milliseconds 400
-& `$mmExe /SetPrimary `$targetVdd | Out-Null
-Start-Sleep -Milliseconds 400
-if (`$vScale -gt 0) {
-    & `$mmExe /SetScale `$targetVdd `$vScale | Out-Null
-    Start-Sleep -Milliseconds 400
+`$vddActive = `$false
+for (`$i = 0; `$i -lt 15; `$i++) {
+    Start-Sleep -Milliseconds 250
+    `$devs = [FastDisp]::List()
+    `$vDev = `$devs | Where-Object { `$_.DeviceName -eq `$targetVdd } | Select-Object -First 1
+    if (`$vDev -and ((`$vDev.StateFlags -band 1) -ne 0)) {
+        `$vddActive = `$true
+        break
+    }
+    if (`$i -eq 4) { & `$mmExe /enable `$targetVdd | Out-Null }
 }
 
-# Verify VDD is actually active before disabling physical monitors
-& `$mmExe /scomma `$tmpCsv | Out-Null
-`$vddActive = `$false
-`$activePhys = @()
-if (Test-Path `$tmpCsv) {
-    `$rows = Import-Csv `$tmpCsv
-    `$vRow = `$rows | Where-Object { `$_.Name -eq `$targetVdd } | Select-Object -First 1
-    if (`$vRow -and `$vRow.Active -eq 'Yes') { `$vddActive = `$true }
-    `$activePhys = @(`$rows | Where-Object { `$_.Active -eq 'Yes' -and `$_.Name -ne `$targetVdd -and `$_.Adapter -notmatch 'Virtual Display Driver|MttVDD|GameViewer' } | ForEach-Object { `$_.Name })
-    Remove-Item `$tmpCsv -Force -ErrorAction SilentlyContinue
-}
-if (`$activePhys.Count -eq 0) { `$activePhys = `$physList }
-if (`$vddActive -and `$activePhys.Count -gt 0) {
-    & `$mmExe /disable @activePhys | Out-Null
+if (`$vddActive) {
+    & `$mmExe /SetMonitors "Name=`$targetVdd Width=`$vWidth Height=`$vHeight DisplayFrequency=60" | Out-Null
+    Start-Sleep -Milliseconds 400
+    & `$mmExe /SetPrimary `$targetVdd | Out-Null
+    Start-Sleep -Milliseconds 400
+    if (`$vScale -gt 0) {
+        & `$mmExe /SetScale `$targetVdd `$vScale | Out-Null
+        Start-Sleep -Milliseconds 300
+    }
+    `$devs = [FastDisp]::List()
+    `$vDev = `$devs | Where-Object { `$_.DeviceName -eq `$targetVdd } | Select-Object -First 1
+    if (`$vDev -and ((`$vDev.StateFlags -band 1) -ne 0)) {
+        `$activePhys = @(`$devs | Where-Object { ((`$_.StateFlags -band 1) -ne 0) -and `$_.DeviceName -ne `$targetVdd -and `$_.DeviceString -notmatch 'Virtual Display Driver|MttVDD|GameViewer' } | ForEach-Object { `$_.DeviceName })
+        if (`$activePhys.Count -eq 0) { `$activePhys = `$physList }
+        if (`$activePhys.Count -gt 0) {
+            & `$mmExe /disable @activePhys | Out-Null
+        }
+    }
 }
 
 if (Test-Path `$ahkScript) {
@@ -1235,6 +1261,9 @@ function Write-RightClickAhkScript {
     $ahkCode = @(
         '#Requires AutoHotkey v2.0',
         '#SingleInstance Force',
+        'InstallKeybdHook()',
+        'InstallMouseHook()',
+        'SendMode("Event")',
         '; Remote desktop right-click helper (only active during Moonlight session)',
         $HotkeyRule
     ) -join "`r`n"
