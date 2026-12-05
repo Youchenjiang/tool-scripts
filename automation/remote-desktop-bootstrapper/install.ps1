@@ -965,13 +965,14 @@ function Set-SunshinePrivacyMode {
         Write-TuiInfo "已備份當前實體螢幕排列設定：$normalCfg"
 
         $onPs1Code = @"
+param([int]`$Width = $vWidth, [int]`$Height = $vHeight)
 `$ErrorActionPreference = 'SilentlyContinue'
 `$mmExe = '$mmExe'
 `$vddPnpId = '$vddPnpId'
 `$fallbackVdd = '$vddDisp'
 `$physList = @($(($physList | ForEach-Object { "'$_'" }) -join ', '))
-`$vWidth = $vWidth
-`$vHeight = $vHeight
+`$vWidth = `$Width
+`$vHeight = `$Height
 `$vScale = $vScale
 `$stopFlag = '$stopFlag'
 `$watchdogPs1 = '$watchdogPs1'
@@ -1012,14 +1013,17 @@ if (`$vScale -gt 0) {
 # Verify VDD is actually active before disabling physical monitors
 & `$mmExe /scomma `$tmpCsv | Out-Null
 `$vddActive = `$false
+`$activePhys = @()
 if (Test-Path `$tmpCsv) {
     `$rows = Import-Csv `$tmpCsv
     `$vRow = `$rows | Where-Object { `$_.Name -eq `$targetVdd } | Select-Object -First 1
     if (`$vRow -and `$vRow.Active -eq 'Yes') { `$vddActive = `$true }
+    `$activePhys = @(`$rows | Where-Object { `$_.Active -eq 'Yes' -and `$_.Name -ne `$targetVdd -and `$_.Adapter -notmatch 'Virtual Display Driver|MttVDD|GameViewer' } | ForEach-Object { `$_.Name })
     Remove-Item `$tmpCsv -Force -ErrorAction SilentlyContinue
 }
-if (`$vddActive -and `$physList.Count -gt 0) {
-    & `$mmExe /disable @physList | Out-Null
+if (`$activePhys.Count -eq 0) { `$activePhys = `$physList }
+if (`$vddActive -and `$activePhys.Count -gt 0) {
+    & `$mmExe /disable @activePhys | Out-Null
 }
 
 if (Test-Path `$ahkScript) {
@@ -1140,13 +1144,7 @@ Remove-Item `$pidFile -Force -ErrorAction SilentlyContinue
             $privacyTabletBat = Join-Path $global:ToolsDir "privacy-on-tablet.bat"
             $tabletLines = @(
                 '@echo off',
-                "`"$mmExe`" /enable $vddDisp",
-                'ping -n 2 127.0.0.1 >nul',
-                "`"$mmExe`" /SetMonitors `"Name=$vddDisp Width=$tWidth Height=$tHeight DisplayFrequency=60`"",
-                'ping -n 2 127.0.0.1 >nul',
-                "`"$mmExe`" /SetPrimary $vddDisp",
-                'ping -n 2 127.0.0.1 >nul',
-                "`"$mmExe`" /disable $physRaw"
+                "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$privacyOnPs1`" -Width $tWidth -Height $tHeight"
             ) -join "`r`n"
             Set-Content -Path $privacyTabletBat -Value $tabletLines -Encoding ASCII
 
