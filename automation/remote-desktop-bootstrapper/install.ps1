@@ -914,18 +914,23 @@ function Set-SunshinePrivacyMode {
             return
         }
 
+        $tempEnabledVddId = ""
         if ($virtualMons.Count -eq 0) {
             $disabledVdd = Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | Where-Object { ($_.FriendlyName -match "MttVDD|Virtual Display Driver") -and ($_.FriendlyName -notmatch "GameViewer") -and ($_.Status -ne "OK") } | Select-Object -First 1
             if ($disabledVdd) {
+                $tempEnabledVddId = $disabledVdd.InstanceId
                 Write-TuiStep "偵測到虛擬螢幕裝置目前處於停用狀態，正在暫時啟用以進行配對..."
                 if (Test-IsAdministrator) {
-                    & pnputil /enable-device "$($disabledVdd.InstanceId)" | Out-Null
+                    & pnputil /enable-device "$tempEnabledVddId" | Out-Null
                 } else {
                     try {
-                        Start-Process "pnputil.exe" -ArgumentList "/enable-device `"$($disabledVdd.InstanceId)`"" -Verb RunAs -WindowStyle Hidden -Wait | Out-Null
+                        Start-Process "pnputil.exe" -ArgumentList "/enable-device `"$tempEnabledVddId`"" -Verb RunAs -WindowStyle Hidden -Wait | Out-Null
                     } catch { }
                 }
                 Start-Sleep -Seconds 2
+                # Prevent Windows from auto-switching to saved virtual-only topology
+                & DisplaySwitch.exe /extend | Out-Null
+                Start-Sleep -Seconds 1
                 $mons = @(Get-FriendlyMonitorList)
                 $virtualMons = @($mons | Where-Object { $_.IsVirtual })
             }
@@ -1300,6 +1305,18 @@ Remove-Item `$pidFile -Force -ErrorAction SilentlyContinue
         }
 
         Register-MonitorRestoreHotkey -OffBatPath $privacyOffBat
+        if ($tempEnabledVddId) {
+            Write-TuiStep "正在將暫時啟用的虛擬螢幕恢復為待機停用狀態..."
+            if (Test-IsAdministrator) {
+                & pnputil /disable-device "$tempEnabledVddId" | Out-Null
+            } else {
+                try {
+                    Start-Process "pnputil.exe" -ArgumentList "/disable-device `"$tempEnabledVddId`"" -Verb RunAs -WindowStyle Hidden -Wait | Out-Null
+                } catch { }
+            }
+            Start-Sleep -Seconds 2
+            & DisplaySwitch.exe /extend | Out-Null
+        }
         Write-TuiInfo "已生成防窺腳本 (虛擬螢幕 ${vWidth}x${vHeight} + LoadConfig 精準還原) 並寫入 $($st.AppsJsonPath)"
         Write-TuiWarn "提示：離開 Moonlight 時請用「結束串流 (Ctrl+Alt+Shift+Q 或卡片選 Quit)」，Sunshine 才會觸發還原螢幕！"
     } else {
