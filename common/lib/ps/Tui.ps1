@@ -178,7 +178,13 @@ function Invoke-TuiMenuLoop {
         [Parameter(Mandatory = $true)]
         [hashtable[]]$Options,
 
-        [bool]$ClearScreenEachTurn = $true
+        [bool]$ClearScreenEachTurn = $true,
+
+        [string]$ExitLabel = "離開",
+
+        [string]$PausePrompt = "按 Enter 返回選單",
+
+        [string]$SectionTitle = "當前設定與環境狀態"
     )
 
     $lastNotice = ""
@@ -187,7 +193,7 @@ function Invoke-TuiMenuLoop {
         Write-TuiBanner -Title $Title
         $items = & $GetStatusItems
         if ($items) {
-            Show-TuiDashboard -Items $items
+            Show-TuiDashboard -SectionTitle $SectionTitle -Items $items
         }
 
         $validKeys = @()
@@ -196,7 +202,7 @@ function Invoke-TuiMenuLoop {
             Write-Host "  [$($opt.Key)] $($opt.Label)" -ForegroundColor $color
             $validKeys += $opt.Key
         }
-        Write-Host "  [0] 離開" -ForegroundColor Gray
+        Write-Host "  [0] $ExitLabel" -ForegroundColor Gray
         Write-Host ("=" * 64) -ForegroundColor Cyan
 
         if ($lastNotice) {
@@ -214,8 +220,10 @@ function Invoke-TuiMenuLoop {
         $matched = $Options | Where-Object { $_.Key -eq $choice } | Select-Object -First 1
         if ($matched -and $matched.Action) {
             & $matched.Action
-            if ($ClearScreenEachTurn) {
-                $null = Read-Host "`n按 Enter 返回主選單"
+            if ($matched.NoPause) {
+                continue
+            } elseif ($ClearScreenEachTurn) {
+                $null = Read-Host "`n$PausePrompt"
             } else {
                 Write-Host ""
             }
