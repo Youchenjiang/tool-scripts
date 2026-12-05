@@ -1161,24 +1161,56 @@ function Read-LogTailFromOffset([string]`$path, [ref]`$offset) {
     }
 }
 
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public class RestoreHotkey {
+    [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vKey);
+    public static bool IsPressed() {
+        return ((GetAsyncKeyState(0x11) & 0x8000) != 0) &&
+               ((GetAsyncKeyState(0x12) & 0x8000) != 0) &&
+               ((GetAsyncKeyState(0x10) & 0x8000) != 0) &&
+               ((GetAsyncKeyState(0x52) & 0x8000) != 0);
+    }
+}
+'@ -ErrorAction SilentlyContinue
+
 [long]`$offset = 0
 if (Test-Path `$logPath) { `$offset = (Get-Item `$logPath).Length }
 
+`$tick = 0
 while (-not (Test-Path `$stopFlag)) {
-    Start-Sleep -Seconds 2
+    Start-Sleep -Milliseconds 250
     if (Test-Path `$stopFlag) { break }
+    if ([RestoreHotkey]::IsPressed()) {
+        Start-Process -FilePath 'cmd.exe' -ArgumentList "/c `"`"`$offBat`"`"" -WindowStyle Hidden -Wait
+        break
+    }
+    `$tick++
+    if (`$tick -lt 8) { continue }
+    `$tick = 0
     `$chunk = Read-LogTailFromOffset `$logPath ([ref]`$offset)
     if (`$chunk -match 'CLIENT DISCONNECTED|Ping Timeout|Async encoder teardown complete') {
         # Wait 30s grace period in case client reconnects
         `$reconnected = `$false
-        for (`$i = 0; `$i -lt 30; `$i++) {
-            Start-Sleep -Seconds 1
+        `$stopAfter = `$false
+        for (`$i = 0; `$i -lt 120; `$i++) {
+            Start-Sleep -Milliseconds 250
             if (Test-Path `$stopFlag) { `$reconnected = `$true; break }
-            `$more = Read-LogTailFromOffset `$logPath ([ref]`$offset)
-            if (`$more -match 'Desktop resolution|Creating encoder|CLIENT CONNECTED') {
-                `$reconnected = `$true; break
+            if ([RestoreHotkey]::IsPressed()) {
+                Start-Process -FilePath 'cmd.exe' -ArgumentList "/c `"`"`$offBat`"`"" -WindowStyle Hidden -Wait
+                `$reconnected = `$true
+                `$stopAfter = `$true
+                break
+            }
+            if ((`$i % 4) -eq 3) {
+                `$more = Read-LogTailFromOffset `$logPath ([ref]`$offset)
+                if (`$more -match 'Desktop resolution|Creating encoder|CLIENT CONNECTED') {
+                    `$reconnected = `$true; break
+                }
             }
         }
+        if (`$stopAfter) { break }
         if (-not `$reconnected -and -not (Test-Path `$stopFlag)) {
             Start-Process -FilePath 'cmd.exe' -ArgumentList "/c `"`"`$offBat`"`"" -WindowStyle Hidden -Wait
             break
