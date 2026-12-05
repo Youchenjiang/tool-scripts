@@ -708,17 +708,31 @@ function Add-VddCustomResolution {
     param([int]$Width, [int]$Height)
 
     $xmlCandidates = New-Object System.Collections.Generic.List[string]
-    if (Test-Path "C:\VirtualDisplayDriver\vdd_settings.xml") {
-        $xmlCandidates.Add("C:\VirtualDisplayDriver\vdd_settings.xml")
-    }
+    $pkgCandidates = New-Object System.Collections.Generic.List[string]
     foreach ($root in @("$env:LOCALAPPDATA\Microsoft\WinGet\Packages\VirtualDrivers.Virtual-Display-Driver*", (Join-Path $global:ToolsDir "VirtualDisplayDriver"))) {
         if (-not (Test-Path $root)) { continue }
         Get-ChildItem -Path $root -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq "vdd_settings.xml" } | ForEach-Object {
-            $xmlCandidates.Add($_.FullName)
+            $pkgCandidates.Add($_.FullName)
         }
     }
 
+    $primaryVddXml = "C:\VirtualDisplayDriver\vdd_settings.xml"
+    if (-not (Test-Path $primaryVddXml) -and $pkgCandidates.Count -gt 0) {
+        try {
+            $tpl = $pkgCandidates | Where-Object { $_ -match "\\Dependencies\\vdd_settings\.xml$" } | Select-Object -First 1
+            if (-not $tpl) { $tpl = $pkgCandidates[0] }
+            $vddDir = Split-Path $primaryVddXml -Parent
+            if (-not (Test-Path $vddDir)) { New-Item -ItemType Directory -Path $vddDir -Force | Out-Null }
+            Copy-Item -Path $tpl -Destination $primaryVddXml -Force
+            Write-TuiInfo "已建立 VDD 預設設定檔：$primaryVddXml"
+        } catch { }
+    }
+
+    if (Test-Path $primaryVddXml) { $xmlCandidates.Add($primaryVddXml) }
+    foreach ($p in $pkgCandidates) { $xmlCandidates.Add($p) }
+
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    $primaryModified = $false
     foreach ($xmlPath in ($xmlCandidates | Select-Object -Unique)) {
         try {
             [xml]$doc = [System.IO.File]::ReadAllText($xmlPath, $utf8NoBom)
@@ -736,6 +750,38 @@ function Add-VddCustomResolution {
                 $null = $resNode.AppendChild($newRes)
                 [System.IO.File]::WriteAllText($xmlPath, $doc.OuterXml, $utf8NoBom)
                 Write-TuiInfo "已將 ${Width}x${Height} 寫入 VDD 設定：$xmlPath"
+                if ($xmlPath -eq $primaryVddXml) { $primaryModified = $true }
+            }
+        } catch { }
+    }
+
+    if ($primaryModified) {
+        try {
+            $pnpOut = & pnputil.exe /enum-devices /class Display /connected 2>$null
+            $vddInstanceId = $null
+            $curId = $null
+            foreach ($line in $pnpOut) {
+                if ($line -match '^\s*Instance ID:\s*(.+)$') { $curId = $Matches[1].Trim() }
+                elseif ($line -match 'Virtual Display Driver' -and $curId) { $vddInstanceId = $curId; break }
+            }
+            if ($vddInstanceId) {
+                $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+                if ($isAdmin) {
+                    $resOut = & pnputil.exe /restart-device "$vddInstanceId" 2>&1 | Out-String
+                    if ($LASTEXITCODE -eq 0 -and $resOut -notmatch 'Access is denied|Failed') {
+                        Write-TuiInfo "已重新載入 VDD 虛擬顯示卡，${Width}x${Height} 已立即生效。"
+                    } else {
+                        Write-TuiWarn "重載 VDD 驅動失敗，請重開機或於裝置管理員停用/啟用 Virtual Display Driver。"
+                    }
+                } else {
+                    Write-TuiStep "正在請求系統管理員權限 (UAC) 重新載入 VDD 虛擬顯示卡..."
+                    $proc = Start-Process "pnputil.exe" -ArgumentList "/restart-device `"$vddInstanceId`"" -Verb RunAs -WindowStyle Hidden -Wait -PassThru
+                    if ($proc -and $proc.ExitCode -eq 0) {
+                        Write-TuiInfo "已提權重新載入 VDD 虛擬顯示卡，${Width}x${Height} 已立即生效。"
+                    } else {
+                        Write-TuiWarn "未完成重載 VDD 驅動，請重開機或於裝置管理員停用/啟用 Virtual Display Driver。"
+                    }
+                }
             }
         } catch { }
     }
