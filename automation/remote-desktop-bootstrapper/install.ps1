@@ -381,6 +381,39 @@ function Get-RemoteComponentStates {
     }
 }
 
+function Invoke-UpgradeInstalledComponents {
+    $winget = Get-Command "winget.exe" -ErrorAction SilentlyContinue
+    if (-not $winget) {
+        Write-TuiErr "找不到 winget.exe，無法檢查更新。"
+        return
+    }
+
+    $st = Get-RemoteComponentStates
+    $targets = @()
+    if ($st.TailscaleOk)  { $targets += @{ Name = "Tailscale"; Id = "Tailscale.Tailscale" } }
+    if ($st.MoonlightOk)  { $targets += @{ Name = "Moonlight"; Id = "MoonlightGameStreamingProject.Moonlight" } }
+    if ($st.VddPkgOk)     { $targets += @{ Name = "Virtual Display Driver"; Id = "VirtualDrivers.Virtual-Display-Driver" } }
+    if ($st.DittoOk)      { $targets += @{ Name = "Ditto"; Id = "Ditto.Ditto" } }
+    if ($st.LocalSendOk)  { $targets += @{ Name = "LocalSend"; Id = "LocalSend.LocalSend" } }
+    if ($st.SunshineOk)   { $targets += @{ Name = "Sunshine"; Id = "LizardByte.Sunshine" } }
+
+    if ($targets.Count -eq 0) {
+        Write-TuiWarn "目前沒有已安裝的可更新組件。"
+        return
+    }
+
+    Write-TuiBanner -Title "檢查並更新已安裝組件 (winget upgrade)"
+    foreach ($t in $targets) {
+        if ($t.Name -eq "Sunshine") {
+            $ans = Read-TuiInput -Prompt "更新 Sunshine 會暫時中斷遠端連線（若目前正在遠端操作建議先略過），是否繼續更新 Sunshine？(y/N)"
+            if ($ans -notmatch "^[yY]") { continue }
+        }
+        Write-TuiStep "正在檢查更新 $($t.Name) ($($t.Id))..."
+        & $winget.Source upgrade --id $t.Id -e --accept-source-agreements --accept-package-agreements
+    }
+    Write-TuiInfo "更新檢查完成！"
+}
+
 function Invoke-InstallSingleMenu {
     $st = Get-RemoteComponentStates
     $catalog = @(
@@ -388,24 +421,32 @@ function Invoke-InstallSingleMenu {
         @{ Installed = $st.SunshineOk;  Label = "Sunshine (被控端串流主程式)"; Action = { Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false; Install-Sunshine } },
         @{ Installed = $st.MoonlightOk; Label = "Moonlight (主控端連線程式)"; Action = { Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false; Install-Moonlight } },
         @{ Installed = $st.VddOk;       Label = "Virtual Display Driver (虛擬防窺螢幕驅動)"; Action = { Install-VirtualDisplayDriver } },
-        @{ Installed = $st.MmToolOk;     Label = "MultiMonitorTool (多螢幕防窺切換工具)"; Action = { Confirm-InstallLocations -IncludeAppBase $false -IncludeToolsDir $true; Install-MultiMonitorTool } },
-        @{ Installed = $st.DittoOk;      Label = "Ditto (Windows 跨機 IP 直連自動剪貼簿同步，推薦)"; Action = { Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false; Install-Ditto } },
-        @{ Installed = $st.LocalSendOk;  Label = "LocalSend (跨機手動傳送文字與檔案)"; Action = { Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false; Install-LocalSend } }
+        @{ Installed = $st.MmToolOk;    Label = "MultiMonitorTool (多螢幕防窺切換工具)"; Action = { Confirm-InstallLocations -IncludeAppBase $false -IncludeToolsDir $true; Install-MultiMonitorTool } },
+        @{ Installed = $st.DittoOk;     Label = "Ditto (Windows 跨機 IP 直連自動剪貼簿同步，推薦)"; Action = { Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false; Install-Ditto } },
+        @{ Installed = $st.LocalSendOk; Label = "LocalSend (跨機手動傳送文字與檔案)"; Action = { Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false; Install-LocalSend } }
     )
     $missing = @($catalog | Where-Object { -not $_.Installed })
+    $hasInstalled = ($st.TailscaleOk -or $st.SunshineOk -or $st.MoonlightOk -or $st.VddPkgOk -or $st.DittoOk -or $st.LocalSendOk)
 
-    Write-TuiBanner -Title "單獨補裝尚未安裝之組件"
+    Write-TuiBanner -Title "單獨補裝 / 更新組件"
     if ($missing.Count -eq 0) {
-        Write-TuiInfo "所有組件皆已安裝就緒，無需補裝！"
-        return
+        Write-TuiInfo "所有組件皆已安裝就緒！"
+    } else {
+        for ($i = 0; $i -lt $missing.Count; $i++) {
+            Write-Host "  [$($i + 1)] 補裝：$($missing[$i].Label)" -ForegroundColor White
+        }
     }
-
-    for ($i = 0; $i -lt $missing.Count; $i++) {
-        Write-Host "  [$($i + 1)] $($missing[$i].Label)" -ForegroundColor White
+    if ($hasInstalled) {
+        Write-Host "  [U] 檢查並更新所有已安裝組件 (winget upgrade)" -ForegroundColor Cyan
     }
     Write-Host "  [0] 返回主選單" -ForegroundColor Gray
-    $sub = Read-TuiInput -Prompt "請選擇要補裝的項目 [0-$($missing.Count)]"
+    $hint = if ($missing.Count -gt 0 -and $hasInstalled) { "0-$($missing.Count), U" } elseif ($hasInstalled) { "U, 0" } else { "0" }
+    $sub = Read-TuiInput -Prompt "請選擇操作 [$hint]"
     if ($sub -eq "0" -or -not $sub) { return }
+    if ($hasInstalled -and $sub.ToUpper() -eq "U") {
+        Invoke-UpgradeInstalledComponents
+        return
+    }
     $idx = 0
     if ([int]::TryParse($sub, [ref]$idx) -and $idx -ge 1 -and $idx -le $missing.Count) {
         & $missing[$idx - 1].Action
