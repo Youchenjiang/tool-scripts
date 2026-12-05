@@ -993,7 +993,7 @@ function Set-SunshinePrivacyMode {
         $sunshineLog   = Join-Path (Split-Path -Parent $st.AppsJsonPath) "sunshine.log"
 
         if (-not (Test-Path $ahkScript)) {
-            Write-RightClickAhkScript -Path $ahkScript -HotkeyRule "!LButton::RButton"
+            Write-RightClickAhkScript -Path $ahkScript -HotkeyRule '!LButton::Click("Right")'
         }
         if (-not (Get-AutoHotkeyExe)) {
             if (Read-TuiConfirm -Prompt "尚未安裝 AutoHotkey v2（平板遠端右鍵熱鍵用），是否立即透過 winget 安裝？" -Default $true) {
@@ -1074,7 +1074,7 @@ if (`$vddActive -and `$activePhys.Count -gt 0) {
 }
 
 if (Test-Path `$ahkScript) {
-    `$ahkExe = Get-ChildItem 'C:\Program Files\AutoHotkey', "`$env:LOCALAPPDATA\Programs\AutoHotkey" -Filter 'AutoHotkey*.exe' -Recurse -ErrorAction SilentlyContinue | Where-Object { `$_.Name -match '^AutoHotkey(64|32)?\.exe$' } | Select-Object -First 1
+    `$ahkExe = Get-ChildItem 'C:\Program Files\AutoHotkey', "`$env:LOCALAPPDATA\Programs\AutoHotkey" -Filter 'AutoHotkey*.exe' -Recurse -ErrorAction SilentlyContinue | Where-Object { `$_.Name -match '^AutoHotkey(64|32)?\.exe$' } | Sort-Object Name -Descending | Select-Object -First 1
     if (`$ahkExe) {
         Start-Process -FilePath `$ahkExe.FullName -ArgumentList ('"' + `$ahkScript + '"')
     }
@@ -1161,7 +1161,6 @@ while (-not (Test-Path `$stopFlag)) {
         }
         if (-not `$reconnected -and -not (Test-Path `$stopFlag)) {
             Start-Process -FilePath 'cmd.exe' -ArgumentList "/c `"`"`$offBat`"`"" -WindowStyle Hidden -Wait
-            Restart-Service 'SunshineService' -Force -ErrorAction SilentlyContinue
             break
         }
     }
@@ -1232,7 +1231,7 @@ function Get-AutoHotkeyExe {
     $cmd = Get-Command AutoHotkey64.exe, AutoHotkey.exe -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($cmd) { return $cmd.Source }
     $found = Get-ChildItem 'C:\Program Files\AutoHotkey', "$env:LOCALAPPDATA\Programs\AutoHotkey" -Filter 'AutoHotkey*.exe' -Recurse -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -match '^AutoHotkey(64|32)?\.exe$' } | Select-Object -First 1
+        Where-Object { $_.Name -match '^AutoHotkey(64|32)?\.exe$' } | Sort-Object Name -Descending | Select-Object -First 1
     if ($found) { return $found.FullName }
     return ""
 }
@@ -1280,10 +1279,10 @@ function Set-RemoteRightClickHelper {
 
     $newRule = ""
     switch ($pick) {
-        "1" { $newRule = "!LButton::RButton" }
-        "2" { $newRule = "RAlt::RButton" }
-        "3" { $newRule = "^LButton::RButton" }
-        "4" { $newRule = "+LButton::RButton" }
+        "1" { $newRule = '!LButton::Click("Right")' }
+        "2" { $newRule = 'RAlt::Click("Right")' }
+        "3" { $newRule = '^LButton::Click("Right")' }
+        "4" { $newRule = '+LButton::Click("Right")' }
         "5" {
             $custom = Read-TuiInput -Prompt "請輸入 AutoHotkey v2 映射語法 (如 RControl::RButton)"
             if ($custom -notmatch '::') { Write-TuiErr "格式無效（需包含 ::）。"; return }
