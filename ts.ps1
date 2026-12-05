@@ -254,11 +254,12 @@ switch ($Command.ToLower()) {
             )
         } -Options @(
             @{ Key = "1"; Label = "全機環境健檢 (ts doctor)"; Color = "Cyan"; Action = { Invoke-TsDoctor } },
-            @{ Key = "2"; Label = "啟動 Burp Suite Pro 工具箱"; Color = "White"; Action = { Invoke-ToolRunner -ToolName "burp" | Out-Null } },
-            @{ Key = "3"; Label = "啟動 IDA Pro 9.1 工具箱"; Color = "White"; Action = { Invoke-ToolRunner -ToolName "ida" | Out-Null } },
-            @{ Key = "4"; Label = "啟動 Ghidra 12.2 工具箱"; Color = "White"; Action = { Invoke-ToolRunner -ToolName "ghidra" | Out-Null } },
-            @{ Key = "5"; Label = "一鍵熔合打包全部單檔至 dist\ (ts pack --all)"; Color = "Yellow"; Action = { & (Join-Path $RepoRoot "common\engine\bundle.ps1") -All -OutputDir (Join-Path $RepoRoot "dist") } },
-            @{ Key = "6"; Label = "列出全倉庫 6 大領域所有工具 (ts list)"; Color = "Gray"; Action = { Invoke-TsList } }
+            @{ Key = "2"; Label = "啟動 Burp Suite Pro 工具箱"; Color = "White"; Action = { Invoke-ToolRunner -ToolName "burp" | Out-Null }; NoPause = $true },
+            @{ Key = "3"; Label = "啟動 IDA Pro 9.1 工具箱"; Color = "White"; Action = { Invoke-ToolRunner -ToolName "ida" | Out-Null }; NoPause = $true },
+            @{ Key = "4"; Label = "啟動 Ghidra 12.2 工具箱"; Color = "White"; Action = { Invoke-ToolRunner -ToolName "ghidra" | Out-Null }; NoPause = $true },
+            @{ Key = "5"; Label = "啟動 遠端桌面工具箱 (Tailscale + Sunshine + Moonlight)"; Color = "Green"; Action = { Invoke-ToolRunner -ToolName "remote" | Out-Null }; NoPause = $true },
+            @{ Key = "6"; Label = "一鍵熔合打包全部單檔至 dist\ (ts pack --all)"; Color = "Yellow"; Action = { & (Join-Path $RepoRoot "common\engine\bundle.ps1") -All -OutputDir (Join-Path $RepoRoot "dist") } },
+            @{ Key = "7"; Label = "列出全倉庫 6 大領域所有工具 (ts list)"; Color = "Gray"; Action = { Invoke-TsList } }
         )
     }
     default {
