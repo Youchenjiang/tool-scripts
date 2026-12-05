@@ -989,7 +989,10 @@ for (`$i = 0; `$i -lt 10; `$i++) {
     & `$mmExe /scomma `$tmpCsv | Out-Null
     if (Test-Path `$tmpCsv) {
         `$rows = Import-Csv `$tmpCsv
-        `$vRow = `$rows | Where-Object { (`$_.Adapter -match 'Virtual Display Driver|MttVDD' -or `$_.'Monitor Name' -match 'VDD by MTT' -or `$_.'Short Monitor ID' -eq 'MTT1337') -and `$_.Adapter -notmatch 'GameViewer' } | Select-Object -First 1
+        `$vRow = `$rows | Where-Object { `$_.Adapter -match 'Virtual Display Driver|MttVDD' -and `$_.Adapter -notmatch 'GameViewer' } | Select-Object -First 1
+        if (-not `$vRow) {
+            `$vRow = `$rows | Where-Object { (`$_.'Monitor Name' -match 'VDD by MTT' -or `$_.'Short Monitor ID' -eq 'MTT1337') -and `$_.Adapter -notmatch 'GameViewer' } | Select-Object -First 1
+        }
         if (`$vRow -and `$vRow.Name) {
             `$targetVdd = `$vRow.Name
             break
