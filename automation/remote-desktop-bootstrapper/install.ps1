@@ -1309,100 +1309,114 @@ function Set-RemoteRightClickHelper {
     }
 }
 
-function Invoke-NetworkAndPrivacyHelper {
-    Write-TuiBanner -Title "Tailscale P2P 連線與防窺螢幕設定"
-    Write-Host "  正在讀取連線與顯示器狀態..." -ForegroundColor DarkGray
-    $st = Get-RemoteComponentStates
+function Invoke-InstallAndUpdateMenu {
+    Invoke-TuiMenuLoop -Title "安裝與更新 (部署 / 補裝 / 版本管理)" -SectionTitle "組件安裝狀態" -ExitLabel "返回主選單" -PausePrompt "按 Enter 返回選單" -GetStatusItems {
+        $st = Get-RemoteComponentStates
+        @(
+            @{ Label = "Tailscale";    Value = $(if ($st.TailscaleOk) { "[已安裝]" } else { "[未安裝]" }); Color = $(if ($st.TailscaleOk) { "Green" } else { "Yellow" }) },
+            @{ Label = "Sunshine";     Value = $(if ($st.SunshineOk) { "[已安裝]" } else { "[未安裝]" }); Color = $(if ($st.SunshineOk) { "Green" } else { "Yellow" }) },
+            @{ Label = "Moonlight";    Value = $(if ($st.MoonlightOk) { "[已安裝]" } else { "[未安裝]" }); Color = $(if ($st.MoonlightOk) { "Green" } else { "Gray" }) },
+            @{ Label = "VDD 虛擬螢幕"; Value = $(if ($st.VddOk) { "[已掛載]" } elseif ($st.VddPkgOk) { "[已下載未掛載]" } else { "[未安裝]" }); Color = $(if ($st.VddOk) { "Green" } elseif ($st.VddPkgOk) { "Yellow" } else { "Gray" }) },
+            @{ Label = "MultiMonitor"; Value = $(if ($st.MmToolOk) { "[已就緒]" } else { "[未下載]" }); Color = $(if ($st.MmToolOk) { "Green" } else { "Gray" }) },
+            @{ Label = "Ditto / Local"; Value = ("Ditto: {0} | LocalSend: {1}" -f $(if ($st.DittoOk) { "OK" } else { "無" }), $(if ($st.LocalSendOk) { "OK" } else { "無" })); Color = $(if ($st.DittoOk -or $st.LocalSendOk) { "Green" } else { "Gray" }) }
+        )
+    } -Options @(
+        @{ Key = "1"; Label = "被控端一鍵部署 (Host：Tailscale + Sunshine + VDD + MultiMonitor)"; Color = "Cyan"; Action = { Invoke-HostFullSetup } },
+        @{ Key = "2"; Label = "主控端一鍵部署 (Client：Tailscale + Moonlight + LocalSend)"; Color = "Cyan"; Action = { Invoke-ClientFullSetup } },
+        @{ Key = "3"; Label = "單獨補裝缺少組件"; Color = "White"; Action = { Invoke-InstallSingleMenu } },
+        @{ Key = "4"; Label = "檢查並更新已安裝組件 (winget upgrade 預覽)"; Color = "Yellow"; Action = { Invoke-UpgradeInstalledComponents } }
+    )
+}
 
-    if ($st.TailscaleOk) {
-        Write-TuiStep "Tailscale 在線節點 (確認 active 顯示 direct 而非 relay)："
-        $tsLines = @(& $st.TailscaleExe status 2>$null)
-        $onlineLines = @($tsLines | Where-Object { $_ -and ($_ -notmatch 'offline') })
-        $offlineCount = ($tsLines | Where-Object { $_ -match 'offline' }).Count
-        foreach ($line in $onlineLines) {
-            if ($line -match 'direct') {
-                Write-Host "  $line" -ForegroundColor Green
-            } elseif ($line -match 'relay') {
-                Write-Host "  $line" -ForegroundColor Yellow
-            } else {
-                Write-Host "  $line" -ForegroundColor Gray
-            }
-        }
-        if ($offlineCount -gt 0) {
-            Write-Host "  (已隱藏 $offlineCount 台離線裝置)" -ForegroundColor DarkGray
-        }
-    } else {
-        Write-TuiWarn "尚未安裝 Tailscale。"
-    }
-
-    Write-Host ""
-    Write-TuiStep "目前作用中顯示器摘要："
-    $mons = @(Get-FriendlyMonitorList)
-    if ($mons.Count -gt 0) {
+function Invoke-DisplayAndPrivacyMenu {
+    Invoke-TuiMenuLoop -Title "螢幕與防窺 (防窺模式 / 平板 3:2 / 右鍵熱鍵)" -SectionTitle "顯示器與防窺狀態" -ExitLabel "返回主選單" -PausePrompt "按 Enter 返回選單" -GetStatusItems {
+        $st = Get-RemoteComponentStates
+        $mons = @(Get-FriendlyMonitorList)
         $vCount = @($mons | Where-Object { $_.IsVirtual }).Count
         $pCount = @($mons | Where-Object { -not $_.IsVirtual }).Count
-        if ($vCount -ge 1 -and $pCount -eq 0) {
-            Write-TuiWarn "目前處於【防窺連線中】（僅虛擬螢幕啟用，實體螢幕已關閉）"
+        $monSummary = if ($mons.Count -gt 0) {
+            ($mons | ForEach-Object {
+                $t = if ($_.IsVirtual) { "虛擬" } else { "實體" }
+                $p = if ($_.Primary) { "*" } else { "" }
+                "$($_.Res)[$t$p]"
+            }) -join " | "
+        } else { "無法取得" }
+        $monColor = if ($vCount -ge 1 -and $pCount -eq 0) { "Yellow" } elseif ($mons.Count -gt 0) { "Green" } else { "Gray" }
+
+        $tabletOk = $false
+        if ($st.AppsJsonPath -and (Test-Path $st.AppsJsonPath)) {
+            try {
+                $j = Get-Content $st.AppsJsonPath -Raw | ConvertFrom-Json
+                if ($j.apps | Where-Object { $_.name -eq "Desktop (Tablet)" }) { $tabletOk = $true }
+            } catch { }
         }
-        foreach ($m in $mons) {
-            $kindTag = if ($m.IsVirtual) { "[虛擬]" } else { "[實體]" }
-            $priTag  = if ($m.Primary) { " [主螢幕]" } else { "" }
-            $color   = if ($m.IsVirtual) { "Green" } else { "White" }
-            Write-Host ("  - {0} | {1}{2} {3}" -f $m.Res, $m.Label, $priTag, $kindTag) -ForegroundColor $color
+
+        $ahkRule = "未設定"
+        $ahkPath = Join-Path $global:ToolsDir "right-click-helper.ahk"
+        if (Test-Path $ahkPath) {
+            $rl = Get-Content $ahkPath -ErrorAction SilentlyContinue | Where-Object { $_ -match '::' } | Select-Object -First 1
+            if ($rl) { $ahkRule = $rl.Trim() }
         }
-    } else {
-        Write-TuiWarn "無法取得顯示器清單。"
-    }
 
-    $svcColor = if ($st.SunshineSvc -and $st.SunshineSvc.Status -eq 'Running') { "Green" } else { "Yellow" }
-    $svcText  = if ($st.SunshineSvc) { $st.SunshineSvc.Status } else { "未註冊" }
-    $recText  = "未設定"
-    if ($st.SunshineSvc) {
-        $qf = (& sc.exe qfailure SunshineService 2>$null) -join "`n"
-        if ($qf -match 'RESTART') { $recText = "已啟用崩潰自動重啟" }
-    }
-    Write-Host ("`n  Sunshine 服務：{0} ({1})" -f $svcText, $recText) -ForegroundColor $svcColor
+        @(
+            @{ Label = "作用中螢幕";   Value = $monSummary; Color = $monColor },
+            @{ Label = "VDD 驅動";     Value = $(if ($st.VddOk) { "[已掛載] 就緒" } else { "[未掛載] 請先於 [安裝與更新] 補裝" }); Color = $(if ($st.VddOk) { "Green" } else { "Yellow" }) },
+            @{ Label = "防窺模式";     Value = $(if ($st.PrivacyOk) { "[已啟用] prep-cmd 已寫入" } else { "[未啟用]" }); Color = $(if ($st.PrivacyOk) { "Green" } else { "Yellow" }) },
+            @{ Label = "平板 3:2 卡片"; Value = $(if ($tabletOk) { "[已建立] Desktop (Tablet)" } else { "[未建立]" }); Color = $(if ($tabletOk) { "Green" } else { "Gray" }) },
+            @{ Label = "右鍵熱鍵";     Value = $ahkRule; Color = $(if ($ahkRule -ne "未設定") { "Cyan" } else { "Gray" }) }
+        )
+    } -Options @(
+        @{ Key = "1"; Label = "啟用 / 重設防窺模式 (含平板 3:2 滿版卡片)"; Color = "Cyan"; Action = { Set-SunshinePrivacyMode -Enable $true } },
+        @{ Key = "2"; Label = "停用 / 還原防窺模式 (移除 Desktop prep-cmd)"; Color = "Yellow"; Action = { Set-SunshinePrivacyMode -Enable $false } },
+        @{ Key = "3"; Label = "設定遠端右鍵熱鍵 (AutoHotkey)"; Color = "White"; Action = { Set-RemoteRightClickHelper } }
+    )
+}
 
-    $tsNet = Get-NetConnectionProfile -InterfaceAlias "Tailscale" -ErrorAction SilentlyContinue
-    $tsCat = if ($tsNet) { $tsNet.NetworkCategory } else { "未偵測" }
-    $fwTcp = [bool](Get-NetFirewallRule -DisplayName "Sunshine Streaming TCP" -ErrorAction SilentlyContinue)
-    $fwUdp = [bool](Get-NetFirewallRule -DisplayName "Sunshine Streaming UDP" -ErrorAction SilentlyContinue)
-    $netColor = if ($tsCat -eq "Private" -and $fwTcp -and $fwUdp) { "Green" } else { "Yellow" }
-    Write-Host ("  網路與防火牆  ：Tailscale={0} | TCP放行={1} | UDP放行={2}" -f $tsCat, $(if ($fwTcp) { "OK" } else { "未設定" }), $(if ($fwUdp) { "OK" } else { "未設定" })) -ForegroundColor $netColor
-
-    $ahkRule = "未設定"
-    $ahkPath = Join-Path $global:ToolsDir "right-click-helper.ahk"
-    if (Test-Path $ahkPath) {
-        $rl = Get-Content $ahkPath -ErrorAction SilentlyContinue | Where-Object { $_ -match '::' } | Select-Object -First 1
-        if ($rl) { $ahkRule = $rl.Trim() }
-    }
-
-    Write-Host "`n--------------------------------------------------------" -ForegroundColor DarkGray
-    Write-Host "  [1] 一鍵寫入 / 啟用防窺模式 (自動配置 Sunshine apps.json)" -ForegroundColor Cyan
-    Write-Host "  [2] 停用 / 還原防窺模式 (移除 Desktop prep-cmd)" -ForegroundColor Yellow
-    Write-Host "  [3] 開啟 Sunshine 管理後台 (https://localhost:47990)" -ForegroundColor Green
-    Write-Host "  [4] 重啟 SunshineService 並套用崩潰自動復原" -ForegroundColor White
-    Write-Host "  [5] 設定遠端右鍵熱鍵 (目前：$ahkRule)" -ForegroundColor Cyan
-    Write-Host "  [6] 放行 Tailscale Private 與 Sunshine 防火牆埠" -ForegroundColor White
-    if ($st.DittoOk) {
-        if ($st.DittoRunning) {
-            Write-Host "  [7] 終止 Ditto 背景服務 (目前運行中)" -ForegroundColor Red
-        } else {
-            Write-Host "  [7] 啟動 Ditto 背景服務 (目前未啟動)" -ForegroundColor Cyan
+function Invoke-NetworkAndServiceMenu {
+    Invoke-TuiMenuLoop -Title "連線與服務 (P2P 診斷 / 防火牆 / Sunshine / Ditto)" -SectionTitle "網路與服務狀態" -ExitLabel "返回主選單" -PausePrompt "按 Enter 返回選單" -GetStatusItems {
+        $st = Get-RemoteComponentStates
+        $p2pVal = "尚未安裝"
+        $p2pColor = "Gray"
+        if ($st.TailscaleOk) {
+            $tsLines = @(& $st.TailscaleExe status 2>$null)
+            $online = @($tsLines | Where-Object { $_ -and ($_ -notmatch 'offline') })
+            $directCnt = ($online | Where-Object { $_ -match 'direct' }).Count
+            $relayCnt  = ($online | Where-Object { $_ -match 'relay' }).Count
+            $ipTxt = if ($st.TailscaleIp) { $st.TailscaleIp } else { "未連線" }
+            $p2pVal = "$ipTxt | Direct: $directCnt, Relay: $relayCnt (在線 $($online.Count))"
+            $p2pColor = if ($st.TailscaleIp -and $relayCnt -eq 0) { "Green" } elseif ($st.TailscaleIp) { "Yellow" } else { "Red" }
         }
-    }
-    Write-Host "  [0] 返回主選單" -ForegroundColor Gray
-    $maxOpt = if ($st.DittoOk) { "7" } else { "6" }
-    $sub = Read-TuiInput -Prompt "請選擇操作 [0-$maxOpt]"
-    switch ($sub) {
-        "1" { Set-SunshinePrivacyMode -Enable $true }
-        "2" { Set-SunshinePrivacyMode -Enable $false }
-        "3" { Start-Process "https://localhost:47990" }
-        "4" { Restart-SunshineServiceWithUac }
-        "5" { Set-RemoteRightClickHelper }
-        "6" { Set-SunshineFirewallAndNetwork }
-        "7" {
-            if (-not $st.DittoOk) { Write-TuiErr "尚未安裝 Ditto。"; return }
+
+        $tsNet = Get-NetConnectionProfile -InterfaceAlias "Tailscale" -ErrorAction SilentlyContinue
+        $tsCat = if ($tsNet) { $tsNet.NetworkCategory } else { "未偵測" }
+        $fwTcp = [bool](Get-NetFirewallRule -DisplayName "Sunshine Streaming TCP" -ErrorAction SilentlyContinue)
+        $fwUdp = [bool](Get-NetFirewallRule -DisplayName "Sunshine Streaming UDP" -ErrorAction SilentlyContinue)
+        $netColor = if ($tsCat -eq "Private" -and $fwTcp -and $fwUdp) { "Green" } else { "Yellow" }
+
+        $svcText = if ($st.SunshineSvc) { $st.SunshineSvc.Status } else { "未註冊" }
+        $recText = "未設定復原"
+        if ($st.SunshineSvc) {
+            $qf = (& sc.exe qfailure SunshineService 2>$null) -join "`n"
+            if ($qf -match 'RESTART') { $recText = "已啟用崩潰自動重啟" }
+        }
+        $svcColor = if ($st.SunshineSvc -and $st.SunshineSvc.Status -eq 'Running') { "Green" } else { "Yellow" }
+
+        $dittoVal = if ($st.DittoOk) { if ($st.DittoRunning) { "[運行中]" } else { "[已安裝 / 未啟動]" } } else { "[未安裝]" }
+        $dittoColor = if ($st.DittoRunning) { "Green" } elseif ($st.DittoOk) { "Yellow" } else { "Gray" }
+
+        @(
+            @{ Label = "Tailscale P2P"; Value = $p2pVal; Color = $p2pColor },
+            @{ Label = "網路與防火牆";  Value = ("Tailscale={0} | TCP={1} | UDP={2}" -f $tsCat, $(if ($fwTcp) { "OK" } else { "未設定" }), $(if ($fwUdp) { "OK" } else { "未設定" })); Color = $netColor },
+            @{ Label = "Sunshine 服務"; Value = "$svcText ($recText)"; Color = $svcColor },
+            @{ Label = "Ditto 剪貼簿";  Value = $dittoVal; Color = $dittoColor }
+        )
+    } -Options @(
+        @{ Key = "1"; Label = "放行 Tailscale Private 與 Sunshine 防火牆埠"; Color = "Cyan"; Action = { Set-SunshineFirewallAndNetwork } },
+        @{ Key = "2"; Label = "開啟 Sunshine 管理後台 (https://localhost:47990)"; Color = "Green"; Action = { Start-Process "https://localhost:47990" }; NoPause = $true },
+        @{ Key = "3"; Label = "重啟 SunshineService 並套用崩潰自動復原"; Color = "White"; Action = { Restart-SunshineServiceWithUac } },
+        @{ Key = "4"; Label = "切換 Ditto 背景剪貼簿服務 (啟動 / 終止)"; Color = "White"; Action = {
+            $st = Get-RemoteComponentStates
+            if (-not $st.DittoOk) { Write-TuiErr "尚未安裝 Ditto，請先至 [安裝與更新] 補裝。"; return }
             if ($st.DittoRunning) {
                 Get-Process "Ditto" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
                 Write-TuiInfo "已終止 Ditto。"
@@ -1410,39 +1424,53 @@ function Invoke-NetworkAndPrivacyHelper {
                 Start-Process $st.DittoExe
                 Write-TuiInfo "已於背景啟動 Ditto！"
             }
-        }
-        "0" { return }
-        default { Write-TuiErr "無效選項。" }
-    }
+        } }
+    )
 }
 
-Invoke-TuiMenuLoop -Title "低延遲遠端桌面一鍵部署工具箱 (Tailscale + Sunshine + Moonlight)" -GetStatusItems {
-    Write-Host "  正在掃描組件與連線狀態，請稍候..." -ForegroundColor DarkGray
+function Invoke-SettingsAndCleanupMenu {
+    Invoke-TuiMenuLoop -Title "設定與清理 (工具目錄 / 解除安裝)" -SectionTitle "維護設定" -ExitLabel "返回主選單" -PausePrompt "按 Enter 返回選單" -GetStatusItems {
+        @(
+            @{ Label = "可攜工具目錄"; Value = $global:ToolsDir; Color = "Cyan" }
+        )
+    } -Options @(
+        @{ Key = "1"; Label = "變更可攜工具目錄 (記憶於 HKCU)"; Color = "White"; Action = {
+            $custom = Read-TuiInput -Prompt "請輸入新的工具目錄" -Default $global:ToolsDir -TrimQuotes
+            if ($custom -and $custom -ne $global:ToolsDir) {
+                $global:ToolsDir = $custom
+                Set-SavedAppPath -AppName "RemoteDesktop" -Path $global:ToolsDir | Out-Null
+                Write-TuiInfo "已切換並記憶目錄至：$global:ToolsDir"
+            }
+        } },
+        @{ Key = "2"; Label = "解除安裝 / 清理遠端桌面組件"; Color = "Red"; Action = { Invoke-UninstallMenu } }
+    )
+}
+
+Invoke-TuiMenuLoop -Title "低延遲遠端桌面工具箱 (Tailscale + Sunshine + Moonlight)" -PausePrompt "按 Enter 返回主選單" -GetStatusItems {
+    Write-Host "  正在掃描核心狀態..." -ForegroundColor DarkGray
     $st = Get-RemoteComponentStates
+    $vddPrivacyVal = if ($st.PrivacyOk -and $st.VddOk) {
+        "[防窺已啟用] VDD 驅動就緒"
+    } elseif ($st.VddOk) {
+        "[VDD 就緒] 防窺未啟用 (可至 [2] 開啟)"
+    } elseif ($st.VddPkgOk) {
+        "[VDD 未掛載] 請至 [1] 掛載驅動"
+    } else {
+        "[未安裝]"
+    }
+    $vddPrivacyColor = if ($st.PrivacyOk -and $st.VddOk) { "Green" } elseif ($st.VddOk -or $st.VddPkgOk) { "Yellow" } else { "Gray" }
 
     @(
-        @{ Label = "工具目錄"; Value = $global:ToolsDir; Color = "Cyan" },
-        @{ Label = "Tailscale"; Value = $(if ($st.TailscaleOk) { "[已安裝] $(if ($st.TailscaleIp) { "IP: $($st.TailscaleIp)" } else { '未登入/未連線' })" } else { "[未安裝]" }); Color = $(if ($st.TailscaleIp) { "Green" } elseif ($st.TailscaleOk) { "Yellow" } else { "Red" }) },
-        @{ Label = "Sunshine"; Value = $(if ($st.SunshineOk) { "[已安裝] Service: $(if ($st.SunshineSvc) { $st.SunshineSvc.Status } else { '未註冊服務' })" } else { "[未安裝]" }); Color = $(if ($st.SunshineSvc -and $st.SunshineSvc.Status -eq 'Running') { "Green" } elseif ($st.SunshineOk) { "Yellow" } else { "Gray" }) },
-        @{ Label = "Moonlight"; Value = $(if ($st.MoonlightOk) { "[已安裝] 主控端就緒" } else { "[未安裝]" }); Color = $(if ($st.MoonlightOk) { "Green" } else { "Gray" }) },
-        @{ Label = "VDD 虛擬螢幕"; Value = $(if ($st.VddOk) { "[已掛載] 虛擬螢幕驅動就緒" } elseif ($st.VddPkgOk) { "[未掛載] 已下載控制包，請於 [3] 掛載驅動" } else { "[未安裝] 防窺必備" }); Color = $(if ($st.VddOk) { "Green" } elseif ($st.VddPkgOk) { "Yellow" } else { "Gray" }) },
-        @{ Label = "防窺模式"; Value = $(if ($st.PrivacyOk) { "[已啟用] Sunshine prep-cmd 已配置" } else { "[未啟用] 可於 [4] 一鍵開啟" }); Color = $(if ($st.PrivacyOk) { "Green" } else { "Yellow" }) },
-        @{ Label = "MultiMonitor"; Value = $(if ($st.MmToolOk) { "[已就緒] $(Join-Path $global:ToolsDir 'MultiMonitorTool.exe')" } else { "[未下載] 防窺切螢幕用" }); Color = $(if ($st.MmToolOk) { "Green" } else { "Gray" }) },
-        @{ Label = "Ditto 剪貼簿"; Value = $(if ($st.DittoOk) { if ($st.DittoRunning) { "[已安裝] 背景運行中 (支援 IP 直連同步)" } else { "[已安裝] 未啟動 (可於 [4] 啟動)" } } else { "[未安裝] (推薦，Tailscale IP 直連同步)" }); Color = $(if ($st.DittoRunning) { "Green" } elseif ($st.DittoOk) { "Yellow" } else { "Gray" }) },
-        @{ Label = "LocalSend"; Value = $(if ($st.LocalSendOk) { "[已安裝] 跨機手動傳檔/傳字" } else { "[未安裝] (可選)" }); Color = $(if ($st.LocalSendOk) { "Green" } else { "Gray" }) }
+        @{ Label = "工具目錄";   Value = $global:ToolsDir; Color = "Cyan" },
+        @{ Label = "Tailscale";  Value = $(if ($st.TailscaleOk) { if ($st.TailscaleIp) { "[連線中] IP: $($st.TailscaleIp)" } else { "[已安裝] 未登入/未連線" } } else { "[未安裝]" }); Color = $(if ($st.TailscaleIp) { "Green" } elseif ($st.TailscaleOk) { "Yellow" } else { "Red" }) },
+        @{ Label = "Sunshine";   Value = $(if ($st.SunshineOk) { "[已安裝] Service: $(if ($st.SunshineSvc) { $st.SunshineSvc.Status } else { '未註冊' })" } else { "[未安裝]" }); Color = $(if ($st.SunshineSvc -and $st.SunshineSvc.Status -eq 'Running') { "Green" } elseif ($st.SunshineOk) { "Yellow" } else { "Gray" }) },
+        @{ Label = "Moonlight";  Value = $(if ($st.MoonlightOk) { "[就緒]" } else { "[未安裝]" }); Color = $(if ($st.MoonlightOk) { "Green" } else { "Gray" }) },
+        @{ Label = "防窺 / VDD"; Value = $vddPrivacyVal; Color = $vddPrivacyColor },
+        @{ Label = "剪貼簿傳輸"; Value = ("Ditto: {0} | LocalSend: {1}" -f $(if ($st.DittoOk) { if ($st.DittoRunning) { "運行中" } else { "未啟動" } } else { "無" }), $(if ($st.LocalSendOk) { "就緒" } else { "無" })); Color = $(if ($st.DittoRunning) { "Green" } elseif ($st.DittoOk -or $st.LocalSendOk) { "Yellow" } else { "Gray" }) }
     )
 } -Options @(
-    @{ Key = "1"; Label = "被控端一鍵部署 (Host：Tailscale + Sunshine + VDD + MultiMonitor)"; Color = "Cyan"; Action = { Invoke-HostFullSetup } },
-    @{ Key = "2"; Label = "主控端一鍵部署 (Client：Tailscale + Moonlight + LocalSend)"; Color = "Cyan"; Action = { Invoke-ClientFullSetup } },
-    @{ Key = "3"; Label = "單獨補裝 / 更新單一組件 (子選單)"; Color = "White"; Action = { Invoke-InstallSingleMenu } },
-    @{ Key = "4"; Label = "連線診斷、防窺指令與 Sunshine 後台"; Color = "Yellow"; Action = { Invoke-NetworkAndPrivacyHelper } },
-    @{ Key = "5"; Label = "變更可攜工具目錄 (記憶於 HKCU)"; Color = "White"; Action = {
-        $custom = Read-TuiInput -Prompt "請輸入新的工具目錄" -Default $global:ToolsDir -TrimQuotes
-        if ($custom -and $custom -ne $global:ToolsDir) {
-            $global:ToolsDir = $custom
-            Set-SavedAppPath -AppName "RemoteDesktop" -Path $global:ToolsDir | Out-Null
-            Write-TuiInfo "已切換並記憶目錄至：$global:ToolsDir"
-        }
-    } },
-    @{ Key = "6"; Label = "解除安裝 / 清理遠端桌面組件 (子選單)"; Color = "Red"; Action = { Invoke-UninstallMenu } }
+    @{ Key = "1"; Label = "安裝與更新   (一鍵部署 / 單獨補裝 / 版本更新)"; Color = "Cyan"; Action = { Invoke-InstallAndUpdateMenu }; NoPause = $true },
+    @{ Key = "2"; Label = "螢幕與防窺   (防窺模式 / 平板 3:2 滿版 / 右鍵熱鍵)"; Color = "Green"; Action = { Invoke-DisplayAndPrivacyMenu }; NoPause = $true },
+    @{ Key = "3"; Label = "連線與服務   (P2P 診斷 / 防火牆 / Sunshine 後台與服務 / Ditto)"; Color = "Yellow"; Action = { Invoke-NetworkAndServiceMenu }; NoPause = $true },
+    @{ Key = "4"; Label = "設定與清理   (工具目錄設定 / 解除安裝與清理)"; Color = "White"; Action = { Invoke-SettingsAndCleanupMenu }; NoPause = $true }
 )
