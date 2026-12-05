@@ -1162,6 +1162,8 @@ Start-Process -FilePath 'powershell.exe' -ArgumentList ('-NoProfile -ExecutionPo
             $offList.Add("`"$mmExe`" /disable $vddDisp")
             $offList.Add('ping -n 2 127.0.0.1 >nul')
         }
+        $offList.Add('DisplaySwitch.exe /extend >nul 2>&1')
+        $offList.Add('ping -n 2 127.0.0.1 >nul')
         $offList.Add("if exist `"$normalCfg`" (`"$mmExe`" /LoadConfig `"$normalCfg`") else (`"$mmExe`" /enable $physRaw & `"$mmExe`" /SetPrimary $primaryPhys)")
         $offLines = $offList -join "`r`n"
 
@@ -1522,7 +1524,22 @@ function Invoke-DisplayAndPrivacyMenu {
         @{ Key = "1"; Label = "啟用 / 重設防窺模式 (含平板 3:2 滿版卡片)"; Color = "Cyan"; Action = { Set-SunshinePrivacyMode -Enable $true } },
         @{ Key = "2"; Label = "停用 / 還原防窺模式 (移除 Desktop prep-cmd)"; Color = "Yellow"; Action = { Set-SunshinePrivacyMode -Enable $false } },
         @{ Key = "3"; Label = "設定遠端右鍵熱鍵 (AutoHotkey)"; Color = "White"; Action = { Set-RemoteRightClickHelper } },
-        @{ Key = "4"; Label = "調整虛擬螢幕縮放比例 (%)"; Color = "Cyan"; Action = { Set-VddScaleSetting } }
+        @{ Key = "4"; Label = "調整虛擬螢幕縮放比例 (%)"; Color = "Cyan"; Action = { Set-VddScaleSetting } },
+        @{ Key = "5"; Label = "立即還原實體螢幕 (強制停用虛擬螢幕)"; Color = "Green"; Action = {
+            $offBat = Join-Path $global:ToolsDir "privacy-off.bat"
+            if (Test-Path $offBat) {
+                Write-TuiStep "正在執行還原腳本：$offBat"
+                Start-Process -FilePath "cmd.exe" -ArgumentList "/c `"$offBat`"" -Wait -NoNewWindow
+            } else {
+                $vddPnp = Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | Where-Object { ($_.FriendlyName -match "MttVDD|Virtual Display Driver") -and ($_.FriendlyName -notmatch "GameViewer") -and ($_.Status -eq "OK") }
+                foreach ($v in $vddPnp) {
+                    & pnputil /disable-device "$($v.InstanceId)" | Out-Null
+                }
+                Start-Sleep -Seconds 2
+                & DisplaySwitch.exe /extend | Out-Null
+            }
+            Write-TuiInfo "已送出實體螢幕還原指令！"
+        } }
     )
 }
 
