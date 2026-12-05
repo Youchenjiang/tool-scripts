@@ -995,6 +995,11 @@ function Set-SunshinePrivacyMode {
         if (-not (Test-Path $ahkScript)) {
             Write-RightClickAhkScript -Path $ahkScript -HotkeyRule "!LButton::RButton"
         }
+        if (-not (Get-AutoHotkeyExe)) {
+            if (Read-TuiConfirm -Prompt "尚未安裝 AutoHotkey v2（平板遠端右鍵熱鍵用），是否立即透過 winget 安裝？" -Default $true) {
+                & winget install --id AutoHotkey.AutoHotkey --silent --accept-package-agreements --accept-source-agreements
+            }
+        }
 
         $vddPnp = Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | Where-Object { ($_.FriendlyName -match "MttVDD|Virtual Display Driver") -and ($_.FriendlyName -notmatch "GameViewer") } | Select-Object -First 1
         $vddPnpId = if ($vddPnp) { $vddPnp.InstanceId } else { "" }
@@ -1071,11 +1076,11 @@ if (`$vddActive -and `$activePhys.Count -gt 0) {
 if (Test-Path `$ahkScript) {
     `$ahkExe = Get-ChildItem 'C:\Program Files\AutoHotkey', "`$env:LOCALAPPDATA\Programs\AutoHotkey" -Filter 'AutoHotkey*.exe' -Recurse -ErrorAction SilentlyContinue | Where-Object { `$_.Name -match '^AutoHotkey(64|32)?\.exe$' } | Select-Object -First 1
     if (`$ahkExe) {
-        Start-Process -FilePath `$ahkExe.FullName -ArgumentList "`"`$ahkScript`""
+        Start-Process -FilePath `$ahkExe.FullName -ArgumentList ('"' + `$ahkScript + '"')
     }
 }
 
-Start-Process -FilePath 'powershell.exe' -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"`$watchdogPs1`"" -WindowStyle Hidden
+Start-Process -FilePath 'powershell.exe' -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + `$watchdogPs1 + '"') -WindowStyle Hidden
 "@
         [System.IO.File]::WriteAllText($privacyOnPs1, $onPs1Code, [System.Text.UTF8Encoding]::new($false))
 
@@ -1351,11 +1356,21 @@ function Invoke-DisplayAndPrivacyMenu {
             } catch { }
         }
 
+        $ahkExe = Get-AutoHotkeyExe
         $ahkRule = "未設定"
+        $ahkColor = "Gray"
         $ahkPath = Join-Path $global:ToolsDir "right-click-helper.ahk"
         if (Test-Path $ahkPath) {
             $rl = Get-Content $ahkPath -ErrorAction SilentlyContinue | Where-Object { $_ -match '::' } | Select-Object -First 1
-            if ($rl) { $ahkRule = $rl.Trim() }
+            if ($rl) {
+                if ($ahkExe) {
+                    $ahkRule = $rl.Trim()
+                    $ahkColor = "Cyan"
+                } else {
+                    $ahkRule = "$($rl.Trim()) [未安裝 AutoHotkey v2，不會生效]"
+                    $ahkColor = "Yellow"
+                }
+            }
         }
 
         @(
@@ -1363,7 +1378,7 @@ function Invoke-DisplayAndPrivacyMenu {
             @{ Label = "VDD 驅動";     Value = $(if ($st.VddOk) { "[已掛載] 就緒" } else { "[未掛載] 請先於 [安裝與更新] 補裝" }); Color = $(if ($st.VddOk) { "Green" } else { "Yellow" }) },
             @{ Label = "防窺模式";     Value = $(if ($st.PrivacyOk) { "[已啟用] prep-cmd 已寫入" } else { "[未啟用]" }); Color = $(if ($st.PrivacyOk) { "Green" } else { "Yellow" }) },
             @{ Label = "平板 3:2 卡片"; Value = $(if ($tabletOk) { "[已建立] Desktop (Tablet)" } else { "[未建立]" }); Color = $(if ($tabletOk) { "Green" } else { "Gray" }) },
-            @{ Label = "右鍵熱鍵";     Value = $ahkRule; Color = $(if ($ahkRule -ne "未設定") { "Cyan" } else { "Gray" }) }
+            @{ Label = "右鍵熱鍵";     Value = $ahkRule; Color = $ahkColor }
         )
     } -Options @(
         @{ Key = "1"; Label = "啟用 / 重設防窺模式 (含平板 3:2 滿版卡片)"; Color = "Cyan"; Action = { Set-SunshinePrivacyMode -Enable $true } },
