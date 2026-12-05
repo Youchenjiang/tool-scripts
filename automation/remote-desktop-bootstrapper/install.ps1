@@ -1092,21 +1092,15 @@ Start-Process -FilePath 'powershell.exe' -ArgumentList ('-NoProfile -ExecutionPo
         $offList = [System.Collections.Generic.List[string]]::new()
         $offList.Add('@echo off')
         $offList.Add("type nul > `"$stopFlag`" 2>nul")
-        $offList.Add("powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command `"Get-CimInstance Win32_Process -Filter \`"Name like 'AutoHotkey%.exe'\`" | Where-Object { `$_.CommandLine -like '*right-click-helper.ahk*' } | ForEach-Object { Stop-Process -Id `$_.ProcessId -Force -ErrorAction SilentlyContinue }`" >nul 2>&1")
+        $offList.Add("taskkill /F /IM AutoHotkey64.exe /IM AutoHotkey32.exe >nul 2>&1")
         if ($vddPnpId) {
             $offList.Add("pnputil /disable-device `"$vddPnpId`" >nul 2>&1")
-            $offList.Add('ping -n 3 127.0.0.1 >nul')
+            $offList.Add('ping -n 2 127.0.0.1 >nul')
         } else {
-            $offList.Add("`"$mmExe`" /LoadConfig `"$normalCfg`"")
-            $offList.Add('ping -n 2 127.0.0.1 >nul')
-        }
-        $offList.Add("`"$mmExe`" /enable $physRaw")
-        $offList.Add('ping -n 2 127.0.0.1 >nul')
-        $offList.Add("`"$mmExe`" /SetPrimary $primaryPhys")
-        if (-not $vddPnpId) {
-            $offList.Add('ping -n 2 127.0.0.1 >nul')
             $offList.Add("`"$mmExe`" /disable $vddDisp")
+            $offList.Add('ping -n 2 127.0.0.1 >nul')
         }
+        $offList.Add("if exist `"$normalCfg`" (`"$mmExe`" /LoadConfig `"$normalCfg`") else (`"$mmExe`" /enable $physRaw & `"$mmExe`" /SetPrimary $primaryPhys)")
         $offLines = $offList -join "`r`n"
 
         $watchdogCode = @"
