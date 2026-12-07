@@ -265,6 +265,8 @@ function Find-VddName {
 }
 
 function Stop-RemoteAhkHelper {
+    # The CIM query (needed for command lines) is slow; skip it when no AutoHotkey runs.
+    if (-not (Get-Process -Name 'AutoHotkey*' -ErrorAction SilentlyContinue)) { return }
     Get-CimInstance Win32_Process -Filter "Name like 'AutoHotkey%.exe'" -ErrorAction SilentlyContinue |
         Where-Object { $_.CommandLine -like '*right-click-helper.ahk*' } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
@@ -272,8 +274,17 @@ function Stop-RemoteAhkHelper {
 
 function Start-RemoteAhkHelper {
     if (-not $cfg.ahkScript -or -not (Test-Path $cfg.ahkScript)) { return }
-    $ahkExe = Get-ChildItem 'C:\Program Files\AutoHotkey', "$env:LOCALAPPDATA\Programs\AutoHotkey" -Filter 'AutoHotkey*.exe' -Recurse -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -match '^AutoHotkey(64|32)?\.exe$' } | Select-Object -First 1
+    # Check the standard v2 install locations before falling back to a recursive search.
+    $ahkExe = @(
+        'C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe',
+        'C:\Program Files\AutoHotkey\v2\AutoHotkey.exe',
+        "$env:LOCALAPPDATA\Programs\AutoHotkey\v2\AutoHotkey64.exe",
+        "$env:LOCALAPPDATA\Programs\AutoHotkey\v2\AutoHotkey.exe"
+    ) | Where-Object { Test-Path $_ } | ForEach-Object { Get-Item $_ } | Select-Object -First 1
+    if (-not $ahkExe) {
+        $ahkExe = Get-ChildItem 'C:\Program Files\AutoHotkey', "$env:LOCALAPPDATA\Programs\AutoHotkey" -Filter 'AutoHotkey*.exe' -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match '^AutoHotkey(64|32)?\.exe$' } | Select-Object -First 1
+    }
     if ($ahkExe) {
         Start-Process -FilePath $ahkExe.FullName -ArgumentList "`"$($cfg.ahkScript)`""
     }
