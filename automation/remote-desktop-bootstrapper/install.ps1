@@ -1001,19 +1001,12 @@ function Set-SunshinePrivacyMode {
             Write-Host ("  [{0}] {1} | {2}{3}{4} {5}" -f ($i + 1), $m.Res, $m.Label, $adapterInfo, $priTag, $kindTag) -ForegroundColor $color
         }
 
-        $physMons = @($mons | Where-Object { -not $_.IsVirtual })
         $vddDisp = ""
-        $physList = @()
-
-        if ($virtualMons.Count -ge 1 -and $physMons.Count -ge 1) {
-            $vIndices = @(); $pIndices = @()
-            for ($i = 0; $i -lt $mons.Count; $i++) {
-                if ($mons[$i].IsVirtual) { $vIndices += ($i + 1) } else { $pIndices += ($i + 1) }
-            }
-            Write-Host "`n已自動配對：連線時關閉實體螢幕 [$($pIndices -join ', ')]，只保留虛擬螢幕 [$($vIndices[0])]。" -ForegroundColor Green
-            if (Read-TuiConfirm -Prompt "是否直接套用此配對？" -Default $true) {
+        if ($virtualMons.Count -ge 1) {
+            $vIdx0 = [Array]::IndexOf($mons, $virtualMons[0]) + 1
+            Write-Host "`n已自動偵測到虛擬螢幕 [$vIdx0]，遠端連線時只保留這顆。" -ForegroundColor Green
+            if (Read-TuiConfirm -Prompt "是否使用這顆作為虛擬螢幕？" -Default $true) {
                 $vddDisp = $virtualMons[0].Device
-                $physList = @($physMons | ForEach-Object { $_.Device })
             }
         }
 
@@ -1025,29 +1018,69 @@ function Set-SunshinePrivacyMode {
                 return
             }
             $vddDisp = $mons[$vIdx - 1].Device
-
-            $pPickRaw = Read-TuiInput -Prompt "請輸入要關閉的「實體螢幕」編號（多顆以空白或逗號分隔，直接 Enter 代表除虛擬外全部）"
-            if (-not $pPickRaw) {
-                for ($i = 0; $i -lt $mons.Count; $i++) {
-                    if (($i + 1) -ne $vIdx) { $physList += $mons[$i].Device }
-                }
-            } else {
-                foreach ($tok in ($pPickRaw -split '[\s,]+')) {
-                    $pIdx = 0
-                    if ([int]::TryParse($tok, [ref]$pIdx) -and $pIdx -ge 1 -and $pIdx -le $mons.Count -and $pIdx -ne $vIdx) {
-                        $physList += $mons[$pIdx - 1].Device
-                    }
-                }
-            }
         }
 
-        if ($physList.Count -eq 0) {
-            Write-TuiErr "未選擇任何實體螢幕，已取消。"
+        $physMons = @($mons | Where-Object { $_.Device -ne $vddDisp -and -not $_.IsVirtual })
+        if ($physMons.Count -eq 0) {
+            Write-TuiErr "沒有可關閉的實體螢幕，已取消。"
             return
         }
 
-        $physRaw = $physList -join ' '
-        $primaryPhys = if ($origPrimary) { $origPrimary } else { $physList[0] }
+        # 三種模式，選擇以 Monitor ID 記錄（\\.\DISPLAYn 編號可能變動）：
+        #   all  - 全部關閉（含之後新接的螢幕）
+        #   only - 只關閉指定的螢幕
+        #   keep - 全部關閉，但保留指定的螢幕
+        Write-Host "`n連線時實體螢幕要怎麼處理？" -ForegroundColor Cyan
+        Write-Host "  [1] 全部關閉（建議；之後新接的螢幕也會關）"
+        Write-Host "  [2] 只關閉指定的螢幕"
+        Write-Host "  [3] 全部關閉，但保留指定的螢幕"
+        $modePick = Read-TuiInput -Prompt "請選擇 [1-3]" -Default "1"
+        $physMode = switch ($modePick.Trim()) { "2" { "only" } "3" { "keep" } default { "all" } }
+
+        $selected = @()
+        if ($physMode -ne "all") {
+            Write-Host "`n【 實體螢幕 】" -ForegroundColor Cyan
+            for ($i = 0; $i -lt $physMons.Count; $i++) {
+                $m = $physMons[$i]
+                $priTag = if ($m.Primary) { " [主螢幕]" } else { "" }
+                Write-Host ("  [{0}] {1} | {2}{3} ({4})" -f ($i + 1), $m.Res, $m.Label, $priTag, $m.Device)
+            }
+            $action = if ($physMode -eq "only") { "要關閉" } else { "要保留（不關閉）" }
+            $pPickRaw = Read-TuiInput -Prompt "請輸入${action}的螢幕編號（多顆以空白或逗號分隔）"
+            # De-duplicate by index: Select-Object -Unique would treat different hashtables as equal.
+            $pickedIdx = @()
+            foreach ($tok in ($pPickRaw -split '[\s,]+')) {
+                $pIdx = 0
+                if ([int]::TryParse($tok, [ref]$pIdx) -and $pIdx -ge 1 -and $pIdx -le $physMons.Count -and $pickedIdx -notcontains $pIdx) {
+                    $pickedIdx += $pIdx
+                }
+            }
+            $selected = @($pickedIdx | ForEach-Object { $physMons[$_ - 1] })
+            if ($selected.Count -eq 0) {
+                Write-TuiErr "未選擇任何螢幕，已取消。"
+                return
+            }
+            if (@($selected | Where-Object { -not $_.MonitorId }).Count -gt 0) {
+                Write-TuiErr "無法取得所選螢幕的 Monitor ID（MultiMonitorTool 未回報），已取消。"
+                return
+            }
+            if ($physMode -eq "keep" -and $selected.Count -ge $physMons.Count) {
+                Write-TuiErr "所有實體螢幕都被保留，連線時不會關閉任何螢幕，已取消。"
+                return
+            }
+        }
+
+        $physIds = @($selected | ForEach-Object { $_.MonitorId })
+        # physList (DISPLAYn names) is kept for older privacy-ctl versions and as the
+        # restore fallback; privacy-ctl now decides what to turn off from physMode/physIds.
+        $physList = switch ($physMode) {
+            "only"  { @($selected | ForEach-Object { $_.Device }) }
+            "keep"  { @($physMons | Where-Object { $selected -notcontains $_ } | ForEach-Object { $_.Device }) }
+            default { @($physMons | ForEach-Object { $_.Device }) }
+        }
+
+        $primaryPhys = if ($origPrimary) { $origPrimary } else { $physMons[0].Device }
+        $primaryPhysId = ($mons | Where-Object { $_.Device -eq $primaryPhys } | Select-Object -First 1).MonitorId
 
         if (-not (Test-Path $global:ToolsDir)) {
             New-Item -ItemType Directory -Path $global:ToolsDir -Force | Out-Null
@@ -1108,8 +1141,11 @@ function Set-SunshinePrivacyMode {
             mmExe        = $mmExe
             vddPnpId     = $vddPnpId
             fallbackVdd  = $vddDisp
+            physMode     = $physMode
+            physIds      = @($physIds)
             physList     = @($physList)
             primaryPhys  = $primaryPhys
+            primaryPhysId = $(if ($primaryPhysId) { $primaryPhysId } else { "" })
             normalCfg    = $normalCfg
             width        = $vWidth
             height       = $vHeight
