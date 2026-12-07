@@ -253,6 +253,33 @@ function Start-RemoteAhkHelper {
     }
 }
 
+# Refresh monitors-normal.cfg from the current layout before privacy mode
+# changes anything, so restores follow monitor changes made since install.
+# Only a healthy layout is saved: VDD off, every configured physical monitor
+# active and a physical primary; otherwise the previous snapshot is kept.
+function Save-NormalLayoutIfHealthy {
+    if (-not $cfg.normalCfg) { return }
+    $rows = @(Get-MonitorRows)
+    $vddActive = @($rows | Where-Object { (Test-IsVddRow $_) -and $_.Active -eq 'Yes' })
+    $phys = @($rows | Where-Object { -not (Test-IsVirtualRow $_) -and $_.Active -eq 'Yes' })
+    $physPrimary = @($phys | Where-Object { $_.Primary -eq 'Yes' })
+    $needed = [Math]::Max(1, $physList.Count)
+    if ($vddActive.Count -gt 0 -or $phys.Count -lt $needed -or $physPrimary.Count -eq 0) {
+        Write-PrivacyLog "Layout snapshot skipped (VDD active: $($vddActive.Count), physical active: $($phys.Count)/$needed, physical primary: $($physPrimary.Count))"
+        return
+    }
+    $tmp = "$($cfg.normalCfg).tmp"
+    Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+    & $mmExe /SaveConfig $tmp | Out-Null
+    if ((Test-Path $tmp) -and ((Get-Item $tmp).Length -gt 0)) {
+        Move-Item -Path $tmp -Destination $cfg.normalCfg -Force
+        Write-PrivacyLog "Saved current physical layout to $($cfg.normalCfg)"
+    } else {
+        Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+        Write-PrivacyLog "Layout snapshot failed; keeping previous $($cfg.normalCfg)" 'WARN'
+    }
+}
+
 # Run the watchdog from Task Scheduler so it lives outside Sunshine's process
 # tree: it must survive Sunshine stopping or crashing, and be able to restart
 # the service without being terminated along with it. The task is registered
@@ -278,6 +305,7 @@ function Invoke-PrivacyOn {
 
     Write-PrivacyLog "Privacy on (target ${targetW}x${targetH}, scale $targetS)"
     Remove-LegacyPrivacyFiles
+    Save-NormalLayoutIfHealthy
     Open-PrivacySession | Out-Null
     if ($cfg.vddPnpId) {
         & pnputil /enable-device "$($cfg.vddPnpId)" | Out-Null
