@@ -5,7 +5,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet("on", "off", "off-restore", "restore", "watchdog")]
+    [ValidateSet("on", "off", "off-restore", "restore", "watchdog", "save-layout")]
     [string]$Action,
 
     [int]$Width = 0,
@@ -406,38 +406,34 @@ function Remove-VirtualFromLayoutFile([string]$Path, [string[]]$VirtualKeys) {
     return $removed
 }
 
-# Refresh monitors-normal.cfg from the current layout before privacy mode
-# changes anything, so restores follow monitor changes made since install.
-# Only a healthy layout is saved: VDD off, every configured physical monitor
-# active and a physical primary; otherwise the previous snapshot is kept.
-function Save-NormalLayoutIfHealthy {
-    if (-not $cfg.normalCfg) { return }
+# Save the current layout as monitors-normal.cfg, the layout restores replay.
+# Requires every connected physical monitor on and a physical primary.
+function Save-NormalLayout([string]$Reason) {
+    if (-not $cfg.normalCfg) { return $false }
     $rows = @(Get-MonitorRows)
-    $vddActive = @($rows | Where-Object { (Test-IsVddRow $_) -and $_.Active -eq 'Yes' })
-    # Every connected physical monitor must be on: counting only how many are on let a
-    # layout with one monitor still off pass, and the next restore replayed it.
     $connected = @($rows | Where-Object { -not (Test-IsVirtualRow $_) -and $_.Disconnected -ne 'Yes' })
     $phys = @($connected | Where-Object { $_.Active -eq 'Yes' })
     $physPrimary = @($phys | Where-Object { $_.Primary -eq 'Yes' })
-    if ($vddActive.Count -gt 0 -or $phys.Count -eq 0 -or $phys.Count -lt $connected.Count -or $physPrimary.Count -eq 0) {
-        Write-PrivacyLog "Layout snapshot skipped (VDD active: $($vddActive.Count), physical active: $($phys.Count)/$($connected.Count), physical primary: $($physPrimary.Count))"
-        return
+    if ($phys.Count -eq 0 -or $phys.Count -lt $connected.Count -or $physPrimary.Count -eq 0) {
+        Write-PrivacyLog "Layout not saved ($Reason): physical active $($phys.Count)/$($connected.Count), physical primary $($physPrimary.Count)" 'WARN'
+        return $false
     }
+    $virtualKeys = @($rows | Where-Object { Test-IsVirtualRow $_ } | ForEach-Object { Get-MonitorKey $_; $_.Name })
     $tmp = "$($cfg.normalCfg).tmp"
     Remove-Item $tmp -Force -ErrorAction SilentlyContinue
     Invoke-Safely "SaveConfig" { & $mmExe /SaveConfig $tmp | Out-Null }
-    if ((Test-Path $tmp) -and ((Get-Item $tmp).Length -gt 0)) {
-        $virtualKeys = @($rows | Where-Object { Test-IsVirtualRow $_ } | ForEach-Object { Get-MonitorKey $_; $_.Name })
-        $removed = 0
-        try { $removed = Remove-VirtualFromLayoutFile $tmp $virtualKeys } catch {
-            Write-PrivacyLog "Could not strip virtual displays from layout: $($_.Exception.Message)" 'WARN'
-        }
-        Move-Item -Path $tmp -Destination $cfg.normalCfg -Force
-        Write-PrivacyLog "Saved current physical layout to $($cfg.normalCfg) ($removed virtual removed)"
-    } else {
+    if (-not ((Test-Path $tmp) -and ((Get-Item $tmp).Length -gt 0))) {
         Remove-Item $tmp -Force -ErrorAction SilentlyContinue
         Write-PrivacyLog "Layout snapshot failed; keeping previous $($cfg.normalCfg)" 'WARN'
+        return $false
     }
+    $removed = 0
+    try { $removed = Remove-VirtualFromLayoutFile $tmp $virtualKeys } catch {
+        Write-PrivacyLog "Could not strip virtual displays from layout: $($_.Exception.Message)" 'WARN'
+    }
+    Move-Item -Path $tmp -Destination $cfg.normalCfg -Force
+    Write-PrivacyLog "Saved current layout to $($cfg.normalCfg) ($Reason; $($phys.Count) physical, $removed virtual removed)"
+    return $true
 }
 
 # Run the watchdog from Task Scheduler so it lives outside Sunshine's process
@@ -466,7 +462,7 @@ function Invoke-PrivacyOn {
 
     Write-PrivacyLog "Privacy on (target ${targetW}x${targetH}, scale $targetS)"
     Remove-LegacyPrivacyFiles
-    Save-NormalLayoutIfHealthy
+    Save-NormalLayout 'privacy-on' | Out-Null
     Open-PrivacySession | Out-Null
     if ($cfg.vddPnpId) {
         & pnputil /enable-device "$($cfg.vddPnpId)" | Out-Null
@@ -943,6 +939,14 @@ try {
         "off-restore" { Invoke-WithPrivacyLock { Invoke-PrivacyUndoRestore } }
         "restore"     { Invoke-WithPrivacyLock { Invoke-PrivacyRestore } }
         "watchdog"    { Invoke-PrivacyWatchdog }
+        "save-layout" {
+            $ok = $false
+            Invoke-WithPrivacyLock { $script:saveOk = Save-NormalLayout 'manual' }
+            $ok = [bool]$script:saveOk
+            if ($ok) { Write-Host "Saved the current monitor layout to $($cfg.normalCfg)." }
+            else { Write-Host "Layout NOT saved: every connected physical monitor must be on, with one of them primary. See $logFile." }
+            if (-not $ok) { exit 2 }
+        }
     }
 } catch {
     Write-PrivacyLog "Unhandled error: $($_.Exception.Message)" 'ERROR'
