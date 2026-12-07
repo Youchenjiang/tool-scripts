@@ -215,12 +215,14 @@ function Remove-LegacyPrivacyFiles {
 # Snapshot of every monitor MultiMonitorTool knows about (one CSV row each).
 function Get-MonitorRows {
     $tmpCsv = Join-Path $env:TEMP ("mm_rows_{0}_{1}.csv" -f $PID, [guid]::NewGuid().ToString('N'))
-    & $mmExe /scomma $tmpCsv | Out-Null
     $rows = @()
-    if (Test-Path $tmpCsv) {
-        $rows = @(Import-Csv $tmpCsv)
-        Remove-Item $tmpCsv -Force -ErrorAction SilentlyContinue
+    try {
+        & $mmExe /scomma $tmpCsv | Out-Null
+        if (Test-Path $tmpCsv) { $rows = @(Import-Csv $tmpCsv) }
+    } catch {
+        Write-PrivacyLog "Monitor query failed: $($_.Exception.Message)" 'ERROR'
     }
+    Remove-Item $tmpCsv -Force -ErrorAction SilentlyContinue
     return $rows
 }
 
@@ -281,7 +283,7 @@ function Save-NormalLayoutIfHealthy {
     }
     $tmp = "$($cfg.normalCfg).tmp"
     Remove-Item $tmp -Force -ErrorAction SilentlyContinue
-    & $mmExe /SaveConfig $tmp | Out-Null
+    Invoke-Safely "SaveConfig" { & $mmExe /SaveConfig $tmp | Out-Null }
     if ((Test-Path $tmp) -and ((Get-Item $tmp).Length -gt 0)) {
         Move-Item -Path $tmp -Destination $cfg.normalCfg -Force
         Write-PrivacyLog "Saved current physical layout to $($cfg.normalCfg)"
@@ -356,6 +358,12 @@ function Invoke-PrivacyOn {
     Start-PrivacyWatchdog
 }
 
+# Run one restore step; a terminating error (e.g. a missing executable) is logged
+# instead of aborting the rest of the restore.
+function Invoke-Safely([string]$Step, [scriptblock]$Body) {
+    try { & $Body } catch { Write-PrivacyLog "$Step failed: $($_.Exception.Message)" 'ERROR' }
+}
+
 function Wait-PhysicalActive([int]$TimeoutMs = 6000) {
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     do {
@@ -371,16 +379,18 @@ function Set-PhysicalPrimary {
     if ($active.Count -eq 0) { return }
     $target = $active[0].Name
     if ($cfg.primaryPhys -and ($active | Where-Object { $_.Name -eq $cfg.primaryPhys })) { $target = $cfg.primaryPhys }
-    & $mmExe /SetPrimary $target | Out-Null
+    Invoke-Safely "SetPrimary $target" { & $mmExe /SetPrimary $target | Out-Null }
     Start-Sleep -Milliseconds 500
 }
 
 function Disable-Vdd {
     if ($cfg.vddPnpId) {
-        & pnputil /disable-device "$($cfg.vddPnpId)" | Out-Null
-        Write-PrivacyLog "pnputil /disable-device exit $LASTEXITCODE"
+        Invoke-Safely "pnputil /disable-device" {
+            & pnputil /disable-device "$($cfg.vddPnpId)" | Out-Null
+            Write-PrivacyLog "pnputil /disable-device exit $LASTEXITCODE"
+        }
     } elseif ($cfg.fallbackVdd) {
-        & $mmExe /disable $cfg.fallbackVdd | Out-Null
+        Invoke-Safely "disable fallback VDD" { & $mmExe /disable $cfg.fallbackVdd | Out-Null }
     } else {
         return
     }
@@ -401,10 +411,10 @@ function Test-DisplayRestored {
 # Bring the physical monitors back BEFORE removing the VDD so there is never a
 # moment with no active display, then verify and fall back if the layout is wrong.
 function Invoke-DisplayRestore {
-    Stop-RemoteAhkHelper
+    Invoke-Safely "stop AHK helper" { Stop-RemoteAhkHelper }
 
-    if ($physList.Count -gt 0) { & $mmExe /enable @physList | Out-Null }
-    & DisplaySwitch.exe /extend | Out-Null
+    if ($physList.Count -gt 0) { Invoke-Safely "enable physical monitors" { & $mmExe /enable @physList | Out-Null } }
+    Invoke-Safely "DisplaySwitch /extend" { & DisplaySwitch.exe /extend | Out-Null }
     $active = @(Wait-PhysicalActive 6000)
     if ($active.Count -eq 0) {
         Write-PrivacyLog "No physical monitor became active; VDD left enabled to avoid a blank desktop" 'ERROR'
@@ -416,7 +426,7 @@ function Invoke-DisplayRestore {
     Disable-Vdd
 
     if ($cfg.normalCfg -and (Test-Path $cfg.normalCfg)) {
-        & $mmExe /LoadConfig "$($cfg.normalCfg)" | Out-Null
+        Invoke-Safely "LoadConfig" { & $mmExe /LoadConfig "$($cfg.normalCfg)" | Out-Null }
         Start-Sleep -Milliseconds 1500
     }
     if (Test-DisplayRestored) {
@@ -425,8 +435,8 @@ function Invoke-DisplayRestore {
     }
 
     Write-PrivacyLog "Layout check failed after restore; applying fallback" 'WARN'
-    if ($physList.Count -gt 0) { & $mmExe /enable @physList | Out-Null }
-    & DisplaySwitch.exe /extend | Out-Null
+    if ($physList.Count -gt 0) { Invoke-Safely "enable physical monitors" { & $mmExe /enable @physList | Out-Null } }
+    Invoke-Safely "DisplaySwitch /extend" { & DisplaySwitch.exe /extend | Out-Null }
     Start-Sleep -Seconds 1
     Set-PhysicalPrimary
     $ok = Test-DisplayRestored
@@ -480,7 +490,11 @@ function Invoke-PrivacyOff {
 
     Write-PrivacyLog "Privacy off by $Trigger (restart Sunshine: $([bool]$RestartSunshine))"
     Close-PrivacySession $Trigger | Out-Null
-    Invoke-DisplayRestore | Out-Null
+    try {
+        Invoke-DisplayRestore | Out-Null
+    } catch {
+        Write-PrivacyLog "Display restore aborted: $($_.Exception.Message)" 'ERROR'
+    }
 
     if ($RestartSunshine) { $script:sunshineRestartPending = $true }
     Write-PrivacyLog "Privacy off finished"
