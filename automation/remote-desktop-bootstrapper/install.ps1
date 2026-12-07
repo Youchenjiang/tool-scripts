@@ -887,9 +887,9 @@ function Register-PrivacyWatchdogTask {
         $arg       = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$CtlPath`" -Action watchdog -ConfigPath `"$ConfigPath`""
         $action    = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $arg
         $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Highest
-        $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
-        # New-ScheduledTaskSettingsSet cannot express StopExisting (3): a new session's watchdog replaces the old one.
-        $settings.CimInstanceProperties.Item('MultipleInstances').Value = 3
+        # Parallel: never let Task Scheduler kill a running watchdog, which may be in the
+        # middle of restarting Sunshine; an outdated watchdog exits by itself once its session ends.
+        $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances Parallel
         Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Settings $settings -Force -ErrorAction Stop | Out-Null
         Write-TuiInfo "已註冊防窺 Watchdog 排程：${taskName}（在 Sunshine 程序樹之外執行）"
     } catch {

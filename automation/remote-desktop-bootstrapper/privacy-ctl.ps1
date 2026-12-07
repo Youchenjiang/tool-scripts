@@ -307,7 +307,8 @@ function Save-NormalLayoutIfHealthy {
 # Run the watchdog from Task Scheduler so it lives outside Sunshine's process
 # tree: it must survive Sunshine stopping or crashing, and be able to restart
 # the service without being terminated along with it. The task is registered
-# by install.ps1 with MultipleInstances=StopExisting. Older installs without
+# by install.ps1 with MultipleInstances=Parallel; an older watchdog exits by
+# itself when its session is closed or replaced. Older installs without
 # the task fall back to a child process (previous behaviour).
 $watchdogTask = 'RemoteDesktop-PrivacyWatchdog'
 
