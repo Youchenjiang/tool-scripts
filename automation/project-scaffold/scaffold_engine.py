@@ -184,6 +184,18 @@ def resolve_context(
     )
 
 
+_FLOW_BLOCK_RE = re.compile(r"<!-- flow:([a-z-]+) -->\n(.*?)<!-- /flow -->\n?", re.DOTALL)
+
+
+def render_flow_blocks(text: str, flow: str) -> str:
+    """Keep `<!-- flow:<name> -->...<!-- /flow -->` blocks whose name matches `flow`, drop the rest.
+
+    Lets one agent-rule template carry wording for both the PR flow and the
+    direct-push (trunk) flow without the two contradicting each other.
+    """
+    return _FLOW_BLOCK_RE.sub(lambda m: m.group(2) if m.group(1) == flow else "", text)
+
+
 def assemble_agent_rules(ctx: ScaffoldContext, templates_dir: Path) -> None:
     header = f"# {ctx.project_name} Agent Rules & Developer Guidelines\n\nAI Guidelines for {ctx.project_name}.\n\n"
     parts = [header]
@@ -193,7 +205,7 @@ def assemble_agent_rules(ctx: ScaffoldContext, templates_dir: Path) -> None:
         if rf.is_file():
             parts.append(rf.read_text(encoding="utf-8"))
 
-    content = "\n\n".join(parts)
+    content = render_flow_blocks("\n\n".join(parts), ctx.flow)
     (ctx.target_dir / "AGENTS.md").write_text(content, encoding="utf-8")
     agent_dir = ctx.target_dir / ".agent"
     agent_dir.mkdir(parents=True, exist_ok=True)
