@@ -40,7 +40,13 @@ Physical monitor modes (asked during setup, stored as `physMode` / `physIds` in 
 
 Monitors are identified by their Monitor ID (from the monitor's EDID), not by `\\.\DISPLAYn` numbers, which can change.
 
-Restore order: physical monitors are enabled and verified **before** the VDD is disabled, so there is never a moment without an active display; `monitors-normal.cfg` is applied afterwards and refreshed at each connection when the layout is healthy.
+Restore order: physical monitors are enabled and verified **before** the VDD is disabled, so there is never a moment without an active display; `monitors-normal.cfg` is applied afterwards.
+
+`monitors-normal.cfg` is the saved local arrangement (left/right positions, resolutions, primary). It is saved when privacy mode is enabled and updated automatically only when the set of connected monitors changes. After rearranging the same monitors in Windows settings, save it again with the installer menu item "save current monitor layout" or:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\MyAPP\Tools\Remote\privacy-ctl.ps1 -Action save-layout
+```
 
 By default the VDD is only detached from the desktop after a session (the device stays enabled), so the next connection re-attaches it in about a second. To disable the whole VDD device instead (slower to reconnect, but the VDD disappears from the system), add `"vddOff": "device"` to `privacy-config.json`.
 
