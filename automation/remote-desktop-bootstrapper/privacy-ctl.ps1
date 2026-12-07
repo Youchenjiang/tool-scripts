@@ -50,6 +50,33 @@ $pidFile    = Join-Path $toolsDir "privacy-watchdog.pid"
 $mmExe      = $cfg.mmExe
 $physList   = @($cfg.physList)
 
+# Snapshot of every monitor MultiMonitorTool knows about (one CSV row each).
+function Get-MonitorRows {
+    $tmpCsv = Join-Path $env:TEMP ("mm_rows_{0}_{1}.csv" -f $PID, [guid]::NewGuid().ToString('N'))
+    & $mmExe /scomma $tmpCsv | Out-Null
+    $rows = @()
+    if (Test-Path $tmpCsv) {
+        $rows = @(Import-Csv $tmpCsv)
+        Remove-Item $tmpCsv -Force -ErrorAction SilentlyContinue
+    }
+    return $rows
+}
+
+function Test-IsVddRow($Row) {
+    return (($Row.Adapter -match 'Virtual Display Driver|MttVDD' -or $Row.'Monitor Name' -match 'VDD by MTT' -or $Row.'Short Monitor ID' -eq 'MTT1337') -and
+        $Row.Adapter -notmatch 'GameViewer')
+}
+
+function Find-VddName {
+    param([int]$Attempts = 20)
+    for ($i = 0; $i -lt $Attempts; $i++) {
+        Start-Sleep -Milliseconds 500
+        $vRow = @(Get-MonitorRows) | Where-Object { Test-IsVddRow $_ } | Select-Object -First 1
+        if ($vRow -and $vRow.Name) { return $vRow.Name }
+    }
+    return ""
+}
+
 function Stop-RemoteAhkHelper {
     Get-CimInstance Win32_Process -Filter "Name like 'AutoHotkey%.exe'" -ErrorAction SilentlyContinue |
         Where-Object { $_.CommandLine -like '*right-click-helper.ahk*' } |
@@ -77,24 +104,7 @@ function Invoke-PrivacyOn {
         Write-PrivacyLog "pnputil /enable-device exit $LASTEXITCODE"
     }
 
-    $tmpCsv = Join-Path $env:TEMP "mm_vdd_find_$PID.csv"
-    $targetVdd = ""
-    for ($i = 0; $i -lt 20; $i++) {
-        Start-Sleep -Milliseconds 500
-        & $mmExe /scomma $tmpCsv | Out-Null
-        if (Test-Path $tmpCsv) {
-            $rows = Import-Csv $tmpCsv
-            $vRow = $rows | Where-Object {
-                ($_.Adapter -match 'Virtual Display Driver|MttVDD' -or $_.'Monitor Name' -match 'VDD by MTT' -or $_.'Short Monitor ID' -eq 'MTT1337') -and
-                $_.Adapter -notmatch 'GameViewer'
-            } | Select-Object -First 1
-            if ($vRow -and $vRow.Name) {
-                $targetVdd = $vRow.Name
-                break
-            }
-        }
-    }
-    Remove-Item $tmpCsv -Force -ErrorAction SilentlyContinue
+    $targetVdd = Find-VddName
     if (-not $targetVdd) {
         $targetVdd = $cfg.fallbackVdd
         Write-PrivacyLog "VDD not detected; using fallback $targetVdd" 'WARN'
@@ -113,14 +123,8 @@ function Invoke-PrivacyOn {
         Start-Sleep -Milliseconds 400
     }
 
-    & $mmExe /scomma $tmpCsv | Out-Null
-    $vddActive = $false
-    if (Test-Path $tmpCsv) {
-        $rows = Import-Csv $tmpCsv
-        $vRow = $rows | Where-Object { $_.Name -eq $targetVdd } | Select-Object -First 1
-        if ($vRow -and $vRow.Active -eq 'Yes') { $vddActive = $true }
-        Remove-Item $tmpCsv -Force -ErrorAction SilentlyContinue
-    }
+    $vRow = @(Get-MonitorRows) | Where-Object { $_.Name -eq $targetVdd } | Select-Object -First 1
+    $vddActive = [bool]($vRow -and $vRow.Active -eq 'Yes')
     if ($vddActive -and $physList.Count -gt 0) {
         & $mmExe /disable @physList | Out-Null
         Write-PrivacyLog "Physical monitors disabled: $($physList -join ', ')"
