@@ -1041,10 +1041,9 @@ function Set-SunshinePrivacyMode {
 
         $normalCfg     = Join-Path $global:ToolsDir "monitors-normal.cfg"
         $privacyOnBat  = Join-Path $global:ToolsDir "privacy-on.bat"
-        $privacyOnPs1  = Join-Path $global:ToolsDir "privacy-on.ps1"
         $privacyOffBat = Join-Path $global:ToolsDir "privacy-off.bat"
-        $watchdogPs1   = Join-Path $global:ToolsDir "privacy-watchdog.ps1"
-        $stopFlag      = Join-Path $global:ToolsDir "privacy-watchdog.stop"
+        $privacyCtlDst = Join-Path $global:ToolsDir "privacy-ctl.ps1"
+        $privacyCfgDst = Join-Path $global:ToolsDir "privacy-config.json"
         $ahkScript     = Join-Path $global:ToolsDir "right-click-helper.ahk"
         $sunshineLog   = Join-Path (Split-Path -Parent $st.AppsJsonPath) "sunshine.log"
 
@@ -1064,223 +1063,42 @@ function Set-SunshinePrivacyMode {
         & $mmExe /SaveConfig $normalCfg
         Write-TuiInfo "已備份當前實體螢幕排列設定：$normalCfg"
 
-        $onPs1Code = @"
-param([int]`$Width = $vWidth, [int]`$Height = $vHeight)
-`$ErrorActionPreference = 'SilentlyContinue'
-`$mmExe = '$mmExe'
-`$vddPnpId = '$vddPnpId'
-`$fallbackVdd = '$vddDisp'
-`$physList = @($(($physList | ForEach-Object { "'$_'" }) -join ', '))
-`$vWidth = `$Width
-`$vHeight = `$Height
-`$vScale = $vScale
-`$stopFlag = '$stopFlag'
-`$watchdogPs1 = '$watchdogPs1'
-`$ahkScript = '$ahkScript'
-
-Add-Type -TypeDefinition @'
-using System;
-using System.Collections.Generic;
-using System.Runtime.InteropServices;
-public class FastDisp {
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
-    public struct DISPLAY_DEVICE {
-        public int cb;
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName;
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceString;
-        public int StateFlags;
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceID;
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceKey;
-    }
-    [DllImport("user32.dll")] public static extern bool EnumDisplayDevices(string lpDevice, uint iDevNum, ref DISPLAY_DEVICE lpDisplayDevice, uint dwFlags);
-    public static List<DISPLAY_DEVICE> List() {
-        var res = new List<DISPLAY_DEVICE>();
-        DISPLAY_DEVICE d = new DISPLAY_DEVICE();
-        d.cb = Marshal.SizeOf(d);
-        for (uint i = 0; EnumDisplayDevices(null, i, ref d, 0); i++) {
-            res.Add(d);
-            d = new DISPLAY_DEVICE { cb = Marshal.SizeOf(typeof(DISPLAY_DEVICE)) };
+        $privacyCtlSrc = Join-Path $ScriptDir "privacy-ctl.ps1"
+        if (Test-Path $privacyCtlSrc) {
+            Copy-Item $privacyCtlSrc $privacyCtlDst -Force
+        } else {
+            Write-TuiErr "找不到模組檔案：$privacyCtlSrc"
+            return
         }
-        return res;
-    }
-}
-'@ -ErrorAction SilentlyContinue
 
-if (Test-Path `$stopFlag) { Remove-Item `$stopFlag -Force -ErrorAction SilentlyContinue }
-if (`$vddPnpId) { & pnputil /enable-device "`$vddPnpId" | Out-Null }
-
-# Fast poll for Virtual Display Driver adapter via EnumDisplayDevices
-`$targetVdd = ""
-for (`$i = 0; `$i -lt 25; `$i++) {
-    `$devs = [FastDisp]::List()
-    `$vDev = `$devs | Where-Object { `$_.DeviceString -match 'Virtual Display Driver|MttVDD' -and `$_.DeviceString -notmatch 'GameViewer' } | Select-Object -First 1
-    if (`$vDev -and `$vDev.DeviceName) {
-        `$targetVdd = `$vDev.DeviceName
-        break
-    }
-    Start-Sleep -Milliseconds 200
-}
-if (-not `$targetVdd) { `$targetVdd = `$fallbackVdd }
-
-& `$mmExe /enable `$targetVdd | Out-Null
-`$vddActive = `$false
-for (`$i = 0; `$i -lt 15; `$i++) {
-    Start-Sleep -Milliseconds 250
-    `$devs = [FastDisp]::List()
-    `$vDev = `$devs | Where-Object { `$_.DeviceName -eq `$targetVdd } | Select-Object -First 1
-    if (`$vDev -and ((`$vDev.StateFlags -band 1) -ne 0)) {
-        `$vddActive = `$true
-        break
-    }
-    if (`$i -eq 4) { & `$mmExe /enable `$targetVdd | Out-Null }
-}
-
-if (`$vddActive) {
-    & `$mmExe /SetMonitors "Name=`$targetVdd Width=`$vWidth Height=`$vHeight DisplayFrequency=60" | Out-Null
-    Start-Sleep -Milliseconds 400
-    & `$mmExe /SetPrimary `$targetVdd | Out-Null
-    Start-Sleep -Milliseconds 400
-    if (`$vScale -gt 0) {
-        & `$mmExe /SetScale `$targetVdd `$vScale | Out-Null
-        Start-Sleep -Milliseconds 300
-    }
-    `$devs = [FastDisp]::List()
-    `$vDev = `$devs | Where-Object { `$_.DeviceName -eq `$targetVdd } | Select-Object -First 1
-    if (`$vDev -and ((`$vDev.StateFlags -band 1) -ne 0)) {
-        `$activePhys = @(`$devs | Where-Object { ((`$_.StateFlags -band 1) -ne 0) -and `$_.DeviceName -ne `$targetVdd -and `$_.DeviceString -notmatch 'Virtual Display Driver|MttVDD|GameViewer' } | ForEach-Object { `$_.DeviceName })
-        if (`$activePhys.Count -eq 0) { `$activePhys = `$physList }
-        if (`$activePhys.Count -gt 0) {
-            & `$mmExe /disable @activePhys | Out-Null
+        $cfgObj = [ordered]@{
+            mmExe        = $mmExe
+            vddPnpId     = $vddPnpId
+            fallbackVdd  = $vddDisp
+            physList     = @($physList)
+            primaryPhys  = $primaryPhys
+            normalCfg    = $normalCfg
+            width        = $vWidth
+            height       = $vHeight
+            scale        = $vScale
+            graceSeconds = 3
+            sunshineLog  = $sunshineLog
+            ahkScript    = $ahkScript
         }
-    }
-}
-
-if (Test-Path `$ahkScript) {
-    `$ahkExe = Get-ChildItem 'C:\Program Files\AutoHotkey', "`$env:LOCALAPPDATA\Programs\AutoHotkey" -Filter 'AutoHotkey*.exe' -Recurse -ErrorAction SilentlyContinue | Where-Object { `$_.Name -match '^AutoHotkey(64|32)?\.exe$' } | Sort-Object Name -Descending | Select-Object -First 1
-    if (`$ahkExe) {
-        Start-Process -FilePath `$ahkExe.FullName -ArgumentList ('"' + `$ahkScript + '"')
-    }
-}
-
-Start-Process -FilePath 'powershell.exe' -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + `$watchdogPs1 + '"') -WindowStyle Hidden
-"@
-        [System.IO.File]::WriteAllText($privacyOnPs1, $onPs1Code, [System.Text.UTF8Encoding]::new($false))
+        [System.IO.File]::WriteAllText($privacyCfgDst, ($cfgObj | ConvertTo-Json -Depth 5), $utf8NoBom)
 
         $onLines = @(
             '@echo off',
-            "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$privacyOnPs1`""
+            "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$privacyCtlDst`" -Action on"
         ) -join "`r`n"
 
-        $offList = [System.Collections.Generic.List[string]]::new()
-        $offList.Add('@echo off')
-        $offList.Add("type nul > `"$stopFlag`" 2>nul")
-        $offList.Add("taskkill /F /IM AutoHotkey64.exe /IM AutoHotkey32.exe >nul 2>&1")
-        if ($vddPnpId) {
-            $offList.Add("pnputil /disable-device `"$vddPnpId`" >nul 2>&1")
-            $offList.Add('ping -n 2 127.0.0.1 >nul')
-        } else {
-            $offList.Add("`"$mmExe`" /disable $vddDisp")
-            $offList.Add('ping -n 2 127.0.0.1 >nul')
-        }
-        $offList.Add('DisplaySwitch.exe /extend >nul 2>&1')
-        $offList.Add('ping -n 2 127.0.0.1 >nul')
-        $offList.Add("if exist `"$normalCfg`" (`"$mmExe`" /LoadConfig `"$normalCfg`") else (`"$mmExe`" /enable $physRaw & `"$mmExe`" /SetPrimary $primaryPhys)")
-        $offLines = $offList -join "`r`n"
-
-        $watchdogCode = @"
-`$ErrorActionPreference = 'SilentlyContinue'
-`$logPath  = '$sunshineLog'
-`$stopFlag = '$stopFlag'
-`$offBat   = '$privacyOffBat'
-`$pidFile  = '$($global:ToolsDir)\privacy-watchdog.pid'
-
-# Stop any previous watchdog instance
-if (Test-Path `$pidFile) {
-    `$oldPid = (Get-Content `$pidFile -Raw).Trim()
-    if (`$oldPid -and `$oldPid -ne `$PID) {
-        Stop-Process -Id ([int]`$oldPid) -Force -ErrorAction SilentlyContinue
-    }
-}
-Set-Content -Path `$pidFile -Value `$PID -Encoding ASCII
-
-function Read-LogTailFromOffset([string]`$path, [ref]`$offset) {
-    if (-not (Test-Path `$path)) { return "" }
-    `$fs = [System.IO.File]::Open(`$path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
-    try {
-        if (`$fs.Length -lt `$offset.Value) { `$offset.Value = 0 }
-        if (`$fs.Length -eq `$offset.Value) { return "" }
-        `$fs.Seek(`$offset.Value, [System.IO.SeekOrigin]::Begin) | Out-Null
-        `$sr = New-Object System.IO.StreamReader(`$fs, [System.Text.Encoding]::UTF8)
-        `$text = `$sr.ReadToEnd()
-        `$offset.Value = `$fs.Position
-        return `$text
-    } finally {
-        `$fs.Close()
-    }
-}
-
-Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-public class RestoreHotkey {
-    [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vKey);
-    public static bool IsPressed() {
-        return ((GetAsyncKeyState(0x11) & 0x8000) != 0) &&
-               ((GetAsyncKeyState(0x12) & 0x8000) != 0) &&
-               ((GetAsyncKeyState(0x10) & 0x8000) != 0) &&
-               ((GetAsyncKeyState(0x52) & 0x8000) != 0);
-    }
-}
-'@ -ErrorAction SilentlyContinue
-
-[long]`$offset = 0
-if (Test-Path `$logPath) { `$offset = (Get-Item `$logPath).Length }
-
-`$tick = 0
-while (-not (Test-Path `$stopFlag)) {
-    Start-Sleep -Milliseconds 250
-    if (Test-Path `$stopFlag) { break }
-    if ([RestoreHotkey]::IsPressed()) {
-        Start-Process -FilePath 'cmd.exe' -ArgumentList "/c `"`"`$offBat`"`"" -WindowStyle Hidden -Wait
-        break
-    }
-    `$tick++
-    if (`$tick -lt 8) { continue }
-    `$tick = 0
-    `$chunk = Read-LogTailFromOffset `$logPath ([ref]`$offset)
-    if (`$chunk -match 'CLIENT DISCONNECTED|Ping Timeout|Async encoder teardown complete') {
-        # Wait 30s grace period in case client reconnects
-        `$reconnected = `$false
-        `$stopAfter = `$false
-        for (`$i = 0; `$i -lt 120; `$i++) {
-            Start-Sleep -Milliseconds 250
-            if (Test-Path `$stopFlag) { `$reconnected = `$true; break }
-            if ([RestoreHotkey]::IsPressed()) {
-                Start-Process -FilePath 'cmd.exe' -ArgumentList "/c `"`"`$offBat`"`"" -WindowStyle Hidden -Wait
-                `$reconnected = `$true
-                `$stopAfter = `$true
-                break
-            }
-            if ((`$i % 4) -eq 3) {
-                `$more = Read-LogTailFromOffset `$logPath ([ref]`$offset)
-                if (`$more -match 'Desktop resolution|Creating encoder|CLIENT CONNECTED') {
-                    `$reconnected = `$true; break
-                }
-            }
-        }
-        if (`$stopAfter) { break }
-        if (-not `$reconnected -and -not (Test-Path `$stopFlag)) {
-            Start-Process -FilePath 'cmd.exe' -ArgumentList "/c `"`"`$offBat`"`"" -WindowStyle Hidden -Wait
-            break
-        }
-    }
-}
-Remove-Item `$pidFile -Force -ErrorAction SilentlyContinue
-"@
+        $offLines = @(
+            '@echo off',
+            "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$privacyCtlDst`" -Action off"
+        ) -join "`r`n"
 
         Set-Content -Path $privacyOnBat -Value $onLines -Encoding ASCII
         Set-Content -Path $privacyOffBat -Value $offLines -Encoding ASCII
-        [System.IO.File]::WriteAllText($watchdogPs1, $watchdogCode, [System.Text.UTF8Encoding]::new($false))
 
         $prepCmds = @(
             @{ do = "`"$privacyOnBat`""; undo = "`"$privacyOffBat`""; elevated = $true }
@@ -1300,7 +1118,7 @@ Remove-Item `$pidFile -Force -ErrorAction SilentlyContinue
             $privacyTabletBat = Join-Path $global:ToolsDir "privacy-on-tablet.bat"
             $tabletLines = @(
                 '@echo off',
-                "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$privacyOnPs1`" -Width $tWidth -Height $tHeight"
+                "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$privacyCtlDst`" -Action on -Width $tWidth -Height $tHeight"
             ) -join "`r`n"
             Set-Content -Path $privacyTabletBat -Value $tabletLines -Encoding ASCII
 
@@ -1460,6 +1278,13 @@ function Invoke-InstallAndUpdateMenu {
 }
 
 function Get-VddScaleSetting {
+    $cfgPath = Join-Path $global:ToolsDir "privacy-config.json"
+    if (Test-Path $cfgPath) {
+        try {
+            $j = Get-Content $cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($j.scale) { return [int]$j.scale }
+        } catch { }
+    }
     $ps1 = Join-Path $global:ToolsDir "privacy-on.ps1"
     if (Test-Path $ps1) {
         $m = Select-String -Path $ps1 -Pattern '^\s*\$vScale\s*=\s*(\d+)' | Select-Object -First 1
@@ -1469,9 +1294,9 @@ function Get-VddScaleSetting {
 }
 
 function Set-VddScaleSetting {
-    $ps1 = Join-Path $global:ToolsDir "privacy-on.ps1"
-    if (-not (Test-Path $ps1)) {
-        Write-TuiErr "尚未建立防窺腳本，請先執行 [1] 啟用防窺模式。"
+    $cfgPath = Join-Path $global:ToolsDir "privacy-config.json"
+    if (-not (Test-Path $cfgPath)) {
+        Write-TuiErr "尚未建立防窺設定檔，請先執行 [1] 啟用防窺模式。"
         return
     }
     $cur = Get-VddScaleSetting
@@ -1486,9 +1311,9 @@ function Set-VddScaleSetting {
     }
 
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-    $raw = [System.IO.File]::ReadAllText($ps1, $utf8NoBom)
-    $updated = [regex]::Replace($raw, '(?m)^(\s*\$vScale\s*=\s*)\d+', "`${1}$newScale")
-    [System.IO.File]::WriteAllText($ps1, $updated, $utf8NoBom)
+    $j = [System.IO.File]::ReadAllText($cfgPath, $utf8NoBom) | ConvertFrom-Json
+    $j.scale = $newScale
+    [System.IO.File]::WriteAllText($cfgPath, ($j | ConvertTo-Json -Depth 5), $utf8NoBom)
     Write-TuiInfo "已將虛擬螢幕預設縮放比例更新為 ${newScale}%（下次連線自動套用）。"
 
     $mmExe = Join-Path $global:ToolsDir "MultiMonitorTool.exe"
