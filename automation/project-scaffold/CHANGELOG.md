@@ -42,6 +42,15 @@
 
 ## 🔖 詳細變更日誌 (Detailed Version Changelog)
 
+### [v6.2.0] - 2026-12-07：授權分級依流程產生
+> **核心痛點**：`core.md` 的授權分級每種流程都會放進去，但 Tier 3／Tier 4 是照 PR 流程寫的（「在 feature branch 上 commit」、「agent 不可 merge 進 main」）。direct-push 專案同時拿到 `direct-trunk.md` 的「直接在 main 工作」，兩份規則互相矛盾：agent 照 Tier 3 開了分支，又被 Tier 4 擋住不能併回 main。
+
+* **流程區塊** (`scaffold_engine.py`)：新增 `render_flow_blocks`，規則模板中的 `<!-- flow:pr -->`／`<!-- flow:direct-push -->` 區塊只在專案流程相符時保留，標記本身不會出現在產出的 `AGENTS.md`。
+* **授權分級** (`templates/agent-rules/core.md`)：PR 流程維持原文；direct-push 改為 Tier 3「在 main 上 commit／push（不開分支，commit 與 push 分開授權）」、Tier 4「force push、改寫已推送的歷史、刪除遠端 ref」。另外說明誤開的分支可在授權下以 `git merge --ff-only` 併回 main。
+* **命名衝突** (`direct-trunk.md`、`git-discipline.md`)：檔案分類原本也叫「Tier 1–4」，與授權分級同名，改為 Category A–D。
+* **測試**：`tests/test_scaffold_e2e.py` 新增流程區塊的單元測試，以及兩種流程各自只產生自己授權分級的 e2e 測試。
+* **既有專案**：重新產生 `AGENTS.md`／`.agent/rules.md` 才會套用。
+
 ### [v6.1.2] - 2026-11-26：`pr_tool verify` 終於能用
 > **核心痛點**：`pr_tool` 的 review／threads／verify 一直因 GraphQL 查詢多一個 `}` 而失敗；修好後才發現 `verify` 從不讀 PR 說明，且必要檢查寫死了 Clickra 的 job 名稱，導致用模板建立的 repo 永遠「不能合併」。
 
