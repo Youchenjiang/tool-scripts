@@ -99,6 +99,22 @@ class TestScaffoldEngineE2E(unittest.TestCase):
         self.assertEqual(render_flow_blocks(text, "direct-push"), "a\nTrunk rule\nb\n")
         self.assertEqual(render_flow_blocks("plain\n", "pr"), "plain\n")
 
+    def test_authorization_gate_matches_flow(self) -> None:
+        """direct-push projects get the trunk gate; PR projects keep the feature-branch/merge gate."""
+        scaffold(target_dir=self.target_path, archetype="script-tool", project_name="TrunkTool")
+        trunk = (self.target_path / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("Tier 3 (Trunk Commit & Push)", trunk)
+        self.assertNotIn("Branch Mutation / Remote Feature Push", trunk)
+        self.assertNotIn("<!-- flow", trunk)
+
+        with tempfile.TemporaryDirectory(prefix="pr_flow_") as pr_temp:
+            pr_path = Path(pr_temp)
+            scaffold(target_dir=pr_path, archetype="minimal", project_name="PrTool")
+            pr_rules = (pr_path / "AGENTS.md").read_text(encoding="utf-8")
+            self.assertIn("Branch Mutation / Remote Feature Push", pr_rules)
+            self.assertNotIn("Tier 3 (Trunk Commit & Push)", pr_rules)
+            self.assertNotIn("<!-- flow", pr_rules)
+
     def test_jitter_determinism_and_staggering(self) -> None:
         """Jitter cron calculation must be deterministic for the same name."""
         cron1 = calculate_jitter_cron("ProjectAlpha")
