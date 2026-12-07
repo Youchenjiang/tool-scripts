@@ -95,7 +95,14 @@ function Invoke-WithPrivacyLock([scriptblock]$Body) {
     # for this lock; restarting while holding it would stall until the lock timeout.
     if ($script:sunshineRestartPending) {
         $script:sunshineRestartPending = $false
-        Invoke-SunshineRestart
+        # The restore closed the session; if one is active again, a client reconnected
+        # while we waited and restarting now would drop that fresh session.
+        $now = Read-PrivacyState
+        if ($now -and $now.active) {
+            Write-PrivacyLog "New session $($now.sessionId) is active; Sunshine restart skipped"
+        } else {
+            Invoke-SunshineRestart
+        }
     }
 }
 
