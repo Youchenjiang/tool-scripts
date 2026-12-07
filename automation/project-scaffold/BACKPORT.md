@@ -106,7 +106,7 @@ Deferred, with the trigger that should revive them:
 | R1 | `pr_preflight` reads `lint_commits.ALLOWED_SCOPES` (single source) | four hand-synced copies |
 | R2 | Sonar project key resolved from `.sonarcloud.properties` | derived from repository name |
 | R3 | PR lookup uses `--state all`, so closed duplicate PRs are refused | `--state open` only |
-| R4 | Agent rule Tier 4: agents may never merge a PR | merge allowed with authorization |
+| R4 | Agent rule Tier 4 (PR flow): agents may never merge a PR | merge allowed with authorization |
 | R5 | `PR_REQUIRED_CHECKS` override for required checks | hardcoded set |
 
 Any backport must preserve R1–R5.
