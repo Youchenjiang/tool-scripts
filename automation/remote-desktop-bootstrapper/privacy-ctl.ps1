@@ -21,18 +21,20 @@ if (-not $ConfigPath) {
 }
 
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+$actionClock = [System.Diagnostics.Stopwatch]::StartNew()
 $toolsDir  = Split-Path -Parent $ConfigPath
 $logFile   = Join-Path $toolsDir "privacy-ctl.log"
 
-# Append one line to privacy-ctl.log (rotated to .1 above 1 MB). Never throws:
-# logging must not interrupt a display restore.
+# Append one line to privacy-ctl.log (rotated to .1 above 1 MB). Each line carries
+# the seconds elapsed since this invocation started, so slow steps stand out.
+# Never throws: logging must not interrupt a display restore.
 function Write-PrivacyLog {
     param([string]$Message, [string]$Level = 'INFO')
     try {
         if ((Test-Path $logFile) -and ((Get-Item $logFile).Length -gt 1MB)) {
             Move-Item -Path $logFile -Destination "$logFile.1" -Force -ErrorAction SilentlyContinue
         }
-        $line = "{0} [{1}] [{2}] {3} {4}`r`n" -f (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss.fffzzz'), $PID, $Action, $Level, $Message
+        $line = "{0} [{1}] [{2}] +{3:N2}s {4} {5}`r`n" -f (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss.fffzzz'), $PID, $Action, $actionClock.Elapsed.TotalSeconds, $Level, $Message
         for ($i = 0; $i -lt 3; $i++) {
             try { [System.IO.File]::AppendAllText($logFile, $line, $utf8NoBom); break } catch { Start-Sleep -Milliseconds 50 }
         }
