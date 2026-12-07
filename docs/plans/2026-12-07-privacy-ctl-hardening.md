@@ -2,7 +2,8 @@
 
 - 日期：2026-12-07
 - 範圍：`automation/remote-desktop-bootstrapper/privacy-ctl.ps1`、`install.ps1`、README
-- 狀態：**草案**，等待第 3 節的決策（D1–D4）確認後才開始實作
+- 狀態：**已實作**（branch `fix/privacy-ctl-hardening`），D1–D4 皆採用建議選項，等待在 Windows 主機執行第 6 節測試
+- 決策紀錄：`docs/adr/0001-privacy-watchdog-hosting.md`
 - 依據：2026-12-07 對話中確認的 9 項問題 + 2 項新發現（本文件以 P1–P11 編號）
 
 ---
@@ -113,7 +114,7 @@
 | Sunshine undo（正常 Quit） | `off` | 任何 | 是 | 否 |
 | watchdog：斷線超過寬限期 | 內部 | `active` 且 `sessionId` 相同 | 是 | **是** |
 | watchdog：斷線超過寬限期 | 內部 | 已非 `active` 或 `sessionId` 不同 | 否（已由其他觸發處理） | 否 |
-| watchdog：sunshine.exe 消失或 PID 改變 | 內部 | `active` | 是 | 否（Sunshine 已自行重啟；服務若是 Stopped 就改為 `Start-Service`） |
+| watchdog：sunshine.exe 消失或 PID 改變 | 內部 | `active` | 是 | 否（崩潰交給服務的復原機制重啟；服務被手動停止時尊重該操作，不主動 `Start-Service`） |
 | 熱鍵（watchdog 或捷徑）、登入排程 | `restore` | `active` | 是 | 是（服務為 Running 時） |
 | 同上 | `restore` | 非 `active` | 是（重複執行當保險） | 否 |
 
