@@ -60,6 +60,12 @@ $primaryPhysId = [string]$cfg.primaryPhysId
 #   keep - every active physical monitor except those in physIds
 $physMode = if ($cfg.physMode) { ([string]$cfg.physMode).ToLowerInvariant() } else { 'all' }
 $physIds  = @($cfg.physIds | Where-Object { $_ })
+# How the VDD is switched off after a session:
+#   detach - remove it from the desktop with MultiMonitorTool; the device stays
+#            enabled, so the next connection re-attaches it in about a second (default)
+#   device - disable the whole device with pnputil (slower: Windows needs several
+#            seconds to start it again, but the VDD disappears from the system)
+$vddOff = if ($cfg.vddOff -eq 'device') { 'device' } else { 'detach' }
 
 # One machine-wide lock so on/off/watchdog restores never interleave
 # (e.g. Sunshine undo racing the watchdog, or two restore hotkey paths at once).
@@ -512,7 +518,13 @@ function Set-PhysicalPrimary([object[]]$Active = $null) {
 }
 
 function Disable-Vdd {
-    if ($cfg.vddPnpId) {
+    if ($vddOff -eq 'detach') {
+        $vddKeys = @(Get-MonitorRows | Where-Object { (Test-IsVddRow $_) -and $_.Active -eq 'Yes' } | ForEach-Object { Get-MonitorKey $_ })
+        if ($vddKeys.Count -gt 0) {
+            Invoke-Safely "detach VDD" { & $mmExe /disable @vddKeys | Out-Null }
+            Write-PrivacyLog "VDD detached from the desktop"
+        }
+    } elseif ($cfg.vddPnpId) {
         Invoke-Safely "pnputil /disable-device" {
             & pnputil /disable-device "$($cfg.vddPnpId)" | Out-Null
             Write-PrivacyLog "pnputil /disable-device exit $LASTEXITCODE"
