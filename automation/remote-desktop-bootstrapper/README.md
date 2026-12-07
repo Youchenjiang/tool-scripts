@@ -42,4 +42,6 @@ Monitors are identified by their Monitor ID (from the monitor's EDID), not by `\
 
 Restore order: physical monitors are enabled and verified **before** the VDD is disabled, so there is never a moment without an active display; `monitors-normal.cfg` is applied afterwards and refreshed at each connection when the layout is healthy.
 
+By default the VDD is only detached from the desktop after a session (the device stays enabled), so the next connection re-attaches it in about a second. To disable the whole VDD device instead (slower to reconnect, but the VDD disappears from the system), add `"vddOff": "device"` to `privacy-config.json`.
+
 Troubleshooting: every step is logged to `privacy-ctl.log` in the tools folder (rotated to `.1` above 1 MB), with the seconds elapsed since that invocation started (`+N.NNs`). Session state lives in `privacy-state.json`.

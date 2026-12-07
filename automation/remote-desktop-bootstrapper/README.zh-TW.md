@@ -42,4 +42,6 @@ irm https://github.com/Youchenjiang/tool-scripts/releases/latest/download/remote
 
 還原順序：先啟用並確認實體螢幕，**之後**才停用 VDD，過程中永遠至少有一個作用中的螢幕；最後套用 `monitors-normal.cfg`。排列健全時，每次連入都會更新這份設定。
 
+預設在連線結束後只把 VDD 從桌面卸下（裝置保持啟用），下次連入約一秒就能接回。若想改回停用整個 VDD 裝置（重連較慢，但 VDD 會從系統中消失），在 `privacy-config.json` 加上 `"vddOff": "device"`。
+
 疑難排解：每個步驟都記錄在工具資料夾的 `privacy-ctl.log`（超過 1 MB 輪替成 `.1`），每行都附上該次執行開始後經過的秒數（`+N.NNs`），連線狀態存在 `privacy-state.json`。
