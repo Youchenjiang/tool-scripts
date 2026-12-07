@@ -534,7 +534,7 @@ public class RestoreHotkey {
 '@ -ErrorAction SilentlyContinue
 
     $logPath = $cfg.sunshineLog
-    $graceSec = if ($cfg.graceSeconds -gt 0) { [int]$cfg.graceSeconds } else { 3 }
+    $graceSec = if ($cfg.graceSeconds -gt 0) { [int]$cfg.graceSeconds } else { 10 }
 
     [long]$offset = 0
     if ($logPath -and (Test-Path $logPath)) { $offset = (Get-Item $logPath).Length }
