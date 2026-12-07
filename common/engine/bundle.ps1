@@ -93,9 +93,31 @@ function Invoke-BundlePsTool {
         $usedModules = $Matches[1] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
     }
 
+    # '# @embed: a.ps1, b.json' ships sidecar files (relative to the entry script)
+    # inside the single-file bundle as $global:TsEmbeddedFiles['<leaf name>'] = <base64 of the raw bytes>.
+    $embedFiles = @()
+    if ($rawText -match '(?m)^#\s*@embed:\s*(.+)$') {
+        $embedFiles = @($Matches[1] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    }
+
     $orderedModules = Get-PsModuleDependencies -InitialModules $usedModules
 
     $inlinedBuilder = New-Object System.Text.StringBuilder
+    if ($embedFiles.Count -gt 0) {
+        $entryDir = Split-Path -Parent $EntryScriptPath
+        $null = $inlinedBuilder.AppendLine("# --- BEGIN EMBEDDED FILES ($($embedFiles -join ', ')) ---")
+        $null = $inlinedBuilder.AppendLine('$global:TsEmbeddedFiles = @{}')
+        foreach ($rel in $embedFiles) {
+            $embedPath = Join-Path $entryDir $rel
+            if (-not (Test-Path $embedPath)) {
+                throw "Embedded file not found for ${toolId}: $embedPath"
+            }
+            $b64 = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($embedPath))
+            $leaf = Split-Path -Leaf $rel
+            $null = $inlinedBuilder.AppendLine("`$global:TsEmbeddedFiles['$leaf'] = '$b64'")
+        }
+        $null = $inlinedBuilder.AppendLine("# --- END EMBEDDED FILES ---")
+    }
     $null = $inlinedBuilder.AppendLine("# --- BEGIN INLINED COMMON MICRO-LIBRARIES ($($orderedModules -join ', ')) ---")
     foreach ($mod in $orderedModules) {
         $modPath = Join-Path $PsLibDir "$mod.ps1"
