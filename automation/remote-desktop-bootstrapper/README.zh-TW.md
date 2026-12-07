@@ -25,12 +25,20 @@ irm https://github.com/Youchenjiang/tool-scripts/releases/latest/download/remote
 
 | 事件 | 行為 |
 |---|---|
-| 用戶端連入 | 啟用 VDD 並設為主螢幕；確認 VDD 已作用後，關閉當下所有亮著的實體螢幕（包括安裝後才接上的），並記下來供還原使用；透過排程工作 `RemoteDesktop-PrivacyWatchdog` 啟動 watchdog（在 Sunshine 程序樹之外）。 |
+| 用戶端連入 | 啟用 VDD 並設為主螢幕；確認 VDD 已作用後，依設定的模式（見下方）關閉實體螢幕，並記下來供還原使用；透過排程工作 `RemoteDesktop-PrivacyWatchdog` 啟動 watchdog（在 Sunshine 程序樹之外）。 |
 | 正常結束（Ctrl+Alt+Shift+Q / Quit） | Sunshine undo 執行 `privacy-off.bat`：只關閉 session，約 1 秒內就返回，可以馬上重連；畫面在背景還原（如果你已經重連就略過）。不重啟 Sunshine。 |
 | 關閉視窗 / 斷網 | `graceSeconds`（預設 10 秒）內沒有重連就還原畫面，並重啟 SunshineService，確保下次連入會重新進入防窺模式。 |
 | Sunshine 崩潰或停止 | watchdog 約 2 秒內發現程序消失並還原畫面。 |
 | **Ctrl+Alt+Shift+R**（按住約半秒） | 手動還原；若連線仍在進行，也會重啟 Sunshine。有沒有 watchdog 都能用（開始功能表捷徑 → 排程 `RemoteDesktop-RestoreMonitors`）。遠端用戶端送來的按鍵同樣會觸發。 |
 | 登入 Windows | `RemoteDesktop-RestoreMonitors` 自動還原畫面。 |
+
+實體螢幕的處理模式（設定時詢問，存在 `privacy-config.json` 的 `physMode` / `physIds`）：
+
+1. **全部關閉**（預設）：關掉所有亮著的實體螢幕，包括安裝後才接上的。
+2. **只關閉指定的螢幕**。
+3. **全部關閉，但保留指定的螢幕**。
+
+螢幕以 Monitor ID（來自螢幕的 EDID）辨識，不用會變動的 `\\.\DISPLAYn` 編號。
 
 還原順序：先啟用並確認實體螢幕，**之後**才停用 VDD，過程中永遠至少有一個作用中的螢幕；最後套用 `monitors-normal.cfg`。排列健全時，每次連入都會更新這份設定。
 
