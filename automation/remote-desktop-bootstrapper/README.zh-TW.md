@@ -25,7 +25,7 @@ irm https://github.com/Youchenjiang/tool-scripts/releases/latest/download/remote
 
 | 事件 | 行為 |
 |---|---|
-| 用戶端連入 | 啟用 VDD 並設為主螢幕；確認 VDD 已作用後關閉實體螢幕；透過排程工作 `RemoteDesktop-PrivacyWatchdog` 啟動 watchdog（在 Sunshine 程序樹之外）。 |
+| 用戶端連入 | 啟用 VDD 並設為主螢幕；確認 VDD 已作用後，關閉當下所有亮著的實體螢幕（包括安裝後才接上的），並記下來供還原使用；透過排程工作 `RemoteDesktop-PrivacyWatchdog` 啟動 watchdog（在 Sunshine 程序樹之外）。 |
 | 正常結束（Ctrl+Alt+Shift+Q / Quit） | Sunshine undo 執行 `privacy-off.bat`：只關閉 session，約 1 秒內就返回，可以馬上重連；畫面在背景還原（如果你已經重連就略過）。不重啟 Sunshine。 |
 | 關閉視窗 / 斷網 | `graceSeconds`（預設 10 秒）內沒有重連就還原畫面，並重啟 SunshineService，確保下次連入會重新進入防窺模式。 |
 | Sunshine 崩潰或停止 | watchdog 約 2 秒內發現程序消失並還原畫面。 |
