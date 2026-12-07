@@ -5,7 +5,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet("on", "off", "restore", "watchdog")]
+    [ValidateSet("on", "off", "off-restore", "restore", "watchdog")]
     [string]$Action,
 
     [int]$Width = 0,
@@ -458,6 +458,47 @@ function Invoke-DisplayRestore {
     return $ok
 }
 
+# Sunshine undo (privacy-off.bat). Sunshine waits for this command before it
+# finishes the quit and accepts the next connection, and a full display restore
+# takes 10+ s. So the undo only closes the session (watchdog exits, state is
+# consistent) and hands the restore to a detached worker (-Action off-restore).
+function Invoke-PrivacyUndo {
+    # Sunshine also runs undo right after a watchdog or hotkey restore restarted
+    # it; that restore already happened, so skip it.
+    $s = Read-PrivacyState
+    if ($s -and -not $s.active -and $s.lastRestoreUtc) {
+        try {
+            $last = [datetime]::Parse($s.lastRestoreUtc, $null, [System.Globalization.DateTimeStyles]::RoundtripKind)
+            $age = ((Get-Date).ToUniversalTime() - $last.ToUniversalTime()).TotalSeconds
+            if ($age -ge 0 -and $age -lt 60) {
+                Write-PrivacyLog "Undo skipped: already restored by $($s.lastRestoreBy) $([int]$age)s ago"
+                return
+            }
+        } catch { }
+    }
+
+    Close-PrivacySession 'undo' | Out-Null
+    Write-PrivacyLog "Session closed by undo; display restore continues in the background"
+    Start-Process -FilePath 'powershell.exe' -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`" -Action off-restore -ConfigPath `"$ConfigPath`"" -WindowStyle Hidden
+}
+
+# Detached half of the undo. It waits for the lock, so a reconnect's privacy-on
+# may have run first and opened a new session; that session's displays are
+# already set up, and restoring now would show its screen on the local monitors.
+function Invoke-PrivacyUndoRestore {
+    $s = Read-PrivacyState
+    if ($s -and $s.active) {
+        Write-PrivacyLog "Session $($s.sessionId) is active again; restore skipped"
+        return
+    }
+    try {
+        Invoke-DisplayRestore | Out-Null
+    } catch {
+        Write-PrivacyLog "Display restore aborted: $($_.Exception.Message)" 'ERROR'
+    }
+    Write-PrivacyLog "Undo restore finished"
+}
+
 # Restart Sunshine to discard a paused session, then make sure it is running again
 # so the next connection still works.
 function Invoke-SunshineRestart {
@@ -484,23 +525,7 @@ function Invoke-SunshineRestart {
 }
 
 function Invoke-PrivacyOff {
-    param([switch]$RestartSunshine, [string]$Trigger = 'undo')
-
-    # Sunshine runs undo when its session ends, which also happens right after a
-    # watchdog or hotkey restore restarted it. Skip that redundant second restore.
-    if ($Trigger -eq 'undo') {
-        $s = Read-PrivacyState
-        if ($s -and -not $s.active -and $s.lastRestoreUtc) {
-            try {
-                $last = [datetime]::Parse($s.lastRestoreUtc, $null, [System.Globalization.DateTimeStyles]::RoundtripKind)
-                $age = ((Get-Date).ToUniversalTime() - $last.ToUniversalTime()).TotalSeconds
-                if ($age -ge 0 -and $age -lt 60) {
-                    Write-PrivacyLog "Undo skipped: already restored by $($s.lastRestoreBy) $([int]$age)s ago"
-                    return
-                }
-            } catch { }
-        }
-    }
+    param([switch]$RestartSunshine, [string]$Trigger = 'manual')
 
     Write-PrivacyLog "Privacy off by $Trigger (restart Sunshine: $([bool]$RestartSunshine))"
     Close-PrivacySession $Trigger | Out-Null
@@ -684,10 +709,11 @@ public class RestoreHotkey {
 
 try {
     switch ($Action) {
-        "on"       { Invoke-WithPrivacyLock { Invoke-PrivacyOn } }
-        "off"      { Invoke-WithPrivacyLock { Invoke-PrivacyOff } }
-        "restore"  { Invoke-WithPrivacyLock { Invoke-PrivacyRestore } }
-        "watchdog" { Invoke-PrivacyWatchdog }
+        "on"          { Invoke-WithPrivacyLock { Invoke-PrivacyOn } }
+        "off"         { Invoke-WithPrivacyLock { Invoke-PrivacyUndo } }
+        "off-restore" { Invoke-WithPrivacyLock { Invoke-PrivacyUndoRestore } }
+        "restore"     { Invoke-WithPrivacyLock { Invoke-PrivacyRestore } }
+        "watchdog"    { Invoke-PrivacyWatchdog }
     }
 } catch {
     Write-PrivacyLog "Unhandled error: $($_.Exception.Message)" 'ERROR'
