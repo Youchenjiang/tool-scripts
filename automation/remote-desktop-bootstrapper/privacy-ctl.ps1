@@ -484,7 +484,6 @@ function Invoke-PrivacyOff {
     Write-PrivacyLog "Privacy off finished"
 }
 
-# Returns @{ Text = <new text since offset>; Reset = <log was recreated> }.
 # Manual restore (hotkey, Start-menu shortcut, logon task, installer menu).
 # Unlike Sunshine's undo, a manual restore during a live session must also
 # restart Sunshine so the paused session is dropped and the next connection
@@ -498,6 +497,7 @@ function Invoke-PrivacyRestore {
     Invoke-PrivacyOff -Trigger $Trigger -RestartSunshine:$wasActive
 }
 
+# Returns @{ Text = <new text since offset>; Reset = <log was recreated> }.
 function Read-LogTailFromOffset([string]$path, [ref]$offset) {
     $result = @{ Text = ""; Reset = $false }
     if (-not $path -or -not (Test-Path $path)) { return $result }
