@@ -1088,15 +1088,17 @@ function Set-SunshinePrivacyMode {
         & $mmExe /SaveConfig $normalCfg
         Write-TuiInfo "已備份當前實體螢幕排列設定：$normalCfg"
 
-        # A single-file release carries privacy-ctl.ps1 embedded by the bundler (@embed);
-        # prefer that copy so it always matches this installer version.
-        $privacyCtlSrc = Join-Path $ScriptDir "privacy-ctl.ps1"
-        if ($global:TsEmbeddedFiles -and $global:TsEmbeddedFiles['privacy-ctl.ps1']) {
-            [System.IO.File]::WriteAllBytes($privacyCtlDst, [Convert]::FromBase64String($global:TsEmbeddedFiles['privacy-ctl.ps1']))
-        } elseif (Test-Path $privacyCtlSrc) {
+        # Running from the repo (install.ps1 as a file with privacy-ctl.ps1 beside it) uses
+        # that sidecar. A single-file release (irm | iex, polyglot .bat, or a lone .ps1)
+        # uses the copy embedded by the bundler (@embed). Checking the sidecar first also
+        # ignores a stale $global:TsEmbeddedFiles left in the session by an earlier release run.
+        $privacyCtlSrc = if ($PSScriptRoot) { Join-Path $PSScriptRoot "privacy-ctl.ps1" } else { "" }
+        if ($privacyCtlSrc -and (Test-Path $privacyCtlSrc)) {
             Copy-Item $privacyCtlSrc $privacyCtlDst -Force
+        } elseif ($global:TsEmbeddedFiles -and $global:TsEmbeddedFiles['privacy-ctl.ps1']) {
+            [System.IO.File]::WriteAllBytes($privacyCtlDst, [Convert]::FromBase64String($global:TsEmbeddedFiles['privacy-ctl.ps1']))
         } else {
-            Write-TuiErr "找不到模組檔案：$privacyCtlSrc"
+            Write-TuiErr "找不到 privacy-ctl.ps1：腳本旁沒有該檔，此版本也未內嵌。"
             return
         }
 
