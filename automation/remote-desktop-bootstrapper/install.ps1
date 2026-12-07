@@ -1119,10 +1119,6 @@ function Set-SunshinePrivacyMode {
         $vddPnp = Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | Where-Object { ($_.FriendlyName -match "MttVDD|Virtual Display Driver") -and ($_.FriendlyName -notmatch "GameViewer") } | Select-Object -First 1
         $vddPnpId = if ($vddPnp) { $vddPnp.InstanceId } else { "" }
 
-        # Save current physical monitor layout before enabling privacy mode
-        & $mmExe /SaveConfig $normalCfg
-        Write-TuiInfo "已備份當前實體螢幕排列設定：$normalCfg"
-
         # Running from the repo (install.ps1 as a file with privacy-ctl.ps1 beside it) uses
         # that sidecar. A single-file release (irm | iex, polyglot .bat, or a lone .ps1)
         # uses the copy embedded by the bundler (@embed). Checking the sidecar first also
@@ -1155,6 +1151,15 @@ function Set-SunshinePrivacyMode {
             ahkScript    = $ahkScript
         }
         [System.IO.File]::WriteAllText($privacyCfgDst, ($cfgObj | ConvertTo-Json -Depth 5), $utf8NoBom)
+
+        # Store the current arrangement as the restore layout through privacy-ctl, which
+        # checks that every physical monitor is on and strips the VDD from the file.
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $privacyCtlDst -Action save-layout -ConfigPath $privacyCfgDst | Out-Host
+        if ($LASTEXITCODE -eq 0) {
+            Write-TuiInfo "已儲存目前螢幕排列作為還原依據：$normalCfg"
+        } else {
+            Write-TuiWarn "目前螢幕排列未儲存（需所有實體螢幕都亮著）；排好後可用選單「儲存目前螢幕排列」補存。"
+        }
 
         $onLines = @(
             '@echo off',
