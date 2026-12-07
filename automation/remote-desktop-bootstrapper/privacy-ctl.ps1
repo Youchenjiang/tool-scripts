@@ -369,17 +369,19 @@ public class RestoreHotkey {
     $pendingSince = $null
 
     Write-PrivacyLog "Watchdog started for session $sessionId (grace ${graceSec}s, log $logPath)"
+    # The hotkey is sampled every 100 ms (GetAsyncKeyState only reports keys held
+    # at that moment); session state every 200 ms; the Sunshine log every second.
     $tick = 0
     while ($true) {
-        Start-Sleep -Milliseconds 250
-        if (Test-SessionClosed $sessionId) { break }
+        Start-Sleep -Milliseconds 100
+        $tick++
+        if ((($tick % 2) -eq 0) -and (Test-SessionClosed $sessionId)) { break }
         if ([RestoreHotkey]::IsPressed()) {
             Write-PrivacyLog "Restore hotkey pressed"
             Invoke-WithPrivacyLock { Invoke-PrivacyOff -RestartSunshine -Trigger 'hotkey' }
             break
         }
-        $tick++
-        if (($tick % 4) -ne 0) { continue }
+        if (($tick % 10) -ne 0) { continue }
 
         # Once per second: consume new log lines. Only complete lines are matched;
         # a trailing partial line is carried over to the next read.
