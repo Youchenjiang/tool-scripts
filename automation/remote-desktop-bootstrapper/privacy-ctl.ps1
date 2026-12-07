@@ -94,7 +94,7 @@ function Invoke-WithPrivacyLock([scriptblock]$Body) {
 # serves the session it was started for and exits by itself once that session
 # is closed or replaced, so no process ever has to be killed by PID.
 function New-PrivacyState {
-    return [pscustomobject]@{ active = $false; sessionId = ''; since = ''; lastRestoreUtc = ''; lastRestoreBy = '' }
+    return [pscustomobject]@{ active = $false; sessionId = ''; since = ''; sunshinePid = 0; sunshineStartUtc = ''; lastRestoreUtc = ''; lastRestoreBy = '' }
 }
 
 # Returns the state, a fresh inactive state when the file does not exist, or
@@ -130,18 +130,40 @@ function Write-PrivacyState($State) {
     Remove-Item $tmp -Force -ErrorAction SilentlyContinue
 }
 
+function Get-SunshineProcess {
+    return Get-Process -Name 'sunshine' -ErrorAction SilentlyContinue | Select-Object -First 1
+}
+
+function Get-ProcessStartUtc($Proc) {
+    try { return $Proc.StartTime.ToUniversalTime().ToString('o') } catch { return '' }
+}
+
+# The sunshine.exe instance that served the session is still the one running.
+function Test-SunshineAlive([int]$ProcId, [string]$StartUtc) {
+    $p = Get-Process -Id $ProcId -ErrorAction SilentlyContinue
+    if (-not $p -or $p.ProcessName -ne 'sunshine') { return $false }
+    if ($StartUtc) {
+        $now = Get-ProcessStartUtc $p
+        if ($now -and $now -ne $StartUtc) { return $false }
+    }
+    return $true
+}
+
 function Open-PrivacySession {
     $prev = Read-PrivacyState
     if (-not $prev) { $prev = New-PrivacyState }
+    $sun = Get-SunshineProcess
     $s = [pscustomobject]@{
-        active         = $true
-        sessionId      = [guid]::NewGuid().ToString()
-        since          = (Get-Date).ToString('o')
-        lastRestoreUtc = $prev.lastRestoreUtc
-        lastRestoreBy  = $prev.lastRestoreBy
+        active           = $true
+        sessionId        = [guid]::NewGuid().ToString()
+        since            = (Get-Date).ToString('o')
+        sunshinePid      = $(if ($sun) { $sun.Id } else { 0 })
+        sunshineStartUtc = $(if ($sun) { Get-ProcessStartUtc $sun } else { '' })
+        lastRestoreUtc   = $prev.lastRestoreUtc
+        lastRestoreBy    = $prev.lastRestoreBy
     }
     Write-PrivacyState $s
-    Write-PrivacyLog "Session $($s.sessionId) opened"
+    Write-PrivacyLog "Session $($s.sessionId) opened (sunshine pid $($s.sunshinePid))"
     return $s
 }
 
@@ -150,11 +172,13 @@ function Close-PrivacySession([string]$By) {
     $prev = Read-PrivacyState
     if (-not $prev) { $prev = New-PrivacyState }
     $s = [pscustomobject]@{
-        active         = $false
-        sessionId      = $prev.sessionId
-        since          = $prev.since
-        lastRestoreUtc = (Get-Date).ToUniversalTime().ToString('o')
-        lastRestoreBy  = $By
+        active           = $false
+        sessionId        = $prev.sessionId
+        since            = $prev.since
+        sunshinePid      = $prev.sunshinePid
+        sunshineStartUtc = $prev.sunshineStartUtc
+        lastRestoreUtc   = (Get-Date).ToUniversalTime().ToString('o')
+        lastRestoreBy    = $By
     }
     Write-PrivacyState $s
     return $prev
@@ -345,6 +369,9 @@ function Invoke-PrivacyWatchdog {
         return
     }
     $sessionId = [string]$state.sessionId
+    $sunPid    = [int]$state.sunshinePid
+    $sunStart  = [string]$state.sunshineStartUtc
+    $sunMisses = 0
 
     Add-Type -TypeDefinition @'
 using System;
@@ -368,7 +395,7 @@ public class RestoreHotkey {
     $carry = ""
     $pendingSince = $null
 
-    Write-PrivacyLog "Watchdog started for session $sessionId (grace ${graceSec}s, log $logPath)"
+    Write-PrivacyLog "Watchdog started for session $sessionId (grace ${graceSec}s, sunshine pid $sunPid, log $logPath)"
     # The hotkey is sampled every 100 ms (GetAsyncKeyState only reports keys held
     # at that moment); session state every 200 ms; the Sunshine log every second.
     $tick = 0
@@ -408,6 +435,21 @@ public class RestoreHotkey {
         } elseif ($ev -eq 'connected' -and $null -ne $pendingSince) {
             $pendingSince = $null
             Write-PrivacyLog "Reconnect detected; restore cancelled"
+        }
+
+        # A crashed or stopped Sunshine never logs a disconnect. Two misses in a row
+        # (2 s) mean the session is gone; Sunshine's own recovery restarts it, so
+        # only the displays are restored here.
+        if ($sunPid -gt 0) {
+            if (Test-SunshineAlive $sunPid $sunStart) { $sunMisses = 0 } else { $sunMisses++ }
+            if ($sunMisses -ge 2) {
+                Write-PrivacyLog "Sunshine process $sunPid is gone; restoring displays" 'WARN'
+                Invoke-WithPrivacyLock {
+                    if (Test-SessionClosed $sessionId) { Write-PrivacyLog "Already restored by another trigger; skipping" }
+                    else { Invoke-PrivacyOff -Trigger 'sunshine-lost' }
+                }
+                break
+            }
         }
 
         if ($null -ne $pendingSince -and ((Get-Date) - $pendingSince).TotalSeconds -ge $graceSec) {
