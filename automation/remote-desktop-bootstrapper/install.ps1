@@ -842,11 +842,11 @@ function Restart-SunshineServiceWithUac {
 }
 
 function Register-MonitorRestoreHotkey {
-    param([string]$OffBatPath)
+    param([string]$RestoreBatPath)
     $taskName = "RemoteDesktop-RestoreMonitors"
     $scPath = Join-Path ([Environment]::GetFolderPath('Programs')) "還原實體螢幕 (RemoteDesktop).lnk"
     try {
-        $action    = New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c `"$OffBatPath`""
+        $action    = New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c `"$RestoreBatPath`""
         $trigger   = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
         $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Highest
         $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
@@ -1065,6 +1065,7 @@ function Set-SunshinePrivacyMode {
         $normalCfg     = Join-Path $global:ToolsDir "monitors-normal.cfg"
         $privacyOnBat  = Join-Path $global:ToolsDir "privacy-on.bat"
         $privacyOffBat = Join-Path $global:ToolsDir "privacy-off.bat"
+        $privacyRestoreBat = Join-Path $global:ToolsDir "privacy-restore.bat"
         $privacyCtlDst = Join-Path $global:ToolsDir "privacy-ctl.ps1"
         $privacyCfgDst = Join-Path $global:ToolsDir "privacy-config.json"
         $ahkScript     = Join-Path $global:ToolsDir "right-click-helper.ahk"
@@ -1120,8 +1121,15 @@ function Set-SunshinePrivacyMode {
             "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$privacyCtlDst`" -Action off"
         ) -join "`r`n"
 
+        # Manual restore (hotkey / logon / menu): also restarts Sunshine if a session is still active.
+        $restoreLines = @(
+            '@echo off',
+            "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$privacyCtlDst`" -Action restore"
+        ) -join "`r`n"
+
         Set-Content -Path $privacyOnBat -Value $onLines -Encoding ASCII
         Set-Content -Path $privacyOffBat -Value $offLines -Encoding ASCII
+        Set-Content -Path $privacyRestoreBat -Value $restoreLines -Encoding ASCII
 
         $prepCmds = @(
             @{ do = "`"$privacyOnBat`""; undo = "`"$privacyOffBat`""; elevated = $true }
@@ -1160,7 +1168,7 @@ function Set-SunshinePrivacyMode {
             Write-TuiInfo "已新增「Desktop (Tablet)」卡片 (${tWidth}x${tHeight} 3:2 無黑邊)！"
         }
 
-        Register-MonitorRestoreHotkey -OffBatPath $privacyOffBat
+        Register-MonitorRestoreHotkey -RestoreBatPath $privacyRestoreBat
         Register-PrivacyWatchdogTask -CtlPath $privacyCtlDst -ConfigPath $privacyCfgDst
         if ($tempEnabledVddId) {
             Write-TuiStep "正在將暫時啟用的虛擬螢幕恢復為待機停用狀態..."
@@ -1408,7 +1416,8 @@ function Invoke-DisplayAndPrivacyMenu {
         @{ Key = "3"; Label = "設定遠端右鍵熱鍵 (AutoHotkey)"; Color = "White"; Action = { Set-RemoteRightClickHelper } },
         @{ Key = "4"; Label = "調整虛擬螢幕縮放比例 (%)"; Color = "Cyan"; Action = { Set-VddScaleSetting } },
         @{ Key = "5"; Label = "立即還原實體螢幕 (強制停用虛擬螢幕)"; Color = "Green"; Action = {
-            $offBat = Join-Path $global:ToolsDir "privacy-off.bat"
+            $offBat = Join-Path $global:ToolsDir "privacy-restore.bat"
+            if (-not (Test-Path $offBat)) { $offBat = Join-Path $global:ToolsDir "privacy-off.bat" }
             if (Test-Path $offBat) {
                 Write-TuiStep "正在執行還原腳本：$offBat"
                 if (Test-IsAdministrator) {
