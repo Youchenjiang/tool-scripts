@@ -50,6 +50,7 @@ $cfg = [System.IO.File]::ReadAllText($ConfigPath, $utf8NoBom) | ConvertFrom-Json
 $stateFile  = Join-Path $toolsDir "privacy-state.json"
 $mmExe      = $cfg.mmExe
 $physList   = @($cfg.physList)
+$primaryPhysId = [string]$cfg.primaryPhysId
 
 # One machine-wide lock so on/off/watchdog restores never interleave
 # (e.g. Sunshine undo racing the watchdog, or two restore hotkey paths at once).
@@ -219,8 +220,8 @@ function Set-SessionDisabledPhysical([string[]]$Names) {
     Write-PrivacyState $s
 }
 
-# Physical monitors a restore must enable: the configured physList plus whatever
-# the last session recorded as disabled.
+# Physical monitors a restore must enable: whatever the last session recorded as
+# disabled (Monitor IDs) plus the legacy physList names from older configs.
 function Get-RestoreTargets {
     $s = Read-PrivacyState
     $recorded = if ($s) { @($s.disabledPhys | Where-Object { $_ }) } else { @() }
@@ -267,6 +268,14 @@ function Test-IsVddRow($Row) {
 # adapter/monitor name rather than \\.\DISPLAYn numbers, which can shift.
 function Test-IsVirtualRow($Row) {
     return (($Row.Adapter -match 'Virtual|MttVDD|VDD|IddSample|GameViewer') -or ($Row.'Monitor Name' -match 'Virtual|MttVDD|VDD|IddSample'))
+}
+
+# Stable identity of a monitor. \\.\DISPLAYn names can change (the VDD gets a new
+# one on every enable); the EDID-based Monitor ID does not, and MultiMonitorTool
+# accepts it in every command. Falls back to the name when no ID is reported.
+function Get-MonitorKey($Row) {
+    if ($Row.'Monitor ID') { return [string]$Row.'Monitor ID' }
+    return [string]$Row.Name
 }
 
 function Get-ActivePhysicalRows {
@@ -394,13 +403,13 @@ function Invoke-PrivacyOn {
     $vRow = $rows | Where-Object { $_.Name -eq $targetVdd } | Select-Object -First 1
     $vddActive = [bool]($vRow -and $vRow.Active -eq 'Yes')
     # Turn off every active physical monitor, not only those picked at install time:
-    # monitors attached later and shifted \\.\DISPLAYn numbers are covered too.
-    $activePhys = @($rows | Where-Object { -not (Test-IsVirtualRow $_) -and $_.Active -eq 'Yes' } | ForEach-Object { $_.Name })
-    $toDisable = @(@($physList) + $activePhys | Where-Object { $_ } | Select-Object -Unique)
+    # monitors attached later are covered too. Recorded by Monitor ID.
+    $physRows = @($rows | Where-Object { -not (Test-IsVirtualRow $_) -and $_.Active -eq 'Yes' })
+    $toDisable = @($physRows | ForEach-Object { Get-MonitorKey $_ } | Where-Object { $_ } | Select-Object -Unique)
     if ($vddActive -and $toDisable.Count -gt 0) {
         Set-SessionDisabledPhysical $toDisable
         & $mmExe /disable @toDisable | Out-Null
-        Write-PrivacyLog "Physical monitors disabled: $($toDisable -join ', ')"
+        Write-PrivacyLog "Physical monitors disabled: $(($physRows | ForEach-Object { $_.Name }) -join ', ')"
     } else {
         Write-PrivacyLog "VDD active=$vddActive; physical monitors left enabled" 'WARN'
     }
@@ -430,14 +439,18 @@ function Wait-PhysicalActive([int]$TimeoutMs = 6000) {
 function Set-PhysicalPrimary([object[]]$Active = $null) {
     $active = if ($Active) { @($Active) } else { @(Get-ActivePhysicalRows) }
     if ($active.Count -eq 0) { return }
-    $wanted = @($active | Where-Object { $cfg.primaryPhys -and $_.Name -eq $cfg.primaryPhys })
+    # primaryPhysId (Monitor ID) wins; primaryPhys (a DISPLAYn name) is the legacy setting.
+    $wanted = @($active | Where-Object {
+        ($primaryPhysId -and $_.'Monitor ID' -eq $primaryPhysId) -or
+        (-not $primaryPhysId -and $cfg.primaryPhys -and $_.Name -eq $cfg.primaryPhys)
+    })
     if ($wanted.Count -gt 0) {
         if ($wanted[0].Primary -eq 'Yes') { return }
-        $target = $wanted[0].Name
+        $target = Get-MonitorKey $wanted[0]
     } else {
         # Configured primary is not active: any physical primary will do.
         if (@($active | Where-Object { $_.Primary -eq 'Yes' }).Count -gt 0) { return }
-        $target = $active[0].Name
+        $target = Get-MonitorKey $active[0]
     }
     Invoke-Safely "SetPrimary $target" { & $mmExe /SetPrimary $target | Out-Null }
     Start-Sleep -Milliseconds 200
