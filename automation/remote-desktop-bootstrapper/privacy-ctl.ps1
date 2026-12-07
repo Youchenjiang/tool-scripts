@@ -441,6 +441,14 @@ function Invoke-PrivacyOn {
         & $mmExe /enable $targetVdd | Out-Null
         Start-Sleep -Milliseconds 200
         $freshlyEnabled = $true
+        # A re-attached VDD usually keeps its resolution and scale; one query is
+        # cheaper than re-applying both blindly.
+        $reRow = @(Get-MonitorRows) | Where-Object { $_.Name -eq $targetVdd } | Select-Object -First 1
+        if ($reRow -and $reRow.Active -eq 'Yes') {
+            $vddRow = $reRow
+            $freshlyEnabled = $false
+            Write-PrivacyLog "VDD attached ($($vddRow.Resolution), scale: $($vddRow.'Current Scale'), primary: $($vddRow.Primary))"
+        }
     }
     if ($freshlyEnabled -or -not (Test-RowResolution $vddRow $targetW $targetH)) {
         & $mmExe /SetMonitors "Name=$targetVdd Width=$targetW Height=$targetH DisplayFrequency=60" | Out-Null
