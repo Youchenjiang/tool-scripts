@@ -460,6 +460,22 @@ function Invoke-SunshineRestart {
 function Invoke-PrivacyOff {
     param([switch]$RestartSunshine, [string]$Trigger = 'undo')
 
+    # Sunshine runs undo when its session ends, which also happens right after a
+    # watchdog or hotkey restore restarted it. Skip that redundant second restore.
+    if ($Trigger -eq 'undo') {
+        $s = Read-PrivacyState
+        if ($s -and -not $s.active -and $s.lastRestoreUtc) {
+            try {
+                $last = [datetime]::Parse($s.lastRestoreUtc, $null, [System.Globalization.DateTimeStyles]::RoundtripKind)
+                $age = ((Get-Date).ToUniversalTime() - $last.ToUniversalTime()).TotalSeconds
+                if ($age -ge 0 -and $age -lt 60) {
+                    Write-PrivacyLog "Undo skipped: already restored by $($s.lastRestoreBy) $([int]$age)s ago"
+                    return
+                }
+            } catch { }
+        }
+    }
+
     Write-PrivacyLog "Privacy off by $Trigger (restart Sunshine: $([bool]$RestartSunshine))"
     Close-PrivacySession $Trigger | Out-Null
     Invoke-DisplayRestore | Out-Null
