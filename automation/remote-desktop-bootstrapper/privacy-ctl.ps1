@@ -316,14 +316,19 @@ function Get-ActivePhysicalRows {
     return @(Get-MonitorRows | Where-Object { -not (Test-IsVirtualRow $_) -and $_.Active -eq 'Yes' })
 }
 
-function Find-VddName {
+function Find-VddRow {
     param([int]$Attempts = 20)
     for ($i = 0; $i -lt $Attempts; $i++) {
         Start-Sleep -Milliseconds 500
         $vRow = @(Get-MonitorRows) | Where-Object { Test-IsVddRow $_ } | Select-Object -First 1
-        if ($vRow -and $vRow.Name) { return $vRow.Name }
+        if ($vRow -and $vRow.Name) { return $vRow }
     }
-    return ""
+    return $null
+}
+
+function Test-RowResolution($Row, [int]$W, [int]$H) {
+    $n = [regex]::Matches([string]$Row.Resolution, '\d+')
+    return ($n.Count -ge 2 -and [int]$n[0].Value -eq $W -and [int]$n[1].Value -eq $H)
 }
 
 function Stop-RemoteAhkHelper {
@@ -414,27 +419,39 @@ function Invoke-PrivacyOn {
         Write-PrivacyLog "pnputil /enable-device exit $LASTEXITCODE"
     }
 
-    $targetVdd = Find-VddName
-    if (-not $targetVdd) {
+    $vddRow = Find-VddRow
+    if ($vddRow) {
+        $targetVdd = $vddRow.Name
+        Write-PrivacyLog "VDD detected as $targetVdd (active: $($vddRow.Active), $($vddRow.Resolution), scale: $($vddRow.'Current Scale'))"
+    } else {
         $targetVdd = $cfg.fallbackVdd
         Write-PrivacyLog "VDD not detected; using fallback $targetVdd" 'WARN'
-    } else {
-        Write-PrivacyLog "VDD detected as $targetVdd"
     }
 
-    & $mmExe /enable $targetVdd | Out-Null
-    Start-Sleep -Milliseconds 400
-    & $mmExe /SetMonitors "Name=$targetVdd Width=$targetW Height=$targetH DisplayFrequency=60" | Out-Null
-    Start-Sleep -Milliseconds 400
-    & $mmExe /SetPrimary $targetVdd | Out-Null
-    Start-Sleep -Milliseconds 400
-    if ($targetS -gt 0) {
+    # Each MultiMonitorTool call takes about a second, so skip settings that are
+    # already in effect. MultiMonitorTool applies a change before it exits.
+    $freshlyEnabled = $false
+    if (-not $vddRow -or $vddRow.Active -ne 'Yes') {
+        & $mmExe /enable $targetVdd | Out-Null
+        Start-Sleep -Milliseconds 200
+        $freshlyEnabled = $true
+    }
+    if ($freshlyEnabled -or $vddRow.Primary -ne 'Yes' -or -not (Test-RowResolution $vddRow $targetW $targetH)) {
+        & $mmExe /SetMonitors "Name=$targetVdd Primary=1 Width=$targetW Height=$targetH DisplayFrequency=60" | Out-Null
+        Start-Sleep -Milliseconds 200
+    }
+    if ($targetS -gt 0 -and ($freshlyEnabled -or (([string]$vddRow.'Current Scale') -replace '\D', '') -ne "$targetS")) {
         & $mmExe /SetScale $targetVdd $targetS | Out-Null
-        Start-Sleep -Milliseconds 400
+        Start-Sleep -Milliseconds 200
     }
 
     $rows = @(Get-MonitorRows)
     $vRow = $rows | Where-Object { $_.Name -eq $targetVdd } | Select-Object -First 1
+    if ($vRow -and $vRow.Active -eq 'Yes' -and $vRow.Primary -ne 'Yes') {
+        # SetMonitors Primary=1 did not take; fall back to the explicit command.
+        & $mmExe /SetPrimary $targetVdd | Out-Null
+        Write-PrivacyLog "VDD was not primary after SetMonitors; used SetPrimary" 'WARN'
+    }
     $vddActive = [bool]($vRow -and $vRow.Active -eq 'Yes')
     # Monitors chosen by physMode (default: every active physical monitor, including
     # ones attached after setup). Recorded by Monitor ID.
