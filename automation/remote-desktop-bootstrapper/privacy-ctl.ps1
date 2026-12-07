@@ -228,10 +228,14 @@ function Set-SessionDisabledPhysical([string[]]$Names) {
 
 # Physical monitors a restore must enable: whatever the last session recorded as
 # disabled (Monitor IDs) plus the legacy physList names from older configs.
-function Get-RestoreTargets {
+function Get-RecordedDisabledPhysical {
     $s = Read-PrivacyState
-    $recorded = if ($s) { @($s.disabledPhys | Where-Object { $_ }) } else { @() }
-    return @(@($physList) + $recorded | Where-Object { $_ } | Select-Object -Unique)
+    if ($s) { return @($s.disabledPhys | Where-Object { $_ }) }
+    return @()
+}
+
+function Get-RestoreTargets {
+    return @(@($physList) + @(Get-RecordedDisabledPhysical) | Where-Object { $_ } | Select-Object -Unique)
 }
 
 # True only when the state is readable and no longer belongs to $SessionId.
@@ -494,15 +498,24 @@ function Disable-Vdd {
     Write-PrivacyLog "VDD still active 4s after disabling" 'WARN'
 }
 
-function Test-DisplayRestored {
+# A physical monitor is active and primary, and every monitor in $Required
+# (Monitor IDs / names the session turned off) is active again.
+function Test-DisplayRestored([string[]]$Required = @()) {
     $phys = @(Get-ActivePhysicalRows)
-    return ($phys.Count -gt 0 -and @($phys | Where-Object { $_.Primary -eq 'Yes' }).Count -gt 0)
+    if ($phys.Count -eq 0 -or @($phys | Where-Object { $_.Primary -eq 'Yes' }).Count -eq 0) { return $false }
+    $activeKeys = @($phys | ForEach-Object { Get-MonitorKey $_; $_.Name })
+    $missing = @($Required | Where-Object { $_ -and $activeKeys -notcontains $_ })
+    if ($missing.Count -gt 0) {
+        $script:restoreMissing = $missing
+        return $false
+    }
+    return $true
 }
 
-function Wait-DisplayRestored([int]$TimeoutMs = 3000) {
+function Wait-DisplayRestored([int]$TimeoutMs = 3000, [string[]]$Required = @()) {
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     do {
-        if (Test-DisplayRestored) { return $true }
+        if (Test-DisplayRestored $Required) { return $true }
         Start-Sleep -Milliseconds 300
     } while ($sw.ElapsedMilliseconds -lt $TimeoutMs)
     return $false
@@ -513,6 +526,7 @@ function Wait-DisplayRestored([int]$TimeoutMs = 3000) {
 function Invoke-DisplayRestore {
     Invoke-Safely "stop AHK helper" { Stop-RemoteAhkHelper }
 
+    $required = @(Get-RecordedDisabledPhysical)
     $targets = @(Get-RestoreTargets)
     if ($targets.Count -gt 0) { Invoke-Safely "enable physical monitors" { & $mmExe /enable @targets | Out-Null } }
     Invoke-Safely "DisplaySwitch /extend" { & DisplaySwitch.exe /extend | Out-Null }
@@ -529,16 +543,18 @@ function Invoke-DisplayRestore {
     if ($cfg.normalCfg -and (Test-Path $cfg.normalCfg)) {
         Invoke-Safely "LoadConfig" { & $mmExe /LoadConfig "$($cfg.normalCfg)" | Out-Null }
     }
-    if (Wait-DisplayRestored 3000) {
+    $script:restoreMissing = @()
+    if (Wait-DisplayRestored 3000 $required) {
         Write-PrivacyLog "Display layout restored"
         return $true
     }
 
-    Write-PrivacyLog "Layout check failed after restore; applying fallback" 'WARN'
+    # e.g. a monitors-normal.cfg saved while a monitor was off turns it off again.
+    Write-PrivacyLog "Layout check failed after restore (still off: $($script:restoreMissing -join ', ')); applying fallback" 'WARN'
     if ($targets.Count -gt 0) { Invoke-Safely "enable physical monitors" { & $mmExe /enable @targets | Out-Null } }
     Invoke-Safely "DisplaySwitch /extend" { & DisplaySwitch.exe /extend | Out-Null }
     Set-PhysicalPrimary @(Wait-PhysicalActive 3000)
-    $ok = Wait-DisplayRestored 3000
+    $ok = Wait-DisplayRestored 3000 $required
     Write-PrivacyLog "Fallback restore result: $ok" $(if ($ok) { 'INFO' } else { 'ERROR' })
     return $ok
 }
