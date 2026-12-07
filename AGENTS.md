@@ -17,17 +17,18 @@ Before performing any tool call, categorize the intended action into one of four
 - **Tier 2 (Local edit)**:
   - Modify or create files only when explicitly requested by the user.
   - *Status*: Allowed for the requested scope. **Does NOT imply permission to commit, push, or publish**.
-- **Tier 3 (Branch Mutation / Remote Feature Push)**:
-  - Branch creation/switching, commit, push/force-push on a feature branch, tag modification, PR creation.
-  - *Status*: **Requires explicit authorization from the user** in the current conversation turn (or explicit session blanket permission for feature-branch commits and pushes).
-- **Tier 4 (Core Baseline Merger - PR Merge to Main / Protected Branches)**:
-  - Executing `gh pr merge`, GitHub API merge endpoints, or direct git merge into `main` / `master` / release branches.
-  - *Status*: **ABSOLUTELY FORBIDDEN FOR AGENTS (Human-Only Authority)**. The agent is NEVER permitted to merge a PR. Even if all CI checks, security scans, and reviews pass 100%, the agent must only report status and wait for the human maintainer to manually review and merge.
+- **Tier 3 (Trunk Commit & Push)**:
+  - Commit on `main`, push to `origin/main`, tag creation or modification.
+  - This repository is trunk-based: work directly on `main`. Do NOT create feature branches, worktrees or Pull Requests unless the user explicitly asks for them.
+  - *Status*: **Requires explicit authorization from the user** in the current conversation turn (or explicit session blanket permission). Commit and push are authorized separately.
+- **Tier 4 (History Rewrite & Destructive Remote Operations)**:
+  - `git push --force` / `-f`, rewriting or rebasing commits that are already on `origin/main`, deleting remote branches or tags.
+  - *Status*: **ABSOLUTELY FORBIDDEN FOR AGENTS (Human-Only Authority)**. Report the situation and let the human maintainer decide.
 
 ### 2. Scope Non-Transitivity & Granularity Boundary
 - Authorization for operation A never extends to operation B.
-- **Commit & Push ≠ PR Merge**: A user stating *"commit/push 不用跟我確認"* (no need to confirm commits and pushes) applies **STRICTLY AND ONLY to feature-branch git commits and pushes**. It **NEVER** grants permission to merge a Pull Request into `main`!
-- Merging a PR into `main` alters the production baseline and can only be executed by human decision.
+- **Commit ≠ Push**: A user stating *"commit 不用跟我確認"* covers local commits on `main` only. Pushing to `origin/main` needs its own authorization (or an explicit *"commit/push 不用跟我確認"*).
+- **Stray branches**: If work ended up on a branch other than `main`, report it. Landing it on `main` with `git merge --ff-only` is a Tier 3 action that needs explicit authorization; anything that is not a fast-forward goes back to the user.
 - If an authorized operation fails and a different operation is needed, report the failure evidence and stop. Never expand authorization autonomously.
 - If the user revokes or objects to an action, stop immediately. Never execute autonomous "cleanup" (such as deleting branches or force-pushing) without separate explicit authorization.
 
@@ -147,12 +148,12 @@ or
   - Body must be a numbered list in English explaining technical rationale.
 
 ### 4. Separation of Concerns & Anti-Free-Riding Rule
-- **Four Functional Tiers**:
-  - **Tier 1 (Purpose & Specifications)**: `SPECIFICATION.md`, ADRs, architecture diagrams, schemas.
-  - **Tier 2 (Feature & Implementation)**: Source code, scripts, modules, test suites.
-  - **Tier 3 (Context & Navigation)**: `README.md`, `README.zh-TW.md`, documentation catalogs, changelogs.
-  - **Tier 4 (Governance & Session Memory)**: `MEMORY.md`, `.agent/*` rules.
-- **Strict Anti-Free-Riding**: NEVER bundle Tier 4 governance/memory updates into Tier 2 feature/implementation commits. If a feature commit is reverted, project governance and session memory must remain intact.
+- **Four Change Categories** (file categories for commit separation; unrelated to the authorization tiers above):
+  - **Category A (Purpose & Specifications)**: `SPECIFICATION.md`, ADRs, architecture diagrams, schemas.
+  - **Category B (Feature & Implementation)**: Source code, scripts, modules, test suites.
+  - **Category C (Context & Navigation)**: `README.md`, `README.zh-TW.md`, documentation catalogs, changelogs.
+  - **Category D (Governance & Session Memory)**: `MEMORY.md`, `.agent/*` rules.
+- **Strict Anti-Free-Riding**: NEVER bundle Category D governance/memory updates into Category B feature/implementation commits. If a feature commit is reverted, project governance and session memory must remain intact.
 
 ### 5. Push Safety & Prohibitions
 - **Verify Before Push**: Always run local tests and lint checks before pushing to `origin/main`.
