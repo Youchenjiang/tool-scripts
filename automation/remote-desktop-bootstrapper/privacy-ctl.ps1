@@ -525,12 +525,18 @@ function Invoke-PrivacyOn {
     # already in effect. MultiMonitorTool applies a change before it exits.
     $freshlyEnabled = $false
     if (-not $vddRow -or $vddRow.Active -ne 'Yes') {
-        & $mmExe /enable $targetVdd | Out-Null
+        # Attach directly at the target mode: /enable alone brings a detached VDD back
+        # at the driver default (800x600), which then needed a second resolution change.
+        & $mmExe /SetMonitors "Name=$targetVdd Width=$targetW Height=$targetH DisplayFrequency=60" | Out-Null
         Start-Sleep -Milliseconds 200
-        $freshlyEnabled = $true
-        # A re-attached VDD usually keeps its resolution and scale; one query is
-        # cheaper than re-applying both blindly.
         $reRow = @(Get-MonitorRows) | Where-Object { $_.Name -eq $targetVdd } | Select-Object -First 1
+        if (-not $reRow -or $reRow.Active -ne 'Yes') {
+            Write-PrivacyLog "SetMonitors did not attach the VDD; falling back to /enable" 'WARN'
+            & $mmExe /enable $targetVdd | Out-Null
+            Start-Sleep -Milliseconds 200
+            $reRow = @(Get-MonitorRows) | Where-Object { $_.Name -eq $targetVdd } | Select-Object -First 1
+        }
+        $freshlyEnabled = $true
         if ($reRow -and $reRow.Active -eq 'Yes') {
             $vddRow = $reRow
             $freshlyEnabled = $false
