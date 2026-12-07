@@ -236,3 +236,21 @@ P1 的修法是「最後出現的事件為準」並保留跨段殘行。P7 的�
 ## 9. 這次不處理
 - 改成依 Adapter 動態找出實體螢幕來 `/enable`、`/disable`。目前的驗證已改用 Adapter 判定；但 physList 依賴 `\\.\DISPLAYn` 編號，若重插螢幕後編號改變仍可能失準，等觀察到再處理。
 - privacy-on 其他邏輯（解析度、縮放流程）。
+
+---
+
+## 10. 獨立審查後的修正（2026-12-07）
+
+由沒參與實作的 agent 唯讀審查後，修正以下問題（各一個 commit）：
+
+| 編號 | 問題 | 修正 |
+|---|---|---|
+| N1（高） | `File.Replace(..., $null)`：PowerShell 把 `$null` 轉成空字串，狀態檔第一次之後就寫不進去，P2、P6、E2、AC1、AC6 實際失效 | 改傳 `[NullString]::Value` |
+| N2（中） | watchdog 從自己啟動時的 log 結尾讀起，privacy-on 執行期間的斷線會漏掉 | 開 session 時記錄 log 長度，watchdog 從那裡讀起 |
+| N3（中） | 鎖外重啟 Sunshine，加上排程 StopExisting，可能在重啟途中結束 watchdog，或踢掉剛重連的 session | 排程改為 Parallel；重啟前若已有新 session 就略過（ADR-0001 第 5 節） |
+| N4（中） | 最外層 try 讓任一步驟的例外中止整個還原 | 每個還原步驟以 `Invoke-Safely` 執行並記錄錯誤 |
+| L1（低） | 手動還原沒檢查服務狀態，使用者停掉的 Sunshine 會被重新啟動 | 服務為 Running 才重啟 |
+| L4（低） | 同一個工作階段殘留的內嵌內容蓋過開發版 | 腳本旁有 sidecar 時優先使用 sidecar |
+
+接受不修：排程在使用者未登入時不會執行（推測，與串流桌面的前提一致）、升級當下舊 watchdog 可能多觸發一次、熱鍵同時觸發時畫面還原兩次（AC6 允許）、還原失敗時 session 仍標記為已關閉（僅記錄 log）。
+
