@@ -127,7 +127,9 @@ function Write-PrivacyState($State) {
     for ($i = 0; $i -lt 5; $i++) {
         try {
             [System.IO.File]::WriteAllText($tmp, ($State | ConvertTo-Json -Depth 3), $utf8NoBom)
-            if (Test-Path $stateFile) { [System.IO.File]::Replace($tmp, $stateFile, $null) }
+            # PowerShell turns $null into '' for .NET string parameters, which File.Replace
+            # rejects as a backup path; NullString passes a real null (= no backup).
+            if (Test-Path $stateFile) { [System.IO.File]::Replace($tmp, $stateFile, [System.Management.Automation.Language.NullString]::Value) }
             else { [System.IO.File]::Move($tmp, $stateFile) }
             return
         } catch {
