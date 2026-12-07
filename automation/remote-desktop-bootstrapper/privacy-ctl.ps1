@@ -302,20 +302,40 @@ function Invoke-PrivacyOff {
     Write-PrivacyLog "Privacy off finished"
 }
 
+# Returns @{ Text = <new text since offset>; Reset = <log was recreated> }.
 function Read-LogTailFromOffset([string]$path, [ref]$offset) {
-    if (-not (Test-Path $path)) { return "" }
+    $result = @{ Text = ""; Reset = $false }
+    if (-not $path -or -not (Test-Path $path)) { return $result }
     $fs = [System.IO.File]::Open($path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
     try {
-        if ($fs.Length -lt $offset.Value) { $offset.Value = 0 }
-        if ($fs.Length -eq $offset.Value) { return "" }
+        if ($fs.Length -lt $offset.Value) { $offset.Value = 0; $result.Reset = $true }
+        if ($fs.Length -eq $offset.Value) { return $result }
         $fs.Seek($offset.Value, [System.IO.SeekOrigin]::Begin) | Out-Null
         $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8)
-        $text = $sr.ReadToEnd()
+        $result.Text = $sr.ReadToEnd()
         $offset.Value = $fs.Position
-        return $text
+        return $result
     } finally {
         $fs.Close()
     }
+}
+
+$disconnectPattern = 'CLIENT DISCONNECTED|Ping Timeout|Async encoder teardown complete'
+$reconnectPattern  = 'CLIENT CONNECTED|Creating encoder|Desktop resolution'
+
+# 'disconnected', 'connected' or '' -- decided by whichever event appears LAST in
+# the text, so a disconnect followed by a reconnect in the same read counts as
+# connected.
+function Get-LastSessionEvent([string]$Text) {
+    if (-not $Text) { return '' }
+    $opt = [System.Text.RegularExpressions.RegexOptions]::IgnoreCase
+    $d = [regex]::Matches($Text, $disconnectPattern, $opt)
+    $c = [regex]::Matches($Text, $reconnectPattern, $opt)
+    $dLast = if ($d.Count -gt 0) { $d[$d.Count - 1].Index } else { -1 }
+    $cLast = if ($c.Count -gt 0) { $c[$c.Count - 1].Index } else { -1 }
+    if ($dLast -lt 0 -and $cLast -lt 0) { return '' }
+    if ($dLast -gt $cLast) { return 'disconnected' }
+    return 'connected'
 }
 
 function Invoke-PrivacyWatchdog {
@@ -342,14 +362,15 @@ public class RestoreHotkey {
 
     $logPath = $cfg.sunshineLog
     $graceSec = if ($cfg.graceSeconds -gt 0) { [int]$cfg.graceSeconds } else { 3 }
-    $graceTicks = $graceSec * 4
 
     [long]$offset = 0
     if ($logPath -and (Test-Path $logPath)) { $offset = (Get-Item $logPath).Length }
+    $carry = ""
+    $pendingSince = $null
 
     Write-PrivacyLog "Watchdog started for session $sessionId (grace ${graceSec}s, log $logPath)"
     $tick = 0
-    while (-not (Test-SessionClosed $sessionId)) {
+    while ($true) {
         Start-Sleep -Milliseconds 250
         if (Test-SessionClosed $sessionId) { break }
         if ([RestoreHotkey]::IsPressed()) {
@@ -358,41 +379,43 @@ public class RestoreHotkey {
             break
         }
         $tick++
-        if ($tick -lt 8) { continue }
-        $tick = 0
-        $chunk = Read-LogTailFromOffset $logPath ([ref]$offset)
-        if ($chunk -match 'CLIENT DISCONNECTED|Ping Timeout|Async encoder teardown complete') {
+        if (($tick % 4) -ne 0) { continue }
+
+        # Once per second: consume new log lines. Only complete lines are matched;
+        # a trailing partial line is carried over to the next read.
+        $read = Read-LogTailFromOffset $logPath ([ref]$offset)
+        if ($read.Reset) {
+            $carry = ""
+            Write-PrivacyLog "Sunshine log was recreated; reading from the start"
+        }
+        $text = $carry + $read.Text
+        $nl = $text.LastIndexOf("`n")
+        if ($nl -ge 0) {
+            $complete = $text.Substring(0, $nl + 1)
+            $carry = $text.Substring($nl + 1)
+        } else {
+            $complete = ""
+            $carry = $text
+        }
+        if ($carry.Length -gt 65536) { $carry = "" }
+
+        $ev = Get-LastSessionEvent $complete
+        if ($ev -eq 'disconnected' -and $null -eq $pendingSince) {
+            $pendingSince = Get-Date
             Write-PrivacyLog "Disconnect detected; waiting ${graceSec}s for reconnect"
-            $reconnected = $false
-            $stopAfter = $false
-            for ($i = 0; $i -lt $graceTicks; $i++) {
-                Start-Sleep -Milliseconds 250
-                if (Test-SessionClosed $sessionId) { $reconnected = $true; break }
-                if ([RestoreHotkey]::IsPressed()) {
-                    Write-PrivacyLog "Restore hotkey pressed during grace period"
-                    Invoke-WithPrivacyLock { Invoke-PrivacyOff -RestartSunshine -Trigger 'hotkey' }
-                    $reconnected = $true
-                    $stopAfter = $true
-                    break
-                }
-                if (($i % 4) -eq 3) {
-                    $more = Read-LogTailFromOffset $logPath ([ref]$offset)
-                    if ($more -match 'Desktop resolution|Creating encoder|CLIENT CONNECTED') {
-                        Write-PrivacyLog "Reconnect detected; restore cancelled"
-                        $reconnected = $true; break
-                    }
-                }
+        } elseif ($ev -eq 'connected' -and $null -ne $pendingSince) {
+            $pendingSince = $null
+            Write-PrivacyLog "Reconnect detected; restore cancelled"
+        }
+
+        if ($null -ne $pendingSince -and ((Get-Date) - $pendingSince).TotalSeconds -ge $graceSec) {
+            Write-PrivacyLog "No reconnect within grace period"
+            Invoke-WithPrivacyLock {
+                # Sunshine undo may have restored while we waited for the lock.
+                if (Test-SessionClosed $sessionId) { Write-PrivacyLog "Already restored by another trigger; skipping" }
+                else { Invoke-PrivacyOff -RestartSunshine -Trigger 'watchdog' }
             }
-            if ($stopAfter) { break }
-            if (-not $reconnected -and -not (Test-SessionClosed $sessionId)) {
-                Write-PrivacyLog "No reconnect within grace period"
-                Invoke-WithPrivacyLock {
-                    # Sunshine undo may have restored while we waited for the lock.
-                    if (Test-SessionClosed $sessionId) { Write-PrivacyLog "Already restored by another trigger; skipping" }
-                    else { Invoke-PrivacyOff -RestartSunshine -Trigger 'watchdog' }
-                }
-                break
-            }
+            break
         }
     }
     Write-PrivacyLog "Watchdog exited"
