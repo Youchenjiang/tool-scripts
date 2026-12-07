@@ -407,7 +407,8 @@ function Remove-VirtualFromLayoutFile([string]$Path, [string[]]$VirtualKeys) {
 }
 
 # Save the current layout as monitors-normal.cfg, the layout restores replay.
-# Requires every connected physical monitor on and a physical primary.
+# Requires every connected physical monitor on and a physical primary (positions
+# cannot be validated, which is why this no longer runs on every connection).
 function Save-NormalLayout([string]$Reason) {
     if (-not $cfg.normalCfg) { return $false }
     $rows = @(Get-MonitorRows)
@@ -436,6 +437,48 @@ function Save-NormalLayout([string]$Reason) {
     return $true
 }
 
+# Monitor IDs that are switched on (Width > 0) in a saved layout file.
+function Get-LayoutFileMonitorIds([string]$Path) {
+    $ids = @()
+    $id = $null
+    $w = 0
+    foreach ($line in [System.IO.File]::ReadAllLines($Path)) {
+        if ($line -match '^\[') {
+            if ($id -and $w -gt 0) { $ids += $id }
+            $id = $null
+            $w = 0
+        } elseif ($line -match '^MonitorID=(.*)$') {
+            $id = $Matches[1].Trim()
+        } elseif ($line -match '^Width=(\d+)') {
+            $w = [int]$Matches[1]
+        }
+    }
+    if ($id -and $w -gt 0) { $ids += $id }
+    return $ids
+}
+
+# Called by privacy-on before it touches any display. Keeps the saved layout as
+# long as the same physical monitors are connected, so a layout that drifted once
+# is never promoted to "normal"; saves automatically only when monitors were added,
+# removed or replaced. Use -Action save-layout after rearranging monitors.
+function Save-NormalLayoutIfMonitorsChanged {
+    if (-not $cfg.normalCfg) { return }
+    if (Test-Path $cfg.normalCfg) {
+        $rows = @(Get-MonitorRows)
+        $virtualKeys = @($rows | Where-Object { Test-IsVirtualRow $_ } | ForEach-Object { Get-MonitorKey $_ })
+        $now = @($rows | Where-Object { -not (Test-IsVirtualRow $_) -and $_.Disconnected -ne 'Yes' } |
+            ForEach-Object { Get-MonitorKey $_ } | Sort-Object -Unique)
+        $saved = @(Get-LayoutFileMonitorIds $cfg.normalCfg |
+            Where-Object { $_ -notmatch 'MTT1337' -and $virtualKeys -notcontains $_ } | Sort-Object -Unique)
+        if (($now -join '|') -eq ($saved -join '|')) {
+            Write-PrivacyLog "Monitor set unchanged; keeping saved layout"
+            return
+        }
+        Write-PrivacyLog "Monitor set changed (saved: $($saved.Count), connected: $($now.Count))"
+    }
+    Save-NormalLayout 'monitor set changed' | Out-Null
+}
+
 # Run the watchdog from Task Scheduler so it lives outside Sunshine's process
 # tree: it must survive Sunshine stopping or crashing, and be able to restart
 # the service without being terminated along with it. The task is registered
@@ -462,7 +505,7 @@ function Invoke-PrivacyOn {
 
     Write-PrivacyLog "Privacy on (target ${targetW}x${targetH}, scale $targetS)"
     Remove-LegacyPrivacyFiles
-    Save-NormalLayout 'privacy-on' | Out-Null
+    Save-NormalLayoutIfMonitorsChanged
     Open-PrivacySession | Out-Null
     if ($cfg.vddPnpId) {
         & pnputil /enable-device "$($cfg.vddPnpId)" | Out-Null
