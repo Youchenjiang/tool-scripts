@@ -29,5 +29,5 @@
 - privacy-ctl.ps1 must stay pure ASCII: it is run by Windows PowerShell 5.1 without a BOM.
 - Privacy watchdog runs from the `RemoteDesktop-PrivacyWatchdog` scheduled task (outside Sunshine's process tree); state in `privacy-state.json`, log in `privacy-ctl.log`.
 - Commits are atomic per purpose; governance files (MEMORY.md) are committed separately from code.
-- This repo is direct-push: commit on `main`, no feature branches (core.md Tier 3 wording about feature branches does not apply here).
+- This repo is direct-push: commit on `main`, no feature branches. Scaffold v6.2.0 made core.md's authorization gate flow-aware (`<!-- flow:... -->` blocks rendered by scaffold_engine), so AGENTS.md now says so; landing a stray branch via `git merge --ff-only` is a Tier 3 action needing explicit authorization.
 - PowerShell passes `$null` to .NET string parameters as `''`; use `[System.Management.Automation.Language.NullString]::Value` (e.g. File.Replace backup path).
