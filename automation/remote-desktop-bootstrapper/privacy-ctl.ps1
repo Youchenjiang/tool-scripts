@@ -436,8 +436,13 @@ function Invoke-PrivacyOn {
         Start-Sleep -Milliseconds 200
         $freshlyEnabled = $true
     }
-    if ($freshlyEnabled -or $vddRow.Primary -ne 'Yes' -or -not (Test-RowResolution $vddRow $targetW $targetH)) {
-        & $mmExe /SetMonitors "Name=$targetVdd Primary=1 Width=$targetW Height=$targetH DisplayFrequency=60" | Out-Null
+    if ($freshlyEnabled -or -not (Test-RowResolution $vddRow $targetW $targetH)) {
+        & $mmExe /SetMonitors "Name=$targetVdd Width=$targetW Height=$targetH DisplayFrequency=60" | Out-Null
+        Start-Sleep -Milliseconds 200
+    }
+    # Primary=1 inside /SetMonitors proved unreliable; /SetPrimary does it in one call.
+    if ($freshlyEnabled -or $vddRow.Primary -ne 'Yes') {
+        & $mmExe /SetPrimary $targetVdd | Out-Null
         Start-Sleep -Milliseconds 200
     }
     if ($targetS -gt 0 -and ($freshlyEnabled -or (([string]$vddRow.'Current Scale') -replace '\D', '') -ne "$targetS")) {
@@ -448,9 +453,8 @@ function Invoke-PrivacyOn {
     $rows = @(Get-MonitorRows)
     $vRow = $rows | Where-Object { $_.Name -eq $targetVdd } | Select-Object -First 1
     if ($vRow -and $vRow.Active -eq 'Yes' -and $vRow.Primary -ne 'Yes') {
-        # SetMonitors Primary=1 did not take; fall back to the explicit command.
         & $mmExe /SetPrimary $targetVdd | Out-Null
-        Write-PrivacyLog "VDD was not primary after SetMonitors; used SetPrimary" 'WARN'
+        Write-PrivacyLog "VDD was still not primary; ran SetPrimary again" 'WARN'
     }
     $vddActive = [bool]($vRow -and $vRow.Active -eq 'Yes')
     # Monitors chosen by physMode (default: every active physical monitor, including
