@@ -29,12 +29,12 @@ or
 
 ### 4. Separation of Concerns & Anti-Free-Riding Rule
 - **Orthogonal Categorization, NOT Fixed Quotas**: Commits must be separated by their technical nature, but PRs are never forced into a fixed number of commits (small PRs can have 1-2 commits, larger PRs can have multiple atomic commits).
-- **Four Functional Tiers**:
-  - **Tier 1 (Purpose & Specifications)**: `SPECIFICATION.md`, ADRs, architecture diagrams, schemas.
-  - **Tier 2 (Feature & Implementation)**: Source code, business logic, CLI scripts, test suites.
-  - **Tier 3 (Context & Navigation)**: `README.md`, `index.md`, documentation catalogs, changelogs.
-  - **Tier 4 (Governance & Session Memory)**: `MEMORY.md`, `docs/HANDOVER.md`, `.agent/*` rules.
-- **Strict Anti-Free-Riding**: NEVER bundle Tier 4 governance/memory updates into Tier 2 feature/implementation commits. If a feature commit is reverted, project governance and session memory must remain intact.
+- **Four Change Categories** (file categories for commit separation; unrelated to the authorization tiers above):
+  - **Category A (Purpose & Specifications)**: `SPECIFICATION.md`, ADRs, architecture diagrams, schemas.
+  - **Category B (Feature & Implementation)**: Source code, business logic, CLI scripts, test suites.
+  - **Category C (Context & Navigation)**: `README.md`, `index.md`, documentation catalogs, changelogs.
+  - **Category D (Governance & Session Memory)**: `MEMORY.md`, `docs/HANDOVER.md`, `.agent/*` rules.
+- **Strict Anti-Free-Riding**: NEVER bundle Category D governance/memory updates into Category B feature/implementation commits. If a feature commit is reverted, project governance and session memory must remain intact.
 
 ### 5. Branch Scope & Naming Discipline
 - **Single Scope Rule**: Every branch must address exactly ONE focused capability or problem.
