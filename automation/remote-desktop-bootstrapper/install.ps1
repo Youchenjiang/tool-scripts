@@ -714,6 +714,7 @@ function Get-FriendlyMonitorList {
                     $isVirtual = ($mName -match "Virtual|MttVDD|VDD|IddSample") -or ($adapter -match "Virtual|MttVDD|VDD|IddSample")
                     $monitors.Add(@{
                         Device    = $r.Name
+                        MonitorId = $(if ($r.'Monitor ID') { [string]$r.'Monitor ID' } else { "" })
                         Label     = $mName
                         Adapter   = $adapter
                         Res       = $res
@@ -733,6 +734,7 @@ function Get-FriendlyMonitorList {
         foreach ($s in [System.Windows.Forms.Screen]::AllScreens) {
             $monitors.Add(@{
                 Device    = $s.DeviceName
+                MonitorId = ""
                 Label     = $(if ($s.Primary) { "主要顯示器" } else { "延伸顯示器" })
                 Adapter   = ""
                 Res       = "$($s.Bounds.Width)x$($s.Bounds.Height)"
