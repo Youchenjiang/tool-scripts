@@ -45,8 +45,7 @@ if (-not (Test-Path $ConfigPath)) {
 }
 $cfg = [System.IO.File]::ReadAllText($ConfigPath, $utf8NoBom) | ConvertFrom-Json
 
-$stopFlag   = Join-Path $toolsDir "privacy-watchdog.stop"
-$pidFile    = Join-Path $toolsDir "privacy-watchdog.pid"
+$stateFile  = Join-Path $toolsDir "privacy-state.json"
 $mmExe      = $cfg.mmExe
 $physList   = @($cfg.physList)
 
@@ -89,6 +88,93 @@ function Exit-PrivacyLock {
 function Invoke-WithPrivacyLock([scriptblock]$Body) {
     Enter-PrivacyLock
     try { & $Body } finally { Exit-PrivacyLock }
+}
+
+# privacy-state.json replaces the old stop flag and PID file. A watchdog only
+# serves the session it was started for and exits by itself once that session
+# is closed or replaced, so no process ever has to be killed by PID.
+function New-PrivacyState {
+    return [pscustomobject]@{ active = $false; sessionId = ''; since = ''; lastRestoreUtc = ''; lastRestoreBy = '' }
+}
+
+# Returns the state, a fresh inactive state when the file does not exist, or
+# $null when the file exists but cannot be read right now.
+function Read-PrivacyState {
+    if (-not (Test-Path $stateFile)) { return New-PrivacyState }
+    for ($i = 0; $i -lt 3; $i++) {
+        try {
+            $s = [System.IO.File]::ReadAllText($stateFile, $utf8NoBom) | ConvertFrom-Json
+            if ($s) { return $s }
+        } catch { }
+        Start-Sleep -Milliseconds 50
+    }
+    return $null
+}
+
+# Atomic replace; retried because a watchdog may be reading the file at that moment.
+function Write-PrivacyState($State) {
+    $tmp = "$stateFile.$PID.tmp"
+    $err = $null
+    for ($i = 0; $i -lt 5; $i++) {
+        try {
+            [System.IO.File]::WriteAllText($tmp, ($State | ConvertTo-Json -Depth 3), $utf8NoBom)
+            if (Test-Path $stateFile) { [System.IO.File]::Replace($tmp, $stateFile, $null) }
+            else { [System.IO.File]::Move($tmp, $stateFile) }
+            return
+        } catch {
+            $err = $_.Exception.Message
+            Start-Sleep -Milliseconds 100
+        }
+    }
+    Write-PrivacyLog "Failed to write state: $err" 'ERROR'
+    Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+}
+
+function Open-PrivacySession {
+    $prev = Read-PrivacyState
+    if (-not $prev) { $prev = New-PrivacyState }
+    $s = [pscustomobject]@{
+        active         = $true
+        sessionId      = [guid]::NewGuid().ToString()
+        since          = (Get-Date).ToString('o')
+        lastRestoreUtc = $prev.lastRestoreUtc
+        lastRestoreBy  = $prev.lastRestoreBy
+    }
+    Write-PrivacyState $s
+    Write-PrivacyLog "Session $($s.sessionId) opened"
+    return $s
+}
+
+# Marks the session closed and returns the state as it was before closing.
+function Close-PrivacySession([string]$By) {
+    $prev = Read-PrivacyState
+    if (-not $prev) { $prev = New-PrivacyState }
+    $s = [pscustomobject]@{
+        active         = $false
+        sessionId      = $prev.sessionId
+        since          = $prev.since
+        lastRestoreUtc = (Get-Date).ToUniversalTime().ToString('o')
+        lastRestoreBy  = $By
+    }
+    Write-PrivacyState $s
+    return $prev
+}
+
+# True only when the state is readable and no longer belongs to $SessionId.
+function Test-SessionClosed([string]$SessionId) {
+    $s = Read-PrivacyState
+    if (-not $s) { return $false }
+    return (-not $s.active -or $s.sessionId -ne $SessionId)
+}
+
+function Remove-LegacyPrivacyFiles {
+    foreach ($name in @("privacy-watchdog.stop", "privacy-watchdog.pid")) {
+        $f = Join-Path $toolsDir $name
+        if (Test-Path $f) {
+            Remove-Item $f -Force -ErrorAction SilentlyContinue
+            Write-PrivacyLog "Removed legacy file $name"
+        }
+    }
 }
 
 # Snapshot of every monitor MultiMonitorTool knows about (one CSV row each).
@@ -139,7 +225,8 @@ function Invoke-PrivacyOn {
     $targetS = if ($Scale -gt 0) { $Scale } else { [int]$cfg.scale }
 
     Write-PrivacyLog "Privacy on (target ${targetW}x${targetH}, scale $targetS)"
-    if (Test-Path $stopFlag) { Remove-Item $stopFlag -Force -ErrorAction SilentlyContinue }
+    Remove-LegacyPrivacyFiles
+    Open-PrivacySession | Out-Null
     if ($cfg.vddPnpId) {
         & pnputil /enable-device "$($cfg.vddPnpId)" | Out-Null
         Write-PrivacyLog "pnputil /enable-device exit $LASTEXITCODE"
@@ -180,10 +267,10 @@ function Invoke-PrivacyOn {
 }
 
 function Invoke-PrivacyOff {
-    param([switch]$RestartSunshine)
+    param([switch]$RestartSunshine, [string]$Trigger = 'undo')
 
-    Write-PrivacyLog "Privacy off (restart Sunshine: $([bool]$RestartSunshine))"
-    [System.IO.File]::WriteAllText($stopFlag, "", $utf8NoBom)
+    Write-PrivacyLog "Privacy off by $Trigger (restart Sunshine: $([bool]$RestartSunshine))"
+    Close-PrivacySession $Trigger | Out-Null
     Stop-RemoteAhkHelper
 
     if ($cfg.vddPnpId) {
@@ -232,13 +319,12 @@ function Read-LogTailFromOffset([string]$path, [ref]$offset) {
 }
 
 function Invoke-PrivacyWatchdog {
-    if (Test-Path $pidFile) {
-        $oldPid = (Get-Content $pidFile -Raw).Trim()
-        if ($oldPid -and $oldPid -ne $PID) {
-            Stop-Process -Id ([int]$oldPid) -Force -ErrorAction SilentlyContinue
-        }
+    $state = Read-PrivacyState
+    if (-not $state -or -not $state.active) {
+        Write-PrivacyLog "No active session; watchdog not needed"
+        return
     }
-    Set-Content -Path $pidFile -Value $PID -Encoding ASCII
+    $sessionId = [string]$state.sessionId
 
     Add-Type -TypeDefinition @'
 using System;
@@ -261,14 +347,14 @@ public class RestoreHotkey {
     [long]$offset = 0
     if ($logPath -and (Test-Path $logPath)) { $offset = (Get-Item $logPath).Length }
 
-    Write-PrivacyLog "Watchdog started (grace ${graceSec}s, log $logPath)"
+    Write-PrivacyLog "Watchdog started for session $sessionId (grace ${graceSec}s, log $logPath)"
     $tick = 0
-    while (-not (Test-Path $stopFlag)) {
+    while (-not (Test-SessionClosed $sessionId)) {
         Start-Sleep -Milliseconds 250
-        if (Test-Path $stopFlag) { break }
+        if (Test-SessionClosed $sessionId) { break }
         if ([RestoreHotkey]::IsPressed()) {
             Write-PrivacyLog "Restore hotkey pressed"
-            Invoke-WithPrivacyLock { Invoke-PrivacyOff -RestartSunshine }
+            Invoke-WithPrivacyLock { Invoke-PrivacyOff -RestartSunshine -Trigger 'hotkey' }
             break
         }
         $tick++
@@ -281,10 +367,10 @@ public class RestoreHotkey {
             $stopAfter = $false
             for ($i = 0; $i -lt $graceTicks; $i++) {
                 Start-Sleep -Milliseconds 250
-                if (Test-Path $stopFlag) { $reconnected = $true; break }
+                if (Test-SessionClosed $sessionId) { $reconnected = $true; break }
                 if ([RestoreHotkey]::IsPressed()) {
                     Write-PrivacyLog "Restore hotkey pressed during grace period"
-                    Invoke-WithPrivacyLock { Invoke-PrivacyOff -RestartSunshine }
+                    Invoke-WithPrivacyLock { Invoke-PrivacyOff -RestartSunshine -Trigger 'hotkey' }
                     $reconnected = $true
                     $stopAfter = $true
                     break
@@ -298,18 +384,17 @@ public class RestoreHotkey {
                 }
             }
             if ($stopAfter) { break }
-            if (-not $reconnected -and -not (Test-Path $stopFlag)) {
+            if (-not $reconnected -and -not (Test-SessionClosed $sessionId)) {
                 Write-PrivacyLog "No reconnect within grace period"
                 Invoke-WithPrivacyLock {
                     # Sunshine undo may have restored while we waited for the lock.
-                    if (Test-Path $stopFlag) { Write-PrivacyLog "Already restored by another trigger; skipping" }
-                    else { Invoke-PrivacyOff -RestartSunshine }
+                    if (Test-SessionClosed $sessionId) { Write-PrivacyLog "Already restored by another trigger; skipping" }
+                    else { Invoke-PrivacyOff -RestartSunshine -Trigger 'watchdog' }
                 }
                 break
             }
         }
     }
-    Remove-Item $pidFile -Force -ErrorAction SilentlyContinue
     Write-PrivacyLog "Watchdog exited"
 }
 
