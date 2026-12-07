@@ -13,7 +13,7 @@
 
 ## 📋 Current Active Tasks
 - Initial project setup completed with archetype 'script-tool'.
-- privacy-ctl hardening (remote-desktop-bootstrapper): implemented on branch `fix/privacy-ctl-hardening` (not pushed). Plan: `docs/plans/2026-12-07-privacy-ctl-hardening.md`; decision: `docs/adr/0001-privacy-watchdog-hosting.md`. Pending: manual Windows test matrix (plan §6) and `ts pack remote-desktop` parse check.
+- privacy-ctl hardening (remote-desktop-bootstrapper): implemented on branch `fix/privacy-ctl-hardening` (not pushed). Plan: `docs/plans/2026-12-07-privacy-ctl-hardening.md`; decision: `docs/adr/0001-privacy-watchdog-hosting.md`. Independent review fixes (N1-N4, L1, L4) committed. Pending: fast-forward `main` to the branch (repo is direct-push; agents may not merge into main), manual Windows test matrix (plan §6) and `ts pack remote-desktop` parse check.
 
 ---
 
@@ -29,3 +29,5 @@
 - privacy-ctl.ps1 must stay pure ASCII: it is run by Windows PowerShell 5.1 without a BOM.
 - Privacy watchdog runs from the `RemoteDesktop-PrivacyWatchdog` scheduled task (outside Sunshine's process tree); state in `privacy-state.json`, log in `privacy-ctl.log`.
 - Commits are atomic per purpose; governance files (MEMORY.md) are committed separately from code.
+- This repo is direct-push: commit on `main`, no feature branches (core.md Tier 3 wording about feature branches does not apply here).
+- PowerShell passes `$null` to .NET string parameters as `''`; use `[System.Management.Automation.Language.NullString]::Value` (e.g. File.Replace backup path).
