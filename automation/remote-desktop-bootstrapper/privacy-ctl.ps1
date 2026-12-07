@@ -48,6 +48,9 @@ if (-not (Test-Path $ConfigPath)) {
 $cfg = [System.IO.File]::ReadAllText($ConfigPath, $utf8NoBom) | ConvertFrom-Json
 
 $stateFile  = Join-Path $toolsDir "privacy-state.json"
+# Written by privacy-on before it waits for the lock: a background undo restore
+# that is still running stops early instead of making the reconnect wait for it.
+$onPendingFile = Join-Path $toolsDir "privacy-on.pending"
 $mmExe      = $cfg.mmExe
 $physList   = @($cfg.physList)
 $primaryPhysId = [string]$cfg.primaryPhysId
@@ -534,6 +537,7 @@ function Wait-DisplayRestored([int]$TimeoutMs = 3000, [string[]]$Required = @())
 # moment with no active display, then verify and fall back if the layout is wrong.
 function Invoke-DisplayRestore {
     Invoke-Safely "stop AHK helper" { Stop-RemoteAhkHelper }
+    if (Test-RestoreCancelled "enabling physical monitors") { return $false }
 
     $required = @(Get-RestoreRequired)
     # Legacy physList names are enabled as well but not required: they may be stale.
@@ -548,8 +552,10 @@ function Invoke-DisplayRestore {
     Write-PrivacyLog "Physical monitors active: $(($active | ForEach-Object { $_.Name }) -join ', ')"
     Set-PhysicalPrimary $active
 
+    if (Test-RestoreCancelled "disabling the VDD") { return $false }
     Disable-Vdd
 
+    if (Test-RestoreCancelled "LoadConfig") { return $false }
     if ($cfg.normalCfg -and (Test-Path $cfg.normalCfg)) {
         Invoke-Safely "LoadConfig" { & $mmExe /LoadConfig "$($cfg.normalCfg)" | Out-Null }
     }
@@ -596,7 +602,25 @@ function Invoke-PrivacyUndo {
 # Detached half of the undo. It waits for the lock, so a reconnect's privacy-on
 # may have run first and opened a new session; that session's displays are
 # already set up, and restoring now would show its screen on the local monitors.
+function Test-OnPending {
+    if (-not (Test-Path $onPendingFile)) { return $false }
+    # Ignore a marker left behind by a privacy-on that died long ago.
+    return (((Get-Date) - (Get-Item $onPendingFile).LastWriteTime).TotalSeconds -lt 120)
+}
+
+# Set only in the background undo restore: stop before the next step when a
+# reconnect is waiting, since privacy-on will set up the displays again anyway.
+$script:cancelOnReconnect = $false
+function Test-RestoreCancelled([string]$NextStep) {
+    if ($script:cancelOnReconnect -and (Test-OnPending)) {
+        Write-PrivacyLog "Reconnect pending; restore stopped before $NextStep"
+        return $true
+    }
+    return $false
+}
+
 function Invoke-PrivacyUndoRestore {
+    $script:cancelOnReconnect = $true
     $s = Read-PrivacyState
     if ($s -and $s.active) {
         Write-PrivacyLog "Session $($s.sessionId) is active again; restore skipped"
@@ -820,7 +844,11 @@ public class RestoreHotkey {
 
 try {
     switch ($Action) {
-        "on"          { Invoke-WithPrivacyLock { Invoke-PrivacyOn } }
+        "on" {
+            try { [System.IO.File]::WriteAllText($onPendingFile, $PID.ToString(), $utf8NoBom) } catch { }
+            try { Invoke-WithPrivacyLock { Invoke-PrivacyOn } }
+            finally { Remove-Item $onPendingFile -Force -ErrorAction SilentlyContinue }
+        }
         "off"         { Invoke-WithPrivacyLock { Invoke-PrivacyUndo } }
         "off-restore" { Invoke-WithPrivacyLock { Invoke-PrivacyUndoRestore } }
         "restore"     { Invoke-WithPrivacyLock { Invoke-PrivacyRestore } }
