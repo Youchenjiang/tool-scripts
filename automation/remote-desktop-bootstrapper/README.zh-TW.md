@@ -26,8 +26,8 @@ irm https://github.com/Youchenjiang/tool-scripts/releases/latest/download/remote
 | 事件 | 行為 |
 |---|---|
 | 用戶端連入 | 啟用 VDD 並設為主螢幕；確認 VDD 已作用後，依設定的模式（見下方）關閉實體螢幕，並記下來供還原使用；透過排程工作 `RemoteDesktop-PrivacyWatchdog` 啟動 watchdog（在 Sunshine 程序樹之外）。 |
-| 正常結束（Ctrl+Alt+Shift+Q / Quit） | Sunshine undo 執行 `privacy-off.bat`：只關閉 session，約 1 秒內就返回，可以馬上重連；畫面在背景還原（如果你已經重連就略過）。不重啟 Sunshine。 |
-| 關閉視窗 / 斷網 | `graceSeconds`（預設 10 秒）內沒有重連就還原畫面，並重啟 SunshineService，確保下次連入會重新進入防窺模式。 |
+| 結束 app（Moonlight 的 app 卡片 → 結束 / Quit） | Sunshine undo 執行 `privacy-off.bat`：只關閉 session，約 1 秒內就返回，可以馬上重連；畫面在背景還原（如果你已經重連就略過）。不重啟 Sunshine。 |
+| 只中斷串流、沒結束 app（Ctrl+Alt+Shift+Q、關閉視窗）/ 斷網 | Sunshine 會讓 session 停在暫停狀態，不會執行 undo。`graceSeconds`（預設 10 秒）內沒有重連就還原畫面，並重啟 SunshineService，確保下次連入會重新進入防窺模式。 |
 | Sunshine 崩潰或停止 | watchdog 約 2 秒內發現程序消失並還原畫面。 |
 | **Ctrl+Alt+Shift+R**（按住約半秒） | 手動還原；若連線仍在進行，也會重啟 Sunshine。有沒有 watchdog 都能用（開始功能表捷徑 → 排程 `RemoteDesktop-RestoreMonitors`）。遠端用戶端送來的按鍵同樣會觸發。 |
 | 登入 Windows | `RemoteDesktop-RestoreMonitors` 自動還原畫面。 |
