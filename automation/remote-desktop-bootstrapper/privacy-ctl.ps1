@@ -85,9 +85,18 @@ function Exit-PrivacyLock {
     }
 }
 
+# Set by Invoke-PrivacyOff; the restart itself runs after the lock is released.
+$script:sunshineRestartPending = $false
+
 function Invoke-WithPrivacyLock([scriptblock]$Body) {
     Enter-PrivacyLock
     try { & $Body } finally { Exit-PrivacyLock }
+    # Stopping Sunshine can make it run its undo command (privacy-off), which waits
+    # for this lock; restarting while holding it would stall until the lock timeout.
+    if ($script:sunshineRestartPending) {
+        $script:sunshineRestartPending = $false
+        Invoke-SunshineRestart
+    }
 }
 
 # privacy-state.json replaces the old stop flag and PID file. A watchdog only
@@ -455,7 +464,7 @@ function Invoke-PrivacyOff {
     Close-PrivacySession $Trigger | Out-Null
     Invoke-DisplayRestore | Out-Null
 
-    if ($RestartSunshine) { Invoke-SunshineRestart }
+    if ($RestartSunshine) { $script:sunshineRestartPending = $true }
     Write-PrivacyLog "Privacy off finished"
 }
 
