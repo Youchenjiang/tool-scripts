@@ -501,7 +501,12 @@ function Invoke-PrivacyRestore {
 function Read-LogTailFromOffset([string]$path, [ref]$offset) {
     $result = @{ Text = ""; Reset = $false }
     if (-not $path -or -not (Test-Path $path)) { return $result }
-    $fs = [System.IO.File]::Open($path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+    # Sunshine may be rotating or recreating its log; a failed read is retried next second.
+    try {
+        $fs = [System.IO.File]::Open($path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+    } catch {
+        return $result
+    }
     try {
         if ($fs.Length -lt $offset.Value) { $offset.Value = 0; $result.Reset = $true }
         if ($fs.Length -eq $offset.Value) { return $result }
@@ -509,6 +514,8 @@ function Read-LogTailFromOffset([string]$path, [ref]$offset) {
         $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8)
         $result.Text = $sr.ReadToEnd()
         $offset.Value = $fs.Position
+        return $result
+    } catch {
         return $result
     } finally {
         $fs.Close()
