@@ -253,6 +253,24 @@ function Start-RemoteAhkHelper {
     }
 }
 
+# Run the watchdog from Task Scheduler so it lives outside Sunshine's process
+# tree: it must survive Sunshine stopping or crashing, and be able to restart
+# the service without being terminated along with it. The task is registered
+# by install.ps1 with MultipleInstances=StopExisting. Older installs without
+# the task fall back to a child process (previous behaviour).
+$watchdogTask = 'RemoteDesktop-PrivacyWatchdog'
+
+function Start-PrivacyWatchdog {
+    & schtasks.exe /run /tn $watchdogTask 2>&1 | Out-Null
+    if ($LASTEXITCODE -eq 0) {
+        Write-PrivacyLog "Watchdog started via scheduled task $watchdogTask"
+        return
+    }
+    Write-PrivacyLog "Scheduled task $watchdogTask unavailable (exit $LASTEXITCODE); starting watchdog as a child process" 'WARN'
+    $selfPath = $PSCommandPath
+    Start-Process -FilePath 'powershell.exe' -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$selfPath`" -Action watchdog -ConfigPath `"$ConfigPath`"" -WindowStyle Hidden
+}
+
 function Invoke-PrivacyOn {
     $targetW = if ($Width -gt 0) { $Width } else { [int]$cfg.width }
     $targetH = if ($Height -gt 0) { $Height } else { [int]$cfg.height }
@@ -296,8 +314,7 @@ function Invoke-PrivacyOn {
 
     Start-RemoteAhkHelper
 
-    $selfPath = $PSCommandPath
-    Start-Process -FilePath 'powershell.exe' -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$selfPath`" -Action watchdog -ConfigPath `"$ConfigPath`"" -WindowStyle Hidden
+    Start-PrivacyWatchdog
 }
 
 function Wait-PhysicalActive([int]$TimeoutMs = 6000) {
