@@ -344,13 +344,13 @@ function Save-NormalLayoutIfHealthy {
     if (-not $cfg.normalCfg) { return }
     $rows = @(Get-MonitorRows)
     $vddActive = @($rows | Where-Object { (Test-IsVddRow $_) -and $_.Active -eq 'Yes' })
-    $phys = @($rows | Where-Object { -not (Test-IsVirtualRow $_) -and $_.Active -eq 'Yes' })
+    # Every connected physical monitor must be on: counting only how many are on let a
+    # layout with one monitor still off pass, and the next restore replayed it.
+    $connected = @($rows | Where-Object { -not (Test-IsVirtualRow $_) -and $_.Disconnected -ne 'Yes' })
+    $phys = @($connected | Where-Object { $_.Active -eq 'Yes' })
     $physPrimary = @($phys | Where-Object { $_.Primary -eq 'Yes' })
-    # Configured monitors that no longer exist (unplugged, renumbered) are not required.
-    $present = @($physList | Where-Object { $n = $_; @($rows | Where-Object { $_.Name -eq $n }).Count -gt 0 })
-    $needed = [Math]::Max(1, $present.Count)
-    if ($vddActive.Count -gt 0 -or $phys.Count -lt $needed -or $physPrimary.Count -eq 0) {
-        Write-PrivacyLog "Layout snapshot skipped (VDD active: $($vddActive.Count), physical active: $($phys.Count)/$needed, physical primary: $($physPrimary.Count))"
+    if ($vddActive.Count -gt 0 -or $phys.Count -eq 0 -or $phys.Count -lt $connected.Count -or $physPrimary.Count -eq 0) {
+        Write-PrivacyLog "Layout snapshot skipped (VDD active: $($vddActive.Count), physical active: $($phys.Count)/$($connected.Count), physical primary: $($physPrimary.Count))"
         return
     }
     $tmp = "$($cfg.normalCfg).tmp"
