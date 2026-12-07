@@ -5,7 +5,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet("on", "off", "watchdog")]
+    [ValidateSet("on", "off", "restore", "watchdog")]
     [string]$Action,
 
     [int]$Width = 0,
@@ -415,6 +415,19 @@ function Invoke-PrivacyOff {
 }
 
 # Returns @{ Text = <new text since offset>; Reset = <log was recreated> }.
+# Manual restore (hotkey, Start-menu shortcut, logon task, installer menu).
+# Unlike Sunshine's undo, a manual restore during a live session must also
+# restart Sunshine so the paused session is dropped and the next connection
+# runs privacy-on again. If another trigger already closed the session, only
+# the (idempotent) display restore runs.
+function Invoke-PrivacyRestore {
+    param([string]$Trigger = 'manual')
+    $prev = Read-PrivacyState
+    $wasActive = (-not $prev) -or [bool]$prev.active
+    if (-not $wasActive) { Write-PrivacyLog "No active session; display restore only" }
+    Invoke-PrivacyOff -Trigger $Trigger -RestartSunshine:$wasActive
+}
+
 function Read-LogTailFromOffset([string]$path, [ref]$offset) {
     $result = @{ Text = ""; Reset = $false }
     if (-not $path -or -not (Test-Path $path)) { return $result }
@@ -493,7 +506,7 @@ public class RestoreHotkey {
         if ((($tick % 2) -eq 0) -and (Test-SessionClosed $sessionId)) { break }
         if ([RestoreHotkey]::IsPressed()) {
             Write-PrivacyLog "Restore hotkey pressed"
-            Invoke-WithPrivacyLock { Invoke-PrivacyOff -RestartSunshine -Trigger 'hotkey' }
+            Invoke-WithPrivacyLock { Invoke-PrivacyRestore -Trigger 'hotkey' }
             break
         }
         if (($tick % 10) -ne 0) { continue }
@@ -557,6 +570,7 @@ try {
     switch ($Action) {
         "on"       { Invoke-WithPrivacyLock { Invoke-PrivacyOn } }
         "off"      { Invoke-WithPrivacyLock { Invoke-PrivacyOff } }
+        "restore"  { Invoke-WithPrivacyLock { Invoke-PrivacyRestore } }
         "watchdog" { Invoke-PrivacyWatchdog }
     }
 } catch {
