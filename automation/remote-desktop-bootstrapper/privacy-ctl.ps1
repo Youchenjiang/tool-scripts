@@ -537,25 +537,44 @@ function Invoke-PrivacyOn {
             Write-PrivacyLog "VDD attached ($($vddRow.Resolution), scale: $($vddRow.'Current Scale'), primary: $($vddRow.Primary))"
         }
     }
+    $resChanged = $false
     if ($freshlyEnabled -or -not (Test-RowResolution $vddRow $targetW $targetH)) {
         & $mmExe /SetMonitors "Name=$targetVdd Width=$targetW Height=$targetH DisplayFrequency=60" | Out-Null
         Start-Sleep -Milliseconds 200
+        $resChanged = $true
     }
     # Primary=1 inside /SetMonitors proved unreliable; /SetPrimary does it in one call.
     if ($freshlyEnabled -or $vddRow.Primary -ne 'Yes') {
         & $mmExe /SetPrimary $targetVdd | Out-Null
         Start-Sleep -Milliseconds 200
     }
-    if ($targetS -gt 0 -and ($freshlyEnabled -or (([string]$vddRow.'Current Scale') -replace '\D', '') -ne "$targetS")) {
+    # Windows may reset the scale when the resolution changes, so a scale read before
+    # the resolution change cannot be trusted.
+    if ($targetS -gt 0 -and ($freshlyEnabled -or $resChanged -or (([string]$vddRow.'Current Scale') -replace '\D', '') -ne "$targetS")) {
         & $mmExe /SetScale $targetVdd $targetS | Out-Null
         Start-Sleep -Milliseconds 200
     }
 
     $rows = @(Get-MonitorRows)
     $vRow = $rows | Where-Object { $_.Name -eq $targetVdd } | Select-Object -First 1
-    if ($vRow -and $vRow.Active -eq 'Yes' -and $vRow.Primary -ne 'Yes') {
-        & $mmExe /SetPrimary $targetVdd | Out-Null
-        Write-PrivacyLog "VDD was still not primary; ran SetPrimary again" 'WARN'
+    if ($vRow) {
+        Write-PrivacyLog "VDD final: $($vRow.Resolution), scale: $($vRow.'Current Scale'), primary: $($vRow.Primary), active: $($vRow.Active)"
+    }
+    if ($vRow -and $vRow.Active -eq 'Yes') {
+        # Re-apply anything that did not stick (e.g. Windows applying a remembered mode
+        # right after the display was re-attached).
+        if (-not (Test-RowResolution $vRow $targetW $targetH)) {
+            & $mmExe /SetMonitors "Name=$targetVdd Width=$targetW Height=$targetH DisplayFrequency=60" | Out-Null
+            if ($targetS -gt 0) { & $mmExe /SetScale $targetVdd $targetS | Out-Null }
+            Write-PrivacyLog "VDD resolution was $($vRow.Resolution); set ${targetW}x${targetH} again" 'WARN'
+        } elseif ($targetS -gt 0 -and ((([string]$vRow.'Current Scale') -replace '\D', '') -ne "$targetS")) {
+            & $mmExe /SetScale $targetVdd $targetS | Out-Null
+            Write-PrivacyLog "VDD scale was $($vRow.'Current Scale'); set $targetS% again" 'WARN'
+        }
+        if ($vRow.Primary -ne 'Yes') {
+            & $mmExe /SetPrimary $targetVdd | Out-Null
+            Write-PrivacyLog "VDD was still not primary; ran SetPrimary again" 'WARN'
+        }
     }
     $vddActive = [bool]($vRow -and $vRow.Active -eq 'Yes')
     # Monitors chosen by physMode (default: every active physical monitor, including
