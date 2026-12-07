@@ -40,7 +40,13 @@ irm https://github.com/Youchenjiang/tool-scripts/releases/latest/download/remote
 
 螢幕以 Monitor ID（來自螢幕的 EDID）辨識，不用會變動的 `\\.\DISPLAYn` 編號。
 
-還原順序：先啟用並確認實體螢幕，**之後**才停用 VDD，過程中永遠至少有一個作用中的螢幕；最後套用 `monitors-normal.cfg`。排列健全時，每次連入都會更新這份設定。
+還原順序：先啟用並確認實體螢幕，**之後**才停用 VDD，過程中永遠至少有一個作用中的螢幕；最後套用 `monitors-normal.cfg`。
+
+`monitors-normal.cfg` 是存下來的本機排列（左右位置、解析度、主螢幕）。啟用防窺模式時會存一次，之後只有接著的螢幕組合改變時才會自動更新。如果只是在 Windows 設定裡調整同一組螢幕的位置，請用安裝選單的「儲存目前螢幕排列」或下面的指令重新儲存：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\MyAPP\Tools\Remote\privacy-ctl.ps1 -Action save-layout
+```
 
 預設在連線結束後只把 VDD 從桌面卸下（裝置保持啟用），下次連入約一秒就能接回。若想改回停用整個 VDD 裝置（重連較慢，但 VDD 會從系統中消失），在 `privacy-config.json` 加上 `"vddOff": "device"`。
 
