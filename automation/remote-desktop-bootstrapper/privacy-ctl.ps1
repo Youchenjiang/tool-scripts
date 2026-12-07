@@ -234,8 +234,17 @@ function Get-RecordedDisabledPhysical {
     return @()
 }
 
-function Get-RestoreTargets {
-    return @(@($physList) + @(Get-RecordedDisabledPhysical) | Where-Object { $_ } | Select-Object -Unique)
+# Monitors that must be on after a restore. In all/keep mode local use means every
+# connected physical monitor is on, so they are all required -- a monitor that was
+# already off when the session started (or that a stale monitors-normal.cfg turns
+# off) is brought back too. In only mode just the monitors the session turned off.
+function Get-RestoreRequired {
+    $req = @(Get-RecordedDisabledPhysical)
+    if ($physMode -ne 'only') {
+        $req += @(Get-MonitorRows | Where-Object { -not (Test-IsVirtualRow $_) -and $_.Disconnected -ne 'Yes' } |
+            ForEach-Object { Get-MonitorKey $_ })
+    }
+    return @($req | Where-Object { $_ } | Select-Object -Unique)
 }
 
 # True only when the state is readable and no longer belongs to $SessionId.
@@ -526,8 +535,9 @@ function Wait-DisplayRestored([int]$TimeoutMs = 3000, [string[]]$Required = @())
 function Invoke-DisplayRestore {
     Invoke-Safely "stop AHK helper" { Stop-RemoteAhkHelper }
 
-    $required = @(Get-RecordedDisabledPhysical)
-    $targets = @(Get-RestoreTargets)
+    $required = @(Get-RestoreRequired)
+    # Legacy physList names are enabled as well but not required: they may be stale.
+    $targets = @(@($physList) + $required | Where-Object { $_ } | Select-Object -Unique)
     if ($targets.Count -gt 0) { Invoke-Safely "enable physical monitors" { & $mmExe /enable @targets | Out-Null } }
     Invoke-Safely "DisplaySwitch /extend" { & DisplaySwitch.exe /extend | Out-Null }
     $active = @(Wait-PhysicalActive 6000)
