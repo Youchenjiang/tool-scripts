@@ -112,7 +112,7 @@ function Invoke-WithPrivacyLock([scriptblock]$Body) {
 # serves the session it was started for and exits by itself once that session
 # is closed or replaced, so no process ever has to be killed by PID.
 function New-PrivacyState {
-    return [pscustomobject]@{ active = $false; sessionId = ''; since = ''; sunshinePid = 0; sunshineStartUtc = ''; logOffset = 0; lastRestoreUtc = ''; lastRestoreBy = '' }
+    return [pscustomobject]@{ active = $false; sessionId = ''; since = ''; sunshinePid = 0; sunshineStartUtc = ''; logOffset = 0; disabledPhys = @(); lastRestoreUtc = ''; lastRestoreBy = '' }
 }
 
 # Returns the state, a fresh inactive state when the file does not exist, or
@@ -182,6 +182,7 @@ function Open-PrivacySession {
         # Sunshine log length when the session opened: the watchdog starts reading
         # here, so a disconnect logged while privacy-on is still running is not missed.
         logOffset        = $(if ($cfg.sunshineLog -and (Test-Path $cfg.sunshineLog)) { [long](Get-Item $cfg.sunshineLog).Length } else { 0 })
+        disabledPhys     = @()
         lastRestoreUtc   = $prev.lastRestoreUtc
         lastRestoreBy    = $prev.lastRestoreBy
     }
@@ -201,11 +202,29 @@ function Close-PrivacySession([string]$By) {
         sunshinePid      = $prev.sunshinePid
         sunshineStartUtc = $prev.sunshineStartUtc
         logOffset        = $prev.logOffset
+        disabledPhys     = @($prev.disabledPhys | Where-Object { $_ })
         lastRestoreUtc   = (Get-Date).ToUniversalTime().ToString('o')
         lastRestoreBy    = $By
     }
     Write-PrivacyState $s
     return $prev
+}
+
+# Remember which physical monitors this session turned off, so the restore turns
+# exactly those back on (plus the configured physList).
+function Set-SessionDisabledPhysical([string[]]$Names) {
+    $s = Read-PrivacyState
+    if (-not $s) { return }
+    $s | Add-Member -NotePropertyName disabledPhys -NotePropertyValue @($Names) -Force
+    Write-PrivacyState $s
+}
+
+# Physical monitors a restore must enable: the configured physList plus whatever
+# the last session recorded as disabled.
+function Get-RestoreTargets {
+    $s = Read-PrivacyState
+    $recorded = if ($s) { @($s.disabledPhys | Where-Object { $_ }) } else { @() }
+    return @(@($physList) + $recorded | Where-Object { $_ } | Select-Object -Unique)
 }
 
 # True only when the state is readable and no longer belongs to $SessionId.
@@ -369,11 +388,17 @@ function Invoke-PrivacyOn {
         Start-Sleep -Milliseconds 400
     }
 
-    $vRow = @(Get-MonitorRows) | Where-Object { $_.Name -eq $targetVdd } | Select-Object -First 1
+    $rows = @(Get-MonitorRows)
+    $vRow = $rows | Where-Object { $_.Name -eq $targetVdd } | Select-Object -First 1
     $vddActive = [bool]($vRow -and $vRow.Active -eq 'Yes')
-    if ($vddActive -and $physList.Count -gt 0) {
-        & $mmExe /disable @physList | Out-Null
-        Write-PrivacyLog "Physical monitors disabled: $($physList -join ', ')"
+    # Turn off every active physical monitor, not only those picked at install time:
+    # monitors attached later and shifted \\.\DISPLAYn numbers are covered too.
+    $activePhys = @($rows | Where-Object { -not (Test-IsVirtualRow $_) -and $_.Active -eq 'Yes' } | ForEach-Object { $_.Name })
+    $toDisable = @(@($physList) + $activePhys | Where-Object { $_ } | Select-Object -Unique)
+    if ($vddActive -and $toDisable.Count -gt 0) {
+        Set-SessionDisabledPhysical $toDisable
+        & $mmExe /disable @toDisable | Out-Null
+        Write-PrivacyLog "Physical monitors disabled: $($toDisable -join ', ')"
     } else {
         Write-PrivacyLog "VDD active=$vddActive; physical monitors left enabled" 'WARN'
     }
@@ -455,7 +480,8 @@ function Wait-DisplayRestored([int]$TimeoutMs = 3000) {
 function Invoke-DisplayRestore {
     Invoke-Safely "stop AHK helper" { Stop-RemoteAhkHelper }
 
-    if ($physList.Count -gt 0) { Invoke-Safely "enable physical monitors" { & $mmExe /enable @physList | Out-Null } }
+    $targets = @(Get-RestoreTargets)
+    if ($targets.Count -gt 0) { Invoke-Safely "enable physical monitors" { & $mmExe /enable @targets | Out-Null } }
     Invoke-Safely "DisplaySwitch /extend" { & DisplaySwitch.exe /extend | Out-Null }
     $active = @(Wait-PhysicalActive 6000)
     if ($active.Count -eq 0) {
@@ -476,7 +502,7 @@ function Invoke-DisplayRestore {
     }
 
     Write-PrivacyLog "Layout check failed after restore; applying fallback" 'WARN'
-    if ($physList.Count -gt 0) { Invoke-Safely "enable physical monitors" { & $mmExe /enable @physList | Out-Null } }
+    if ($targets.Count -gt 0) { Invoke-Safely "enable physical monitors" { & $mmExe /enable @targets | Out-Null } }
     Invoke-Safely "DisplaySwitch /extend" { & DisplaySwitch.exe /extend | Out-Null }
     Set-PhysicalPrimary @(Wait-PhysicalActive 3000)
     $ok = Wait-DisplayRestored 3000
