@@ -51,6 +51,12 @@ $stateFile  = Join-Path $toolsDir "privacy-state.json"
 $mmExe      = $cfg.mmExe
 $physList   = @($cfg.physList)
 $primaryPhysId = [string]$cfg.primaryPhysId
+# Which physical monitors privacy-on turns off:
+#   all  - every active physical monitor (default; also for configs without physMode)
+#   only - only the monitors in physIds (Monitor IDs; legacy physList names if physIds is empty)
+#   keep - every active physical monitor except those in physIds
+$physMode = if ($cfg.physMode) { ([string]$cfg.physMode).ToLowerInvariant() } else { 'all' }
+$physIds  = @($cfg.physIds | Where-Object { $_ })
 
 # One machine-wide lock so on/off/watchdog restores never interleave
 # (e.g. Sunshine undo racing the watchdog, or two restore hotkey paths at once).
@@ -278,6 +284,18 @@ function Get-MonitorKey($Row) {
     return [string]$Row.Name
 }
 
+function Select-PhysicalToDisable([object[]]$Rows) {
+    $active = @($Rows | Where-Object { -not (Test-IsVirtualRow $_) -and $_.Active -eq 'Yes' })
+    switch ($physMode) {
+        'only' {
+            if ($physIds.Count -gt 0) { return @($active | Where-Object { $physIds -contains $_.'Monitor ID' }) }
+            return @($active | Where-Object { $physList -contains $_.Name })
+        }
+        'keep' { return @($active | Where-Object { $physIds -notcontains $_.'Monitor ID' }) }
+        default { return $active }
+    }
+}
+
 function Get-ActivePhysicalRows {
     return @(Get-MonitorRows | Where-Object { -not (Test-IsVirtualRow $_) -and $_.Active -eq 'Yes' })
 }
@@ -402,14 +420,14 @@ function Invoke-PrivacyOn {
     $rows = @(Get-MonitorRows)
     $vRow = $rows | Where-Object { $_.Name -eq $targetVdd } | Select-Object -First 1
     $vddActive = [bool]($vRow -and $vRow.Active -eq 'Yes')
-    # Turn off every active physical monitor, not only those picked at install time:
-    # monitors attached later are covered too. Recorded by Monitor ID.
-    $physRows = @($rows | Where-Object { -not (Test-IsVirtualRow $_) -and $_.Active -eq 'Yes' })
+    # Monitors chosen by physMode (default: every active physical monitor, including
+    # ones attached after setup). Recorded by Monitor ID.
+    $physRows = @(Select-PhysicalToDisable $rows)
     $toDisable = @($physRows | ForEach-Object { Get-MonitorKey $_ } | Where-Object { $_ } | Select-Object -Unique)
     if ($vddActive -and $toDisable.Count -gt 0) {
         Set-SessionDisabledPhysical $toDisable
         & $mmExe /disable @toDisable | Out-Null
-        Write-PrivacyLog "Physical monitors disabled: $(($physRows | ForEach-Object { $_.Name }) -join ', ')"
+        Write-PrivacyLog "Physical monitors disabled ($physMode): $(($physRows | ForEach-Object { $_.Name }) -join ', ')"
     } else {
         Write-PrivacyLog "VDD active=$vddActive; physical monitors left enabled" 'WARN'
     }
