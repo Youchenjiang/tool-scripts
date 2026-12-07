@@ -36,12 +36,12 @@ or
   - Body must be a numbered list in English explaining technical rationale.
 
 ### 4. Separation of Concerns & Anti-Free-Riding Rule
-- **Four Functional Tiers**:
-  - **Tier 1 (Purpose & Specifications)**: `SPECIFICATION.md`, ADRs, architecture diagrams, schemas.
-  - **Tier 2 (Feature & Implementation)**: Source code, scripts, modules, test suites.
-  - **Tier 3 (Context & Navigation)**: `README.md`, `README.zh-TW.md`, documentation catalogs, changelogs.
-  - **Tier 4 (Governance & Session Memory)**: `MEMORY.md`, `.agent/*` rules.
-- **Strict Anti-Free-Riding**: NEVER bundle Tier 4 governance/memory updates into Tier 2 feature/implementation commits. If a feature commit is reverted, project governance and session memory must remain intact.
+- **Four Change Categories** (file categories for commit separation; unrelated to the authorization tiers above):
+  - **Category A (Purpose & Specifications)**: `SPECIFICATION.md`, ADRs, architecture diagrams, schemas.
+  - **Category B (Feature & Implementation)**: Source code, scripts, modules, test suites.
+  - **Category C (Context & Navigation)**: `README.md`, `README.zh-TW.md`, documentation catalogs, changelogs.
+  - **Category D (Governance & Session Memory)**: `MEMORY.md`, `.agent/*` rules.
+- **Strict Anti-Free-Riding**: NEVER bundle Category D governance/memory updates into Category B feature/implementation commits. If a feature commit is reverted, project governance and session memory must remain intact.
 
 ### 5. Push Safety & Prohibitions
 - **Verify Before Push**: Always run local tests and lint checks before pushing to `origin/main`.
