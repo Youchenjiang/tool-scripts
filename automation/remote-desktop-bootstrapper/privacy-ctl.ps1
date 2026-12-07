@@ -50,6 +50,47 @@ $pidFile    = Join-Path $toolsDir "privacy-watchdog.pid"
 $mmExe      = $cfg.mmExe
 $physList   = @($cfg.physList)
 
+# One machine-wide lock so on/off/watchdog restores never interleave
+# (e.g. Sunshine undo racing the watchdog, or two restore hotkey paths at once).
+$lockName = 'Global\RemoteDesktopPrivacyCtl'
+$script:privacyLock = $null
+
+function Enter-PrivacyLock {
+    param([int]$TimeoutSec = 60)
+    try {
+        $script:privacyLock = New-Object System.Threading.Mutex($false, $lockName)
+        $acquired = $false
+        try {
+            $acquired = $script:privacyLock.WaitOne([TimeSpan]::FromSeconds($TimeoutSec))
+        } catch [System.Threading.AbandonedMutexException] {
+            $acquired = $true
+            Write-PrivacyLog "Previous lock holder exited without releasing; lock taken over" 'WARN'
+        }
+        if (-not $acquired) {
+            # Restoring the display matters more than strict ordering: go on without the lock.
+            Write-PrivacyLog "Lock wait timed out after ${TimeoutSec}s; continuing without lock" 'WARN'
+            $script:privacyLock.Dispose()
+            $script:privacyLock = $null
+        }
+    } catch {
+        Write-PrivacyLog "Lock unavailable: $($_.Exception.Message)" 'WARN'
+        $script:privacyLock = $null
+    }
+}
+
+function Exit-PrivacyLock {
+    if ($script:privacyLock) {
+        try { $script:privacyLock.ReleaseMutex() } catch { }
+        $script:privacyLock.Dispose()
+        $script:privacyLock = $null
+    }
+}
+
+function Invoke-WithPrivacyLock([scriptblock]$Body) {
+    Enter-PrivacyLock
+    try { & $Body } finally { Exit-PrivacyLock }
+}
+
 # Snapshot of every monitor MultiMonitorTool knows about (one CSV row each).
 function Get-MonitorRows {
     $tmpCsv = Join-Path $env:TEMP ("mm_rows_{0}_{1}.csv" -f $PID, [guid]::NewGuid().ToString('N'))
@@ -227,7 +268,7 @@ public class RestoreHotkey {
         if (Test-Path $stopFlag) { break }
         if ([RestoreHotkey]::IsPressed()) {
             Write-PrivacyLog "Restore hotkey pressed"
-            Invoke-PrivacyOff -RestartSunshine
+            Invoke-WithPrivacyLock { Invoke-PrivacyOff -RestartSunshine }
             break
         }
         $tick++
@@ -243,7 +284,7 @@ public class RestoreHotkey {
                 if (Test-Path $stopFlag) { $reconnected = $true; break }
                 if ([RestoreHotkey]::IsPressed()) {
                     Write-PrivacyLog "Restore hotkey pressed during grace period"
-                    Invoke-PrivacyOff -RestartSunshine
+                    Invoke-WithPrivacyLock { Invoke-PrivacyOff -RestartSunshine }
                     $reconnected = $true
                     $stopAfter = $true
                     break
@@ -259,7 +300,11 @@ public class RestoreHotkey {
             if ($stopAfter) { break }
             if (-not $reconnected -and -not (Test-Path $stopFlag)) {
                 Write-PrivacyLog "No reconnect within grace period"
-                Invoke-PrivacyOff -RestartSunshine
+                Invoke-WithPrivacyLock {
+                    # Sunshine undo may have restored while we waited for the lock.
+                    if (Test-Path $stopFlag) { Write-PrivacyLog "Already restored by another trigger; skipping" }
+                    else { Invoke-PrivacyOff -RestartSunshine }
+                }
                 break
             }
         }
@@ -270,8 +315,8 @@ public class RestoreHotkey {
 
 try {
     switch ($Action) {
-        "on"       { Invoke-PrivacyOn }
-        "off"      { Invoke-PrivacyOff }
+        "on"       { Invoke-WithPrivacyLock { Invoke-PrivacyOn } }
+        "off"      { Invoke-WithPrivacyLock { Invoke-PrivacyOff } }
         "watchdog" { Invoke-PrivacyWatchdog }
     }
 } catch {
