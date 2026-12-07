@@ -1484,6 +1484,21 @@ function Invoke-DisplayAndPrivacyMenu {
             }
             Write-TuiInfo "已送出實體螢幕還原指令！"
         } }
+        @{ Key = "6"; Label = "儲存目前螢幕排列 (作為還原依據)"; Color = "Cyan"; Action = {
+            $ctl = Join-Path $global:ToolsDir "privacy-ctl.ps1"
+            $ctlCfg = Join-Path $global:ToolsDir "privacy-config.json"
+            if (-not (Test-Path $ctl) -or -not (Test-Path $ctlCfg)) {
+                Write-TuiErr "尚未啟用防窺模式，找不到 privacy-ctl.ps1 或 privacy-config.json。"
+                return
+            }
+            Write-TuiStep "儲存目前的實體螢幕排列（請先在 Windows 設定中排好位置）..."
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $ctl -Action save-layout -ConfigPath $ctlCfg | Out-Host
+            if ($LASTEXITCODE -eq 0) {
+                Write-TuiInfo "已儲存，之後還原都會照這個排列。"
+            } else {
+                Write-TuiWarn "未儲存：所有接著的實體螢幕都必須亮著，且主螢幕要是實體螢幕。"
+            }
+        } }
     )
 }
 
