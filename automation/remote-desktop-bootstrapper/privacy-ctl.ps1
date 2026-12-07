@@ -378,6 +378,31 @@ function Invoke-DisplayRestore {
     return $ok
 }
 
+# Restart Sunshine to discard a paused session, then make sure it is running again
+# so the next connection still works.
+function Invoke-SunshineRestart {
+    $svc = Get-Service 'SunshineService' -ErrorAction SilentlyContinue
+    if (-not $svc) {
+        Write-PrivacyLog "SunshineService not installed; restart skipped" 'WARN'
+        return
+    }
+    Write-PrivacyLog "Restarting SunshineService"
+    Restart-Service 'SunshineService' -Force -ErrorAction SilentlyContinue
+    for ($i = 0; $i -lt 30; $i++) {
+        Start-Sleep -Milliseconds 500
+        $svc.Refresh()
+        if ($svc.Status -eq 'Running') {
+            Write-PrivacyLog "SunshineService is running"
+            return
+        }
+    }
+    Write-PrivacyLog "SunshineService is $($svc.Status) 15s after restart; calling Start-Service" 'WARN'
+    Start-Service 'SunshineService' -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 3
+    $svc.Refresh()
+    Write-PrivacyLog "SunshineService status: $($svc.Status)" $(if ($svc.Status -eq 'Running') { 'INFO' } else { 'ERROR' })
+}
+
 function Invoke-PrivacyOff {
     param([switch]$RestartSunshine, [string]$Trigger = 'undo')
 
@@ -385,10 +410,7 @@ function Invoke-PrivacyOff {
     Close-PrivacySession $Trigger | Out-Null
     Invoke-DisplayRestore | Out-Null
 
-    if ($RestartSunshine) {
-        Write-PrivacyLog "Restarting SunshineService"
-        Restart-Service 'SunshineService' -Force -ErrorAction SilentlyContinue
-    }
+    if ($RestartSunshine) { Invoke-SunshineRestart }
     Write-PrivacyLog "Privacy off finished"
 }
 
