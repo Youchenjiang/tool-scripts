@@ -2,6 +2,7 @@
 # @tool-id: remote-desktop
 # @version: 1.1.0
 # @use: Downloader, PathScanner, Shortcut, Tui
+# @embed: privacy-ctl.ps1
 # Remote Desktop Bootstrapper (Tailscale + Sunshine + Moonlight + VDD + MultiMonitorTool)
 # ==============================================================================
 [CmdletBinding()]
@@ -1087,8 +1088,12 @@ function Set-SunshinePrivacyMode {
         & $mmExe /SaveConfig $normalCfg
         Write-TuiInfo "已備份當前實體螢幕排列設定：$normalCfg"
 
+        # A single-file release carries privacy-ctl.ps1 embedded by the bundler (@embed);
+        # prefer that copy so it always matches this installer version.
         $privacyCtlSrc = Join-Path $ScriptDir "privacy-ctl.ps1"
-        if (Test-Path $privacyCtlSrc) {
+        if ($global:TsEmbeddedFiles -and $global:TsEmbeddedFiles['privacy-ctl.ps1']) {
+            [System.IO.File]::WriteAllBytes($privacyCtlDst, [Convert]::FromBase64String($global:TsEmbeddedFiles['privacy-ctl.ps1']))
+        } elseif (Test-Path $privacyCtlSrc) {
             Copy-Item $privacyCtlSrc $privacyCtlDst -Force
         } else {
             Write-TuiErr "找不到模組檔案：$privacyCtlSrc"
