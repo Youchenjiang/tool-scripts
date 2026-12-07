@@ -388,13 +388,21 @@ function Wait-PhysicalActive([int]$TimeoutMs = 6000) {
     return @()
 }
 
-function Set-PhysicalPrimary {
-    $active = @(Get-ActivePhysicalRows)
+# $Active: rows from a monitor query just made, to avoid running MultiMonitorTool again.
+function Set-PhysicalPrimary([object[]]$Active = $null) {
+    $active = if ($Active) { @($Active) } else { @(Get-ActivePhysicalRows) }
     if ($active.Count -eq 0) { return }
-    $target = $active[0].Name
-    if ($cfg.primaryPhys -and ($active | Where-Object { $_.Name -eq $cfg.primaryPhys })) { $target = $cfg.primaryPhys }
+    $wanted = @($active | Where-Object { $cfg.primaryPhys -and $_.Name -eq $cfg.primaryPhys })
+    if ($wanted.Count -gt 0) {
+        if ($wanted[0].Primary -eq 'Yes') { return }
+        $target = $wanted[0].Name
+    } else {
+        # Configured primary is not active: any physical primary will do.
+        if (@($active | Where-Object { $_.Primary -eq 'Yes' }).Count -gt 0) { return }
+        $target = $active[0].Name
+    }
     Invoke-Safely "SetPrimary $target" { & $mmExe /SetPrimary $target | Out-Null }
-    Start-Sleep -Milliseconds 500
+    Start-Sleep -Milliseconds 200
 }
 
 function Disable-Vdd {
@@ -422,6 +430,15 @@ function Test-DisplayRestored {
     return ($phys.Count -gt 0 -and @($phys | Where-Object { $_.Primary -eq 'Yes' }).Count -gt 0)
 }
 
+function Wait-DisplayRestored([int]$TimeoutMs = 3000) {
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    do {
+        if (Test-DisplayRestored) { return $true }
+        Start-Sleep -Milliseconds 300
+    } while ($sw.ElapsedMilliseconds -lt $TimeoutMs)
+    return $false
+}
+
 # Bring the physical monitors back BEFORE removing the VDD so there is never a
 # moment with no active display, then verify and fall back if the layout is wrong.
 function Invoke-DisplayRestore {
@@ -435,15 +452,14 @@ function Invoke-DisplayRestore {
         return $false
     }
     Write-PrivacyLog "Physical monitors active: $(($active | ForEach-Object { $_.Name }) -join ', ')"
-    Set-PhysicalPrimary
+    Set-PhysicalPrimary $active
 
     Disable-Vdd
 
     if ($cfg.normalCfg -and (Test-Path $cfg.normalCfg)) {
         Invoke-Safely "LoadConfig" { & $mmExe /LoadConfig "$($cfg.normalCfg)" | Out-Null }
-        Start-Sleep -Milliseconds 1500
     }
-    if (Test-DisplayRestored) {
+    if (Wait-DisplayRestored 3000) {
         Write-PrivacyLog "Display layout restored"
         return $true
     }
@@ -451,9 +467,8 @@ function Invoke-DisplayRestore {
     Write-PrivacyLog "Layout check failed after restore; applying fallback" 'WARN'
     if ($physList.Count -gt 0) { Invoke-Safely "enable physical monitors" { & $mmExe /enable @physList | Out-Null } }
     Invoke-Safely "DisplaySwitch /extend" { & DisplaySwitch.exe /extend | Out-Null }
-    Start-Sleep -Seconds 1
-    Set-PhysicalPrimary
-    $ok = Test-DisplayRestored
+    Set-PhysicalPrimary @(Wait-PhysicalActive 3000)
+    $ok = Wait-DisplayRestored 3000
     Write-PrivacyLog "Fallback restore result: $ok" $(if ($ok) { 'INFO' } else { 'ERROR' })
     return $ok
 }
