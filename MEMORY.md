@@ -13,6 +13,7 @@
 
 ## 📋 Current Active Tasks
 - Initial project setup completed with archetype 'script-tool'.
+- privacy-ctl hardening (remote-desktop-bootstrapper): implemented on branch `fix/privacy-ctl-hardening` (not pushed). Plan: `docs/plans/2026-12-07-privacy-ctl-hardening.md`; decision: `docs/adr/0001-privacy-watchdog-hosting.md`. Pending: manual Windows test matrix (plan §6) and `ts pack remote-desktop` parse check.
 
 ---
 
@@ -25,3 +26,6 @@
 
 ## ✅ Completed Decisions & Lessons Learned
 - Initialized with Youchen two-tier scaffolding system.
+- privacy-ctl.ps1 must stay pure ASCII: it is run by Windows PowerShell 5.1 without a BOM.
+- Privacy watchdog runs from the `RemoteDesktop-PrivacyWatchdog` scheduled task (outside Sunshine's process tree); state in `privacy-state.json`, log in `privacy-ctl.log`.
+- Commits are atomic per purpose; governance files (MEMORY.md) are committed separately from code.
