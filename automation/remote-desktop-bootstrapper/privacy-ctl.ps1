@@ -19,12 +19,32 @@ $ErrorActionPreference = 'SilentlyContinue'
 if (-not $ConfigPath) {
     $ConfigPath = Join-Path $PSScriptRoot "privacy-config.json"
 }
-if (-not (Test-Path $ConfigPath)) { exit 1 }
 
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+$toolsDir  = Split-Path -Parent $ConfigPath
+$logFile   = Join-Path $toolsDir "privacy-ctl.log"
+
+# Append one line to privacy-ctl.log (rotated to .1 above 1 MB). Never throws:
+# logging must not interrupt a display restore.
+function Write-PrivacyLog {
+    param([string]$Message, [string]$Level = 'INFO')
+    try {
+        if ((Test-Path $logFile) -and ((Get-Item $logFile).Length -gt 1MB)) {
+            Move-Item -Path $logFile -Destination "$logFile.1" -Force -ErrorAction SilentlyContinue
+        }
+        $line = "{0} [{1}] [{2}] {3} {4}`r`n" -f (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss.fffzzz'), $PID, $Action, $Level, $Message
+        for ($i = 0; $i -lt 3; $i++) {
+            try { [System.IO.File]::AppendAllText($logFile, $line, $utf8NoBom); break } catch { Start-Sleep -Milliseconds 50 }
+        }
+    } catch { }
+}
+
+if (-not (Test-Path $ConfigPath)) {
+    Write-PrivacyLog "Config not found: $ConfigPath" 'ERROR'
+    exit 1
+}
 $cfg = [System.IO.File]::ReadAllText($ConfigPath, $utf8NoBom) | ConvertFrom-Json
 
-$toolsDir   = Split-Path -Parent $ConfigPath
 $stopFlag   = Join-Path $toolsDir "privacy-watchdog.stop"
 $pidFile    = Join-Path $toolsDir "privacy-watchdog.pid"
 $mmExe      = $cfg.mmExe
@@ -50,8 +70,12 @@ function Invoke-PrivacyOn {
     $targetH = if ($Height -gt 0) { $Height } else { [int]$cfg.height }
     $targetS = if ($Scale -gt 0) { $Scale } else { [int]$cfg.scale }
 
+    Write-PrivacyLog "Privacy on (target ${targetW}x${targetH}, scale $targetS)"
     if (Test-Path $stopFlag) { Remove-Item $stopFlag -Force -ErrorAction SilentlyContinue }
-    if ($cfg.vddPnpId) { & pnputil /enable-device "$($cfg.vddPnpId)" | Out-Null }
+    if ($cfg.vddPnpId) {
+        & pnputil /enable-device "$($cfg.vddPnpId)" | Out-Null
+        Write-PrivacyLog "pnputil /enable-device exit $LASTEXITCODE"
+    }
 
     $tmpCsv = Join-Path $env:TEMP "mm_vdd_find_$PID.csv"
     $targetVdd = ""
@@ -71,7 +95,12 @@ function Invoke-PrivacyOn {
         }
     }
     Remove-Item $tmpCsv -Force -ErrorAction SilentlyContinue
-    if (-not $targetVdd) { $targetVdd = $cfg.fallbackVdd }
+    if (-not $targetVdd) {
+        $targetVdd = $cfg.fallbackVdd
+        Write-PrivacyLog "VDD not detected; using fallback $targetVdd" 'WARN'
+    } else {
+        Write-PrivacyLog "VDD detected as $targetVdd"
+    }
 
     & $mmExe /enable $targetVdd | Out-Null
     Start-Sleep -Milliseconds 400
@@ -94,6 +123,9 @@ function Invoke-PrivacyOn {
     }
     if ($vddActive -and $physList.Count -gt 0) {
         & $mmExe /disable @physList | Out-Null
+        Write-PrivacyLog "Physical monitors disabled: $($physList -join ', ')"
+    } else {
+        Write-PrivacyLog "VDD active=$vddActive; physical monitors left enabled" 'WARN'
     }
 
     Start-RemoteAhkHelper
@@ -105,11 +137,13 @@ function Invoke-PrivacyOn {
 function Invoke-PrivacyOff {
     param([switch]$RestartSunshine)
 
+    Write-PrivacyLog "Privacy off (restart Sunshine: $([bool]$RestartSunshine))"
     [System.IO.File]::WriteAllText($stopFlag, "", $utf8NoBom)
     Stop-RemoteAhkHelper
 
     if ($cfg.vddPnpId) {
         & pnputil /disable-device "$($cfg.vddPnpId)" | Out-Null
+        Write-PrivacyLog "pnputil /disable-device exit $LASTEXITCODE"
         Start-Sleep -Seconds 2
     } elseif ($cfg.fallbackVdd) {
         & $mmExe /disable $cfg.fallbackVdd | Out-Null
@@ -130,8 +164,10 @@ function Invoke-PrivacyOff {
     }
 
     if ($RestartSunshine) {
+        Write-PrivacyLog "Restarting SunshineService"
         Restart-Service 'SunshineService' -Force -ErrorAction SilentlyContinue
     }
+    Write-PrivacyLog "Privacy off finished"
 }
 
 function Read-LogTailFromOffset([string]$path, [ref]$offset) {
@@ -180,11 +216,13 @@ public class RestoreHotkey {
     [long]$offset = 0
     if ($logPath -and (Test-Path $logPath)) { $offset = (Get-Item $logPath).Length }
 
+    Write-PrivacyLog "Watchdog started (grace ${graceSec}s, log $logPath)"
     $tick = 0
     while (-not (Test-Path $stopFlag)) {
         Start-Sleep -Milliseconds 250
         if (Test-Path $stopFlag) { break }
         if ([RestoreHotkey]::IsPressed()) {
+            Write-PrivacyLog "Restore hotkey pressed"
             Invoke-PrivacyOff -RestartSunshine
             break
         }
@@ -193,12 +231,14 @@ public class RestoreHotkey {
         $tick = 0
         $chunk = Read-LogTailFromOffset $logPath ([ref]$offset)
         if ($chunk -match 'CLIENT DISCONNECTED|Ping Timeout|Async encoder teardown complete') {
+            Write-PrivacyLog "Disconnect detected; waiting ${graceSec}s for reconnect"
             $reconnected = $false
             $stopAfter = $false
             for ($i = 0; $i -lt $graceTicks; $i++) {
                 Start-Sleep -Milliseconds 250
                 if (Test-Path $stopFlag) { $reconnected = $true; break }
                 if ([RestoreHotkey]::IsPressed()) {
+                    Write-PrivacyLog "Restore hotkey pressed during grace period"
                     Invoke-PrivacyOff -RestartSunshine
                     $reconnected = $true
                     $stopAfter = $true
@@ -207,22 +247,29 @@ public class RestoreHotkey {
                 if (($i % 4) -eq 3) {
                     $more = Read-LogTailFromOffset $logPath ([ref]$offset)
                     if ($more -match 'Desktop resolution|Creating encoder|CLIENT CONNECTED') {
+                        Write-PrivacyLog "Reconnect detected; restore cancelled"
                         $reconnected = $true; break
                     }
                 }
             }
             if ($stopAfter) { break }
             if (-not $reconnected -and -not (Test-Path $stopFlag)) {
+                Write-PrivacyLog "No reconnect within grace period"
                 Invoke-PrivacyOff -RestartSunshine
                 break
             }
         }
     }
     Remove-Item $pidFile -Force -ErrorAction SilentlyContinue
+    Write-PrivacyLog "Watchdog exited"
 }
 
-switch ($Action) {
-    "on"       { Invoke-PrivacyOn }
-    "off"      { Invoke-PrivacyOff }
-    "watchdog" { Invoke-PrivacyWatchdog }
+try {
+    switch ($Action) {
+        "on"       { Invoke-PrivacyOn }
+        "off"      { Invoke-PrivacyOff }
+        "watchdog" { Invoke-PrivacyWatchdog }
+    }
+} catch {
+    Write-PrivacyLog "Unhandled error: $($_.Exception.Message)" 'ERROR'
 }
