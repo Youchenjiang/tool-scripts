@@ -30,4 +30,5 @@
 - Privacy watchdog runs from the `RemoteDesktop-PrivacyWatchdog` scheduled task (outside Sunshine's process tree); state in `privacy-state.json`, log in `privacy-ctl.log`.
 - Commits are atomic per purpose; governance files (MEMORY.md) are committed separately from code.
 - This repo is direct-push: commit on `main`, no feature branches. Scaffold v6.2.0 made core.md's authorization gate flow-aware (`<!-- flow:... -->` blocks rendered by scaffold_engine), so AGENTS.md now says so; landing a stray branch via `git merge --ff-only` is a Tier 3 action needing explicit authorization.
+- Privacy mode identifies physical monitors by MultiMonitorTool `Monitor ID` (DISPLAYn numbers shift; the VDD gets a new one on every enable). `physMode` = all (default) / only / keep with `physIds`; legacy `physList` names are kept as fallback.
 - PowerShell passes `$null` to .NET string parameters as `''`; use `[System.Management.Automation.Language.NullString]::Value` (e.g. File.Replace backup path).
