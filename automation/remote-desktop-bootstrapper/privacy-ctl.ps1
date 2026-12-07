@@ -588,6 +588,7 @@ function Invoke-DisplayRestore {
 
     # e.g. a monitors-normal.cfg saved while a monitor was off turns it off again.
     Write-PrivacyLog "Layout check failed after restore (still off: $($script:restoreMissing -join ', ')); applying fallback" 'WARN'
+    if (Test-RestoreCancelled "the fallback restore") { return $false }
     if ($targets.Count -gt 0) { Invoke-Safely "enable physical monitors" { & $mmExe /enable @targets | Out-Null } }
     Invoke-Safely "DisplaySwitch /extend" { & DisplaySwitch.exe /extend | Out-Null }
     Set-PhysicalPrimary @(Wait-PhysicalActive 3000)
