@@ -877,6 +877,29 @@ function Unregister-MonitorRestoreHotkey {
     if (Test-Path $scPath) { Remove-Item $scPath -Force -ErrorAction SilentlyContinue }
 }
 
+# privacy-ctl.ps1 starts its watchdog through this on-demand task so the watchdog
+# runs outside Sunshine's process tree and survives Sunshine stopping or crashing.
+function Register-PrivacyWatchdogTask {
+    param([string]$CtlPath, [string]$ConfigPath)
+    $taskName = "RemoteDesktop-PrivacyWatchdog"
+    try {
+        $arg       = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$CtlPath`" -Action watchdog -ConfigPath `"$ConfigPath`""
+        $action    = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $arg
+        $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Highest
+        $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
+        # New-ScheduledTaskSettingsSet cannot express StopExisting (3): a new session's watchdog replaces the old one.
+        $settings.CimInstanceProperties.Item('MultipleInstances').Value = 3
+        Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Settings $settings -Force -ErrorAction Stop | Out-Null
+        Write-TuiInfo "已註冊防窺 Watchdog 排程：${taskName}（在 Sunshine 程序樹之外執行）"
+    } catch {
+        Write-TuiWarn "註冊 Watchdog 排程失敗，將退回由 Sunshine 直接啟動：$($_.Exception.Message)"
+    }
+}
+
+function Unregister-PrivacyWatchdogTask {
+    Unregister-ScheduledTask -TaskName "RemoteDesktop-PrivacyWatchdog" -Confirm:$false -ErrorAction SilentlyContinue
+}
+
 function Set-SunshinePrivacyMode {
     param([bool]$Enable)
 
@@ -1138,6 +1161,7 @@ function Set-SunshinePrivacyMode {
         }
 
         Register-MonitorRestoreHotkey -OffBatPath $privacyOffBat
+        Register-PrivacyWatchdogTask -CtlPath $privacyCtlDst -ConfigPath $privacyCfgDst
         if ($tempEnabledVddId) {
             Write-TuiStep "正在將暫時啟用的虛擬螢幕恢復為待機停用狀態..."
             if (Test-IsAdministrator) {
@@ -1158,6 +1182,7 @@ function Set-SunshinePrivacyMode {
         }
         $json.apps = @($json.apps | Where-Object { $_.name -ne "Desktop (Tablet)" })
         Unregister-MonitorRestoreHotkey
+        Unregister-PrivacyWatchdogTask
         Write-TuiInfo "已從 Desktop 移除防窺指令（並清理 Desktop (Tablet) 卡片與全域還原熱鍵）。"
     }
 
