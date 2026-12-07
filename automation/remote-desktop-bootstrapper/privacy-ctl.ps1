@@ -319,7 +319,9 @@ function Save-NormalLayoutIfHealthy {
     $vddActive = @($rows | Where-Object { (Test-IsVddRow $_) -and $_.Active -eq 'Yes' })
     $phys = @($rows | Where-Object { -not (Test-IsVirtualRow $_) -and $_.Active -eq 'Yes' })
     $physPrimary = @($phys | Where-Object { $_.Primary -eq 'Yes' })
-    $needed = [Math]::Max(1, $physList.Count)
+    # Configured monitors that no longer exist (unplugged, renumbered) are not required.
+    $present = @($physList | Where-Object { $n = $_; @($rows | Where-Object { $_.Name -eq $n }).Count -gt 0 })
+    $needed = [Math]::Max(1, $present.Count)
     if ($vddActive.Count -gt 0 -or $phys.Count -lt $needed -or $physPrimary.Count -eq 0) {
         Write-PrivacyLog "Layout snapshot skipped (VDD active: $($vddActive.Count), physical active: $($phys.Count)/$needed, physical primary: $($physPrimary.Count))"
         return
