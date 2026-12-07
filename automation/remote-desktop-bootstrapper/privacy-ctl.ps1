@@ -103,7 +103,7 @@ function Invoke-WithPrivacyLock([scriptblock]$Body) {
 # serves the session it was started for and exits by itself once that session
 # is closed or replaced, so no process ever has to be killed by PID.
 function New-PrivacyState {
-    return [pscustomobject]@{ active = $false; sessionId = ''; since = ''; sunshinePid = 0; sunshineStartUtc = ''; lastRestoreUtc = ''; lastRestoreBy = '' }
+    return [pscustomobject]@{ active = $false; sessionId = ''; since = ''; sunshinePid = 0; sunshineStartUtc = ''; logOffset = 0; lastRestoreUtc = ''; lastRestoreBy = '' }
 }
 
 # Returns the state, a fresh inactive state when the file does not exist, or
@@ -170,6 +170,9 @@ function Open-PrivacySession {
         since            = (Get-Date).ToString('o')
         sunshinePid      = $(if ($sun) { $sun.Id } else { 0 })
         sunshineStartUtc = $(if ($sun) { Get-ProcessStartUtc $sun } else { '' })
+        # Sunshine log length when the session opened: the watchdog starts reading
+        # here, so a disconnect logged while privacy-on is still running is not missed.
+        logOffset        = $(if ($cfg.sunshineLog -and (Test-Path $cfg.sunshineLog)) { [long](Get-Item $cfg.sunshineLog).Length } else { 0 })
         lastRestoreUtc   = $prev.lastRestoreUtc
         lastRestoreBy    = $prev.lastRestoreBy
     }
@@ -188,6 +191,7 @@ function Close-PrivacySession([string]$By) {
         since            = $prev.since
         sunshinePid      = $prev.sunshinePid
         sunshineStartUtc = $prev.sunshineStartUtc
+        logOffset        = $prev.logOffset
         lastRestoreUtc   = (Get-Date).ToUniversalTime().ToString('o')
         lastRestoreBy    = $By
     }
@@ -585,7 +589,11 @@ public class RestoreHotkey {
     $graceSec = if ($cfg.graceSeconds -gt 0) { [int]$cfg.graceSeconds } else { 10 }
 
     [long]$offset = 0
-    if ($logPath -and (Test-Path $logPath)) { $offset = (Get-Item $logPath).Length }
+    if ($logPath -and (Test-Path $logPath)) {
+        $len = [long](Get-Item $logPath).Length
+        $sessionOffset = [long]$state.logOffset
+        $offset = if ($sessionOffset -gt 0 -and $sessionOffset -le $len) { $sessionOffset } else { $len }
+    }
     $carry = ""
     $pendingSince = $null
 
