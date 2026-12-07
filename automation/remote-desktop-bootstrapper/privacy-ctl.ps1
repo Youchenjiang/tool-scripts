@@ -363,6 +363,49 @@ function Start-RemoteAhkHelper {
     }
 }
 
+# Drop virtual displays (the VDD or other indirect displays) from a saved
+# MultiMonitorTool config and renumber the [MonitorN] sections, so LoadConfig never
+# re-attaches the VDD. Returns how many sections were removed.
+function Remove-VirtualFromLayoutFile([string]$Path, [string[]]$VirtualKeys) {
+    $prefix = New-Object System.Collections.Generic.List[string]
+    $sections = New-Object System.Collections.Generic.List[object]
+    $cur = $null
+    foreach ($line in [System.IO.File]::ReadAllLines($Path)) {
+        if ($line -match '^\[(.+)\]\s*$') {
+            $cur = @{ Header = $Matches[1]; Lines = (New-Object System.Collections.Generic.List[string]) }
+            $sections.Add($cur)
+        } elseif ($cur) {
+            $cur.Lines.Add($line)
+        } else {
+            $prefix.Add($line)
+        }
+    }
+    $out = New-Object System.Collections.Generic.List[string]
+    $out.AddRange($prefix)
+    $n = 0
+    $removed = 0
+    foreach ($s in $sections) {
+        if ($s.Header -match '^Monitor\d+$') {
+            $id = ''; $name = ''
+            foreach ($l in $s.Lines) {
+                if ($l -match '^MonitorID=(.*)$') { $id = $Matches[1].Trim() }
+                elseif ($l -match '^Name=(.*)$') { $name = $Matches[1].Trim() }
+            }
+            if ($id -match 'MTT1337' -or ($id -and $VirtualKeys -contains $id) -or ($name -and $VirtualKeys -contains $name)) {
+                $removed++
+                continue
+            }
+            $out.Add("[Monitor$n]")
+            $n++
+        } else {
+            $out.Add("[$($s.Header)]")
+        }
+        $out.AddRange($s.Lines)
+    }
+    [System.IO.File]::WriteAllLines($Path, $out)
+    return $removed
+}
+
 # Refresh monitors-normal.cfg from the current layout before privacy mode
 # changes anything, so restores follow monitor changes made since install.
 # Only a healthy layout is saved: VDD off, every configured physical monitor
@@ -384,8 +427,13 @@ function Save-NormalLayoutIfHealthy {
     Remove-Item $tmp -Force -ErrorAction SilentlyContinue
     Invoke-Safely "SaveConfig" { & $mmExe /SaveConfig $tmp | Out-Null }
     if ((Test-Path $tmp) -and ((Get-Item $tmp).Length -gt 0)) {
+        $virtualKeys = @($rows | Where-Object { Test-IsVirtualRow $_ } | ForEach-Object { Get-MonitorKey $_; $_.Name })
+        $removed = 0
+        try { $removed = Remove-VirtualFromLayoutFile $tmp $virtualKeys } catch {
+            Write-PrivacyLog "Could not strip virtual displays from layout: $($_.Exception.Message)" 'WARN'
+        }
         Move-Item -Path $tmp -Destination $cfg.normalCfg -Force
-        Write-PrivacyLog "Saved current physical layout to $($cfg.normalCfg)"
+        Write-PrivacyLog "Saved current physical layout to $($cfg.normalCfg) ($removed virtual removed)"
     } else {
         Remove-Item $tmp -Force -ErrorAction SilentlyContinue
         Write-PrivacyLog "Layout snapshot failed; keeping previous $($cfg.normalCfg)" 'WARN'
