@@ -218,6 +218,16 @@ function Test-IsVddRow($Row) {
         $Row.Adapter -notmatch 'GameViewer')
 }
 
+# Any virtual display (ours or third-party). "Physical" means not virtual, judged by
+# adapter/monitor name rather than \\.\DISPLAYn numbers, which can shift.
+function Test-IsVirtualRow($Row) {
+    return (($Row.Adapter -match 'Virtual|MttVDD|VDD|IddSample|GameViewer') -or ($Row.'Monitor Name' -match 'Virtual|MttVDD|VDD|IddSample'))
+}
+
+function Get-ActivePhysicalRows {
+    return @(Get-MonitorRows | Where-Object { -not (Test-IsVirtualRow $_) -and $_.Active -eq 'Yes' })
+}
+
 function Find-VddName {
     param([int]$Attempts = 20)
     for ($i = 0; $i -lt $Attempts; $i++) {
@@ -290,34 +300,90 @@ function Invoke-PrivacyOn {
     Start-Process -FilePath 'powershell.exe' -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$selfPath`" -Action watchdog -ConfigPath `"$ConfigPath`"" -WindowStyle Hidden
 }
 
+function Wait-PhysicalActive([int]$TimeoutMs = 6000) {
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    do {
+        $active = @(Get-ActivePhysicalRows)
+        if ($active.Count -gt 0) { return $active }
+        Start-Sleep -Milliseconds 300
+    } while ($sw.ElapsedMilliseconds -lt $TimeoutMs)
+    return @()
+}
+
+function Set-PhysicalPrimary {
+    $active = @(Get-ActivePhysicalRows)
+    if ($active.Count -eq 0) { return }
+    $target = $active[0].Name
+    if ($cfg.primaryPhys -and ($active | Where-Object { $_.Name -eq $cfg.primaryPhys })) { $target = $cfg.primaryPhys }
+    & $mmExe /SetPrimary $target | Out-Null
+    Start-Sleep -Milliseconds 500
+}
+
+function Disable-Vdd {
+    if ($cfg.vddPnpId) {
+        & pnputil /disable-device "$($cfg.vddPnpId)" | Out-Null
+        Write-PrivacyLog "pnputil /disable-device exit $LASTEXITCODE"
+    } elseif ($cfg.fallbackVdd) {
+        & $mmExe /disable $cfg.fallbackVdd | Out-Null
+    } else {
+        return
+    }
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    do {
+        Start-Sleep -Milliseconds 300
+        $vddActive = @(Get-MonitorRows | Where-Object { (Test-IsVddRow $_) -and $_.Active -eq 'Yes' })
+        if ($vddActive.Count -eq 0) { Write-PrivacyLog "VDD is off"; return }
+    } while ($sw.ElapsedMilliseconds -lt 4000)
+    Write-PrivacyLog "VDD still active 4s after disabling" 'WARN'
+}
+
+function Test-DisplayRestored {
+    $phys = @(Get-ActivePhysicalRows)
+    return ($phys.Count -gt 0 -and @($phys | Where-Object { $_.Primary -eq 'Yes' }).Count -gt 0)
+}
+
+# Bring the physical monitors back BEFORE removing the VDD so there is never a
+# moment with no active display, then verify and fall back if the layout is wrong.
+function Invoke-DisplayRestore {
+    Stop-RemoteAhkHelper
+
+    if ($physList.Count -gt 0) { & $mmExe /enable @physList | Out-Null }
+    & DisplaySwitch.exe /extend | Out-Null
+    $active = @(Wait-PhysicalActive 6000)
+    if ($active.Count -eq 0) {
+        Write-PrivacyLog "No physical monitor became active; VDD left enabled to avoid a blank desktop" 'ERROR'
+        return $false
+    }
+    Write-PrivacyLog "Physical monitors active: $(($active | ForEach-Object { $_.Name }) -join ', ')"
+    Set-PhysicalPrimary
+
+    Disable-Vdd
+
+    if ($cfg.normalCfg -and (Test-Path $cfg.normalCfg)) {
+        & $mmExe /LoadConfig "$($cfg.normalCfg)" | Out-Null
+        Start-Sleep -Milliseconds 1500
+    }
+    if (Test-DisplayRestored) {
+        Write-PrivacyLog "Display layout restored"
+        return $true
+    }
+
+    Write-PrivacyLog "Layout check failed after restore; applying fallback" 'WARN'
+    if ($physList.Count -gt 0) { & $mmExe /enable @physList | Out-Null }
+    & DisplaySwitch.exe /extend | Out-Null
+    Start-Sleep -Seconds 1
+    Set-PhysicalPrimary
+    $ok = Test-DisplayRestored
+    Write-PrivacyLog "Fallback restore result: $ok" $(if ($ok) { 'INFO' } else { 'ERROR' })
+    return $ok
+}
+
 function Invoke-PrivacyOff {
     param([switch]$RestartSunshine, [string]$Trigger = 'undo')
 
     Write-PrivacyLog "Privacy off by $Trigger (restart Sunshine: $([bool]$RestartSunshine))"
     Close-PrivacySession $Trigger | Out-Null
-    Stop-RemoteAhkHelper
-
-    if ($cfg.vddPnpId) {
-        & pnputil /disable-device "$($cfg.vddPnpId)" | Out-Null
-        Write-PrivacyLog "pnputil /disable-device exit $LASTEXITCODE"
-        Start-Sleep -Seconds 2
-    } elseif ($cfg.fallbackVdd) {
-        & $mmExe /disable $cfg.fallbackVdd | Out-Null
-        Start-Sleep -Seconds 2
-    }
-
-    & DisplaySwitch.exe /extend | Out-Null
-    Start-Sleep -Seconds 2
-
-    if ($cfg.normalCfg -and (Test-Path $cfg.normalCfg)) {
-        & $mmExe /LoadConfig "$($cfg.normalCfg)" | Out-Null
-    } elseif ($physList.Count -gt 0) {
-        & $mmExe /enable @physList | Out-Null
-        if ($cfg.primaryPhys) {
-            Start-Sleep -Milliseconds 500
-            & $mmExe /SetPrimary $cfg.primaryPhys | Out-Null
-        }
-    }
+    Invoke-DisplayRestore | Out-Null
 
     if ($RestartSunshine) {
         Write-PrivacyLog "Restarting SunshineService"
