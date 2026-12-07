@@ -521,8 +521,13 @@ function Invoke-PrivacyRestore {
     param([string]$Trigger = 'manual')
     $prev = Read-PrivacyState
     $wasActive = (-not $prev) -or [bool]$prev.active
+    # Only restart a running service: a Sunshine the user stopped stays stopped.
+    $svc = Get-Service 'SunshineService' -ErrorAction SilentlyContinue
+    $running = [bool]($svc -and $svc.Status -eq 'Running')
+    $restart = $wasActive -and $running
     if (-not $wasActive) { Write-PrivacyLog "No active session; display restore only" }
-    Invoke-PrivacyOff -Trigger $Trigger -RestartSunshine:$wasActive
+    elseif (-not $running) { Write-PrivacyLog "SunshineService is not running; restart skipped" }
+    Invoke-PrivacyOff -Trigger $Trigger -RestartSunshine:$restart
 }
 
 # Returns @{ Text = <new text since offset>; Reset = <log was recreated> }.
