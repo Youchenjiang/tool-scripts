@@ -22,7 +22,7 @@ SCAFFOLD_DIR = CURRENT_DIR.parent
 if str(SCAFFOLD_DIR) not in sys.path:
     sys.path.insert(0, str(SCAFFOLD_DIR))
 
-from scaffold_engine import calculate_jitter_cron, scaffold
+from scaffold_engine import calculate_jitter_cron, render_flow_blocks, scaffold
 
 
 class TestScaffoldEngineE2E(unittest.TestCase):
@@ -91,6 +91,13 @@ class TestScaffoldEngineE2E(unittest.TestCase):
                 self.assertTrue((arch_path / "MEMORY.md").exists())
                 self.assertTrue((arch_path / "tools" / "project.json").exists())
                 self.assertTrue((arch_path / ".github" / "workflows" / "ci.yml").exists())
+
+    def test_render_flow_blocks_keeps_only_matching_flow(self) -> None:
+        """Flow blocks render for the matching flow only and leave no markers behind."""
+        text = "a\n<!-- flow:pr -->\nPR rule\n<!-- /flow -->\n<!-- flow:direct-push -->\nTrunk rule\n<!-- /flow -->\nb\n"
+        self.assertEqual(render_flow_blocks(text, "pr"), "a\nPR rule\nb\n")
+        self.assertEqual(render_flow_blocks(text, "direct-push"), "a\nTrunk rule\nb\n")
+        self.assertEqual(render_flow_blocks("plain\n", "pr"), "plain\n")
 
     def test_jitter_determinism_and_staggering(self) -> None:
         """Jitter cron calculation must be deterministic for the same name."""
