@@ -25,7 +25,7 @@ Enable it from the installer menu ("Enable / reset privacy mode"). It adds Sunsh
 
 | Event | What happens |
 |---|---|
-| Client connects | VDD enabled and set as primary; physical monitors disabled once the VDD is active; the watchdog starts through the `RemoteDesktop-PrivacyWatchdog` scheduled task (outside Sunshine's process tree). |
+| Client connects | VDD enabled and set as primary; once the VDD is active, every active physical monitor is disabled (including ones attached after setup) and recorded for the restore; the watchdog starts through the `RemoteDesktop-PrivacyWatchdog` scheduled task (outside Sunshine's process tree). |
 | Normal quit (Ctrl+Alt+Shift+Q / Quit) | Sunshine undo runs `privacy-off.bat`, which closes the session and returns within about a second so you can reconnect right away; the displays are restored in the background (skipped if you have already reconnected). Sunshine is not restarted. |
 | Window closed / network lost | If no reconnect within `graceSeconds` (default 10), displays are restored and SunshineService is restarted so the next connection re-enters privacy mode. |
 | Sunshine crashes or stops | The watchdog notices the process is gone within about 2 s and restores the displays. |
