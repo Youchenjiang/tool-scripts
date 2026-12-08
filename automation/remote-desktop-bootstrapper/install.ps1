@@ -496,7 +496,11 @@ function Get-RemoteComponentStates {
     $tsExe = Find-RemoteComponent -AppKey "Tailscale" -ExeName "tailscale.exe" -RegistryDisplayPattern "*Tailscale*" -DirNamePatterns @("*Tailscale*") -UninstallEntries $uninst -StartMenuMap $startMenu
     $tsIp = ""
     if ($tsExe) {
-        try { $tsIp = ((& $tsExe ip -4 2>$null) | Select-Object -First 1) } catch { }
+        $tsRun = Invoke-NativeWithTimeout -FilePath $tsExe -Arguments "ip -4" -TimeoutMs 3000
+        if (-not $tsRun.TimedOut -and $tsRun.ExitCode -eq 0) {
+            $tsIp = ($tsRun.Output -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -First 1)
+            if ($tsIp) { $tsIp = $tsIp.Trim() }
+        }
     }
     Write-Progress -Activity $act -Status "Sunshine" -PercentComplete 30
     $sunshineExe = Find-RemoteComponent -AppKey "Sunshine" -ExeName "sunshine.exe" -RegistryDisplayPattern "*Sunshine*" -DirNamePatterns @("*Sunshine*") -UninstallEntries $uninst -StartMenuMap $startMenu
