@@ -2070,22 +2070,32 @@ def convert_page_ocr(page, slide, fonts: FontResolver, S, ox, oy, opts, warnings
             got = _match_font(samples, tb, cjk) if samples else None
             if got:
                 picked[cjk] = got
-        # 這一行唯一的英文字、而且沒有任何字型像它：多半是公司標誌（例如 Deloitte），
-        # 換成字型只會走樣，保留原圖（不擦掉、不建文字框），之後會切成獨立的圖片物件
-        logo = None
+        # 沒有任何字型像它的短字：多半是標誌上的字（例如 Deloitte、校徽下的「中央資管」），
+        # 換成字型只會走樣，保留原圖。兩種情況：
+        #   這一行唯一的英文字（同一行的中文照常轉）；整行只有幾個中文字、沒有英文
+        logo_toks = []
         words = [t for t in sg["toks"] if t[0].isascii() and sum(c.isalnum() for c in t[0]) >= 2]
-        if not getattr(opts, "ocr_logo_text", False) and len(words) == 1 \
-                and sum(c.isalpha() for c in words[0][0]) >= 3 and picked.get(False, (0, 0, 0))[2] < _LOGO_LATIN:
-            logo = words[0]
+        han = "".join(t[0] for t in sg["toks"] if any(is_cjk(c) for c in t[0]))
+        if getattr(opts, "ocr_logo_text", False):
+            pass
+        elif len(words) == 1 and sum(c.isalpha() for c in words[0][0]) >= 3 \
+                and picked.get(False, (0, 0, 0))[2] < _LOGO_LATIN:
+            logo_toks = words
+        elif not words and 2 <= len(han) <= 6 and picked.get(True, (0, 0, 0))[2] < _LOGO_CJK:
+            logo_toks = [t for t in sg["toks"] if t[0].strip()]
+        if logo_toks:
+            f, l = logo_toks[0], logo_toks[-1]
+            logo = ("".join(t[0] for t in logo_toks), f[1], l[2], max(t[3] for t in logo_toks), f[4])
             # 記下標誌本身的筆畫（含邊緣反鋸齒），等擦完字再貼回去；旁邊的字照常擦掉
-            lx0, lx1 = max(int(logo[1] - 0.3 * logo[3]), 0), int(min(logo[2] + 0.5 * logo[3], W))
+            last = sg["toks"][-1] is logo_toks[-1]  # 標誌後面沒有別的字：OCR 框右緣常偏短，往右多看一點
+            lx0, lx1 = max(int(logo[1] - 0.3 * logo[3]), 0), int(min(logo[2] + (1.0 if last else 0.5) * logo[3], W))
             ly0, ly1 = max(int(logo[4] - 1.2 * logo[3]), 0), min(int(logo[4] + 0.35 * logo[3]), H)
             sub = img[ly0:ly1, lx0:lx1]
             ink = (np.sqrt(((sub.astype(np.int32) - sg["bg"]) ** 2).sum(axis=2)) > sg["T"]).astype(np.uint8)
             n, lab, st, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
             b0, b1 = logo[4] - 0.6 * logo[3] - ly0, logo[4] - 0.15 * logo[3] - ly0
             # 跨出 OCR 字框右緣的是後面那個字（例如「勤」），不算標誌
-            right = logo[2] + 0.1 * logo[3] - lx0
+            right = (lx1 if last else logo[2] + 0.1 * logo[3]) - lx0
             hh = ly1 - ly0
             keep = np.isin(lab, [i for i in range(1, n) if st[i, 0] + st[i, 2] <= right
                                  and st[i, 0] + st[i, 2] >= logo[1] - lx0
@@ -2097,7 +2107,7 @@ def convert_page_ocr(page, slide, fonts: FontResolver, S, ox, oy, opts, warnings
             bg_of[logo[0].strip()] = np.asarray(sg["bg"], np.float32)
         prev = None
         for tok in sg["toks"]:
-            if tok is logo:
+            if any(tok is t for t in logo_toks):
                 prev = None
                 continue
             wt, ix0, ix1, size, base, col, gap_before, parts, wbold = tok
@@ -2340,8 +2350,8 @@ def _shape_score(target, text, path, index, glyph=False):
     return float(corr - 0.8 * aspect)
 
 
-# 最像的字型分數低於這個值，就當成標誌保留原圖
-_LOGO_LATIN = 0.85
+# 最像的字型分數低於這個值，就當成標誌保留原圖（中文逐字比，分數本來就比整個英文字高）
+_LOGO_LATIN, _LOGO_CJK = 0.85, 0.7
 
 
 def _match_font(samples, bold, cjk):
