@@ -116,24 +116,37 @@ function Get-StartMenuExeMap {
         shortcuts (all users and current user) that launch them. Installers almost always
         create one, so this finds apps wherever they were installed.
     #>
+    # Resolving every shortcut takes a moment, and menus call this on each refresh:
+    # reuse the result for two minutes within the session.
+    if ($script:StartMenuExeMapCache -and ((Get-Date) - $script:StartMenuExeMapTime).TotalSeconds -lt 120) {
+        return $script:StartMenuExeMapCache
+    }
     $map = @{}
     $roots = @(
         (Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs"),
         (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs")
     )
+    # Only check targets on local fixed drives: Test-Path on an unreachable network
+    # share or an empty removable drive can block for a long time.
+    $fixed = @([System.IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' } |
+        ForEach-Object { $_.Name.ToUpperInvariant() })
     try { $shell = New-Object -ComObject WScript.Shell } catch { return $map }
     foreach ($root in $roots) {
         if (-not (Test-Path $root)) { continue }
         foreach ($lnk in @(Get-ChildItem -Path $root -Filter *.lnk -Recurse -ErrorAction SilentlyContinue)) {
             try {
                 $target = $shell.CreateShortcut($lnk.FullName).TargetPath
-                if ($target -and $target -match '\.exe$' -and (Test-Path $target)) {
+                if (-not $target -or $target -notmatch '\.exe$' -or $target.Length -lt 3) { continue }
+                if ($fixed -notcontains $target.Substring(0, 3).ToUpperInvariant()) { continue }
+                if (Test-Path -LiteralPath $target) {
                     $leaf = [System.IO.Path]::GetFileName($target).ToLowerInvariant()
                     if (-not $map.ContainsKey($leaf)) { $map[$leaf] = $target }
                 }
             } catch { }
         }
     }
+    $script:StartMenuExeMapCache = $map
+    $script:StartMenuExeMapTime = Get-Date
     return $map
 }
 
