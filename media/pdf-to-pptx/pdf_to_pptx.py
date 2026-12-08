@@ -8,7 +8,7 @@ PDF to PPTX (PDF 轉可編輯 PowerPoint)
   * 文字 → 可編輯文字框（保留字級、顏色、粗體，同一段的多行合併成一個框）
   * 向量圖形 → PowerPoint 原生形狀（自動辨識矩形 / 圓形 / 圓角矩形，其餘轉成自由形狀）
   * 圖片 → 獨立圖片（PDF 裡的裁切路徑會轉成透明遮罩，例如圓形大頭照）
-  * 整頁是圖片（平面化 / 掃描檔）→ OCR 成文字框，背景圖上的字會擦掉
+  * 整頁是圖片（平面化 / 掃描檔）→ OCR 成文字框，背景拆成色塊形狀與照片／圖示圖片
 
 用法：
   python pdf_to_pptx.py 海報.pdf
@@ -258,8 +258,8 @@ def contours_to_geom(contours, even_odd: bool):
     return g
 
 
-def recognize(g):
-    """回傳 ('rect'|'oval'|'round', bbox, radius) 或 None（用自由形狀）"""
+def recognize(g, loose=False):
+    """回傳 ('rect'|'oval'|'round', bbox, radius) 或 None（用自由形狀）。loose：從點陣圖描出來的形狀，容許誤差大一點"""
     if not isinstance(g, Polygon) or g.interiors:
         return None
     x0, y0, x1, y1 = g.bounds
@@ -268,16 +268,18 @@ def recognize(g):
         return None
     ratio = g.area / (w * h)
     tol = 0.006 * max(w, h) + 0.3
-    if ratio > 0.995:
+    if loose:
+        tol = 0.012 * max(w, h) + 1.0
+    if ratio > (0.985 if loose else 0.995):
         return ("rect", (x0, y0, x1, y1), 0)
-    if abs(ratio - math.pi / 4) < 0.012:
+    if abs(ratio - math.pi / 4) < (0.025 if loose else 0.012):
         ell = affinity.scale(box(-1, -1, 1, 1).centroid.buffer(1, 64), w / 2, h / 2)
         ell = affinity.translate(ell, (x0 + x1) / 2, (y0 + y1) / 2)
         if g.hausdorff_distance(ell) < tol:
             return ("oval", (x0, y0, x1, y1), 0)
     if ratio > math.pi / 4:
         r = math.sqrt(max(w * h - g.area, 0) / (4 - math.pi))
-        if 0 < r <= min(w, h) / 2 + 0.5:
+        if 0 < r <= min(w, h) / 2 * (1.1 if loose else 1.0) + 0.5:
             r = min(r, min(w, h) / 2)
             rr = box(x0 + r, y0 + r, x1 - r, y1 - r).buffer(r, 32) if r < min(w, h) / 2 else \
                 box(x0 + r, y0 + r, max(x1 - r, x0 + r + 1e-3), max(y1 - r, y0 + r + 1e-3)).buffer(r, 32)
@@ -629,10 +631,11 @@ def add_text_block(slide, blk: Block, resolve_font, S, ox, oy):
 
 
 # ---------------------------------------------------------------- 形狀
-def add_geom_shape(slide, g, fill, fill_op, line, line_w, line_op, S, ox, oy, name, page_rect=None, g_ext=None):
+def add_geom_shape(slide, g, fill, fill_op, line, line_w, line_op, S, ox, oy, name, page_rect=None, g_ext=None,
+                   loose=False):
     kind = None
     if g is not None:
-        kind = recognize(g)
+        kind = recognize(g, loose)
         if not kind and page_rect and g_ext is not None:
             kind = recognize_clipped(g, g_ext, page_rect)
     X = lambda v: Emu(int(ox + v * S))
@@ -649,7 +652,7 @@ def add_geom_shape(slide, g, fill, fill_op, line, line_w, line_op, S, ox, oy, na
         polys = [g] if isinstance(g, Polygon) else [p for p in getattr(g, "geoms", []) if isinstance(p, Polygon)]
         rings = []
         for p in polys:
-            p = p.simplify(0.05)
+            p = p.simplify(0.3 if loose else 0.05)
             rings.append(list(p.exterior.coords)[:-1])
             rings.extend(list(i.coords)[:-1] for i in p.interiors)
         rings = [r for r in rings if len(r) >= 3]
@@ -867,6 +870,266 @@ def _find_punct(img, bg, T, x0, x1, base, size):
     return ch, x0 + cols[0], x0 + cols[-1] + 1, (x0 + cols[0], y0 + rows[0], x0 + cols[-1] + 1, y0 + rows[-1] + 1)
 
 
+# ---------------------------------------------------------------- 拆圖層（OCR 頁面的背景）
+def segment_layers(img, max_side=2000):
+    """把一張扁平的海報圖拆成：背景色、單色色塊（形狀）、其餘部分（照片／圖示／花紋，裁成圖片）。
+    回傳 dict(scale, bg, shapes=[(面積, 外框, 洞, 顏色)], regions=[(x, y, w, h, 遮罩)])，座標是縮小後的像素。"""
+    import numpy as np
+    import cv2
+    H, W = img.shape[:2]
+    sc = min(1.0, max_side / max(H, W))
+    sm = cv2.resize(img, (int(W * sc), int(H * sc)), interpolation=cv2.INTER_AREA)
+    h, w = sm.shape[:2]
+    f = sm.astype(np.float32)
+    total = h * w
+    k3 = np.ones((3, 3), np.uint8)
+    mean = cv2.blur(f, (5, 5)); sq = cv2.blur(f * f, (5, 5))
+    std = np.sqrt(np.maximum(sq - mean * mean, 0)).mean(axis=2)
+    flat = std < 6
+    # 主要顏色
+    samp = f[flat][:: max(1, flat.sum() // 60000)]
+    crit = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.5)
+    K = 12
+    _, lab, cent = cv2.kmeans(samp, K, None, crit, 3, cv2.KMEANS_PP_CENTERS)
+    counts = np.bincount(lab.ravel(), minlength=K)
+    colors = []
+    for i in np.argsort(-counts):
+        if counts[i] < 0.002 * len(samp):
+            continue
+        if any(np.linalg.norm(cent[i] - d) < 25 for d in colors):
+            continue
+        colors.append(cent[i])
+    C = np.array(colors, np.float32)
+    d = np.linalg.norm(f[:, :, None, :] - C[None, None], axis=3)
+    nearest = np.where(d.min(2) < 30, d.argmin(2), -1)
+    border = np.concatenate([nearest[0], nearest[-1], nearest[:, 0], nearest[:, -1]])
+    border = border[border >= 0]
+    bgi = int(np.bincount(border, minlength=len(C)).argmax()) if len(border) else 0
+
+    # 「裝飾色」：大部分被另一個顏色包圍（例如深藍色塊上的淺藍花紋）→ 做形狀時併進那個顏色
+    parent = list(range(len(C)))
+    ring_k = np.ones((7, 7), np.uint8)
+    for ci in range(len(C)):
+        if ci == bgi:
+            continue
+        mb = (nearest == ci).astype(np.uint8)
+        if mb.sum() == 0:
+            continue
+        ring = (cv2.dilate(mb, ring_k) > 0) & (mb == 0)
+        nb = nearest[ring]
+        nb = nb[nb >= 0]
+        if len(nb) == 0:
+            continue
+        cnt = np.bincount(nb, minlength=len(C))
+        a = int(cnt.argmax())
+        if a != bgi and a != ci and cnt[a] > 0.55 * cnt.sum():
+            parent[ci] = a
+    # 互相包圍時（例如深藍底＋淺藍花紋），像素多的當主色
+    sizes = np.bincount(nearest[nearest >= 0], minlength=len(C))
+    for ci in range(len(C)):
+        a = parent[ci]
+        if a != ci and parent[a] == ci:
+            if sizes[ci] >= sizes[a]:
+                parent[ci] = ci
+            else:
+                parent[a] = a
+    def root(c):
+        seen = set()
+        while parent[c] != c and c not in seen:
+            seen.add(c)
+            c = parent[c]
+        return c
+    group = np.array([root(c) for c in range(len(C))])
+    nearest = np.where(nearest >= 0, group[np.maximum(nearest, 0)], -1)
+
+    def comps(m):
+        n, lab, st, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
+        return n, lab, st
+
+    def jagged(comp):
+        cs, _ = cv2.findContours(comp, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+        per = sum(cv2.arcLength(c, True) for c in cs)
+        nv = sum(len(cv2.approxPolyDP(c, 1.5, True)) for c in cs)
+        return nv / max(per, 1) * 100
+
+    # 照片之類的區域：邊緣鋸齒很多的色塊、或一大片不屬於任何主要顏色的像素，附近一帶都算
+    seed = (cv2.blur((nearest < 0).astype(np.float32), (15, 15)) > 0.35).astype(np.uint8)
+    for ci in range(len(C)):
+        if ci == bgi or group[ci] != ci:
+            continue
+        m = cv2.morphologyEx((nearest == ci).astype(np.uint8), cv2.MORPH_OPEN, k3)
+        n, lab, st = comps(m)
+        for i in range(1, n):
+            if st[i, 4] < 0.0003 * total:
+                continue
+            comp = (lab == i).astype(np.uint8)
+            if jagged(comp) > 4.5:
+                seed |= comp
+    bk = max(9, int(0.012 * max(h, w)) | 1)
+    busy = cv2.morphologyEx(cv2.dilate(seed, np.ones((bk, bk), np.uint8)), cv2.MORPH_CLOSE,
+                            np.ones((bk, bk), np.uint8)) > 0
+
+    def good(comp, area):
+        cs, _ = cv2.findContours(comp, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+        per = sum(cv2.arcLength(c, True) for c in cs)
+        if area / max(per, 1) < 3:          # 太細（線條、文字般的筆畫）
+            return False
+        if busy[comp > 0].mean() > 0.3:      # 大部分落在照片區
+            return False
+        if jagged(comp) > 4.5:
+            return False
+        # 周圍一圈大多是照片像素（膚色、雜色）→ 是照片的一部分，例如西裝
+        ring = (cv2.dilate(comp, np.ones((15, 15), np.uint8)) > 0) & (cv2.dilate(comp, np.ones((7, 7), np.uint8)) == 0)
+        if ((seed > 0) | (nearest < 0))[ring].mean() > 0.25:
+            return False
+        return flat[comp > 0].mean() > 0.6
+
+    # 第一輪：找出各顏色的大色塊（當作其他顏色擴張時的邊界）
+    major = np.zeros((h, w), np.int16) - 1
+    major[nearest == bgi] = bgi
+    for ci in range(len(C)):
+        if ci == bgi:
+            continue
+        m = cv2.morphologyEx((nearest == ci).astype(np.uint8), cv2.MORPH_OPEN, k3)
+        n, lab, st = comps(m)
+        for i in range(1, n):
+            if st[i, 4] >= 0.0012 * total:
+                comp = (lab == i).astype(np.uint8)
+                if good(comp, st[i, 4]):
+                    major[comp > 0] = ci
+    # 第二輪：每個顏色做「閉運算」把內部的花紋、小圖案填起來，但不吃進背景或別的大色塊
+    ks = max(5, int(0.012 * max(h, w)) | 1)
+    bigk = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (ks, ks))
+    shapes = []
+    for ci in range(len(C)):
+        if ci == bgi:
+            continue
+        m = (major == ci).astype(np.uint8)
+        if not m.any():
+            continue
+        blocked = (major >= 0) & (major != ci)
+        m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, bigk)
+        m[blocked] = 0
+        m = cv2.morphologyEx(m, cv2.MORPH_OPEN, k3)
+        n, lab, st = comps(m)
+        for i in range(1, n):
+            area = st[i, 4]
+            if area < 0.0012 * total:
+                continue
+            comp = (lab == i).astype(np.uint8)
+            cs, hier = cv2.findContours(comp, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
+            for j in range(len(cs)):
+                if hier[0][j][3] >= 0:
+                    continue
+                ext_area = cv2.contourArea(cs[j])
+                if ext_area < 0.0012 * total:
+                    continue
+                ext = cv2.approxPolyDP(cs[j], 0.8, True)[:, 0, :].astype(np.float32)
+                holes = []
+                ch = hier[0][j][2]
+                while ch >= 0:
+                    ha = cv2.contourArea(cs[ch])
+                    if ha > 0.02 * ext_area and ha > 150:
+                        holes.append(cv2.approxPolyDP(cs[ch], 0.8, True)[:, 0, :].astype(np.float32))
+                    ch = hier[0][ch][0]
+                shapes.append((ext_area, ext, holes, C[ci]))
+    shapes.sort(key=lambda s: -s[0])
+    # 用背景色＋色塊重畫一次，跟原圖差很多的地方就是照片、圖示、花紋 → 各自裁成圖片
+    rend = np.empty_like(f)
+    rend[:] = C[bgi]
+    owner = np.full((h, w), -1, np.int32)  # 每個像素最上層是哪個色塊
+    for si, (_, ext, holes, col) in enumerate(shapes):
+        mk = np.zeros((h, w), np.uint8)
+        cv2.fillPoly(mk, [ext.astype(np.int32)], 1)
+        for hl in holes:
+            cv2.fillPoly(mk, [hl.astype(np.int32)], 0)
+        rend[mk > 0] = col
+        owner[mk > 0] = si
+    res = (np.abs(f - rend).max(2) > 25).astype(np.uint8)
+    res = cv2.morphologyEx(res, cv2.MORPH_OPEN, k3)
+    regions = []
+
+    def split(mask, x0, y0, gk):
+        grp = cv2.dilate(mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (gk, gk)))
+        n, lab, st = comps(grp)
+        for i in range(1, n):
+            x, y, ww, hh, _ = st[i]
+            sub = ((mask[y:y + hh, x:x + ww] > 0) & (lab[y:y + hh, x:x + ww] == i)).astype(np.uint8)
+            if sub.sum() < 30:
+                continue
+            # 太大的群組（蓋到大半張圖）再用小一點的間距拆開
+            if ww * hh > 0.2 * total and gk > 9:
+                split(sub, x0 + x, y0 + y, max(9, (gk // 2) | 1))
+            else:
+                regions.append((x0 + x, y0 + y, ww, hh, sub > 0))
+
+    # 落在色塊上的花紋：每個色塊一張圖（例如深藍色塊上的指紋圖案）
+    on_shape = (owner >= 0) & (res > 0)
+    inner = cv2.erode((owner >= 0).astype(np.uint8), k3)  # 色塊邊緣的鋸齒不算
+    for si in range(len(shapes)):
+        m = (on_shape & (owner == si) & (inner > 0)).astype(np.uint8)
+        if m.sum() < 30:
+            continue
+        ys, xs = np.where(m > 0)
+        x, y, x1, y1 = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
+        regions.append((x, y, x1 - x, y1 - y, m[y:y1, x:x1] > 0))
+    # 其餘（背景上的照片、圖示、線條）：相近的併成一張
+    rest = ((res > 0) & ~on_shape).astype(np.uint8)
+    split(rest, 0, 0, max(9, int(0.025 * max(h, w)) | 1))
+    return dict(scale=sc, bg=C[bgi], shapes=shapes, regions=regions, rend=rend, sm=sm)
+
+
+def add_split_layers(slide, img, k, S, ox, oy, page, warnings):
+    """背景拆圖層：背景色 → 色塊形狀（大的在下）→ 照片／圖示／花紋圖片"""
+    import numpy as np
+    import cv2
+
+    r = segment_layers(img)
+    sc = r["scale"]
+    H, W = img.shape[:2]
+    to_pt = k / sc  # 縮小圖的像素 → pt
+    rgb = lambda c: RGBColor(*[int(round(v)) for v in c])
+    bgsh = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Emu(int(ox)), Emu(int(oy)),
+                                  Emu(int(page.rect.width * S)), Emu(int(page.rect.height * S)))
+    strip_style(bgsh)
+    bgsh.fill.solid()
+    bgsh.fill.fore_color.rgb = rgb(r["bg"])
+    bgsh.line.fill.background()
+    name_shape(bgsh, "背景色")
+    for n, (_, ext, holes, col) in enumerate(r["shapes"]):
+        try:
+            g = Polygon([(x * to_pt, y * to_pt) for x, y in ext],
+                        [[(x * to_pt, y * to_pt) for x, y in hl] for hl in holes])
+            if not g.is_valid:
+                g = g.buffer(0)
+            if g.is_empty:
+                continue
+            add_geom_shape(slide, g, rgb(col), None, None, None, None, S, ox, oy, f"色塊 {n + 1}", loose=True)
+        except Exception as e:
+            warnings.append(f"有色塊無法轉換：{e}")
+    for n, (x, y, w, h, m) in enumerate(r["regions"]):
+        # 回到原解析度裁圖，遮罩稍微外擴再柔化邊緣
+        X0, Y0 = int(x / sc), int(y / sc)
+        X1, Y1 = min(int((x + w) / sc) + 1, W), min(int((y + h) / sc) + 1, H)
+        pad = int(round(3 / sc))
+        X0, Y0, X1, Y1 = max(X0 - pad, 0), max(Y0 - pad, 0), min(X1 + pad, W), min(Y1 + pad, H)
+        big = np.zeros((Y1 - Y0, X1 - X0), np.uint8)
+        mm = cv2.resize(m.astype(np.uint8) * 255, (int(round(w / sc)) or 1, int(round(h / sc)) or 1),
+                        interpolation=cv2.INTER_LINEAR)
+        oxp, oyp = int(x / sc) - X0, int(y / sc) - Y0
+        hh, ww = min(mm.shape[0], big.shape[0] - oyp), min(mm.shape[1], big.shape[1] - oxp)
+        big[oyp:oyp + hh, oxp:oxp + ww] = mm[:hh, :ww]
+        big = cv2.dilate((big > 127).astype(np.uint8) * 255, np.ones((2 * pad + 1, 2 * pad + 1), np.uint8))
+        big = cv2.GaussianBlur(big, (0, 0), max(1.0, pad / 3))
+        crop = np.dstack([img[Y0:Y1, X0:X1], big])
+        buf = io.BytesIO()
+        Image.fromarray(crop, "RGBA").save(buf, "PNG", optimize=True)
+        pic = slide.shapes.add_picture(io.BytesIO(buf.getvalue()), Emu(int(ox + X0 * k * S)), Emu(int(oy + Y0 * k * S)),
+                                       Emu(int((X1 - X0) * k * S)), Emu(int((Y1 - Y0) * k * S)))
+        name_shape(pic, f"圖片 {n + 1}")
+    return len(r["shapes"]), len(r["regions"])
+
+
 def convert_page_ocr(page, slide, fonts: FontResolver, S, ox, oy, opts, warnings):
     import numpy as np
     import cv2
@@ -1025,11 +1288,14 @@ def convert_page_ocr(page, slide, fonts: FontResolver, S, ox, oy, opts, warnings
             sub = np.ascontiguousarray(img[ey0:ey1, ex0:ex1])
             img[ey0:ey1, ex0:ex1] = cv2.inpaint(sub, np.ascontiguousarray(mask[ey0:ey1, ex0:ex1]), 5,
                                                 cv2.INPAINT_NS)
-    buf = io.BytesIO()
-    Image.fromarray(img).save(buf, "JPEG", quality=90)
-    pic = slide.shapes.add_picture(io.BytesIO(buf.getvalue()), Emu(int(ox)), Emu(int(oy)),
-                                   Emu(int(page.rect.width * S)), Emu(int(page.rect.height * S)))
-    name_shape(pic, "背景（已擦除文字）")
+    if not opts.no_split:
+        add_split_layers(slide, img, k, S, ox, oy, page, warnings)
+    else:
+        buf = io.BytesIO()
+        Image.fromarray(img).save(buf, "JPEG", quality=90)
+        pic = slide.shapes.add_picture(io.BytesIO(buf.getvalue()), Emu(int(ox)), Emu(int(oy)),
+                                       Emu(int(page.rect.width * S)), Emu(int(page.rect.height * S)))
+        name_shape(pic, "背景（已擦除文字）")
 
     # ---- 文字框：沿用一般流程的分行、分段（同一行的多段 OCR 會接回同一行）
     chars.sort(key=lambda c: (c.seq, c.x0))
@@ -1246,6 +1512,8 @@ def main(argv=None):
                     help="中日韓文字的備用字型（原字型沒安裝時使用，預設 Microsoft JhengHei）")
     ap.add_argument("--latin-fallback", default="Arial", help="英文字的備用字型（預設 Arial）")
     ap.add_argument("--dpi", type=int, default=200, help="text / ocr 模式背景圖解析度（預設 200）")
+    ap.add_argument("--no-split", action="store_true",
+                    help="OCR 模式不拆圖層，背景保持一整張圖片")
     ap.add_argument("--ocr-min-score", type=float, default=0.85,
                     help="OCR 信心度門檻，低於這個值的文字不轉（預設 0.85）")
     a = ap.parse_args(argv)
