@@ -2037,11 +2037,41 @@ def convert_page_ocr(page, slide, fonts: FontResolver, S, ox, oy, opts, warnings
 
     chars: list[Ch] = []
     for seq, sg in enumerate(segs):
+        # 這一行的英數字、中文各挑一個最像的字型（用最長的那個詞來比對）
+        picked = {}
+        for cjk in (False, True):
+            # 連續的中文字合成一段（中文的 OCR 是一個字一個詞），英數字取最長的詞
+            runs, cur = [], []
+            for t in sg["toks"]:
+                ok = any(is_cjk(c) for c in t[0]) if cjk else (t[0].isascii() and sum(c.isalnum() for c in t[0]) >= 2)
+                if ok and (cjk or not cur):
+                    cur.append(t)
+                else:
+                    if cur:
+                        runs.append(cur)
+                    cur = [t] if ok else []
+            if cur:
+                runs.append(cur)
+            if not runs:
+                continue
+            run = max(runs, key=lambda r: sum(len(t[0]) for t in r))[:8]
+            text = "".join(t[0] for t in run).strip()
+            t = run[0]
+            tb = sg["bold"] if t[8] is None else t[8]
+            target = _ink_target(img, sg["bg"], sg["T"], run[0][1], run[-1][2], t[4], t[3])
+            got = _match_font(target, text, tb, cjk) if target is not None else None
+            if got:
+                picked[cjk] = got
         prev = None
         for wt, ix0, ix1, size, base, col, gap_before, parts, wbold in sg["toks"]:
             rgb = RGBColor(*[int(v) for v in col])
             bold = sg["bold"] if wbold is None else wbold
-            fam = fonts.cjk_fallback if any(is_cjk(c) for c in wt) or not wt.isascii() else fonts.latin_fallback
+            cjk_tok = any(is_cjk(c) for c in wt) or not wt.isascii()
+            fam = fonts.cjk_fallback if cjk_tok else fonts.latin_fallback
+            if not fonts.force and cjk_tok in picked:
+                fam = picked[cjk_tok][0]
+                if any(w in fam.lower() for w in _HEAVY_WORDS):
+                    bold = False  # Arial Black 這類字型本身就是粗的，不再加粗
             if prev is not None and gap_before:
                 chars.append(Ch(" ", prev[2] * k, ix0 * k, prev[2] * k, base * k, prev[3], size * k,
                                 rgb, 1.0, prev[4], False, seq))
@@ -2098,6 +2128,160 @@ def _order_by_rows(chars: list[Ch]) -> list[Ch]:
     for r in rows:
         out.extend(sorted(r, key=lambda c: c.x0))
     return out
+
+
+# ---------------------------------------------------------------- OCR 字型比對
+# OCR 只知道字長什麼樣子，不知道字型名稱。這裡把辨識到的字用電腦上常見的字型各畫一次，
+# 跟原圖的筆畫比對，挑最像的那一個。只比對常見字型，避免掃完整個字型資料夾太慢。
+_LATIN_FONTS = ("Arial", "Arial Black", "Segoe UI", "Segoe UI Semibold", "Segoe UI Black", "Calibri", "Verdana",
+                "Tahoma", "Trebuchet MS", "Century Gothic", "Franklin Gothic Medium", "Bahnschrift", "Gill Sans MT",
+                "Georgia", "Times New Roman", "Microsoft JhengHei", "Noto Sans TC", "Montserrat", "Roboto",
+                "Open Sans", "Inter", "Lato", "Poppins", "Liberation Sans", "DejaVu Sans",
+                # 中文海報的數字、英文常直接用中文字型打
+                "Microsoft YaHei", "Noto Sans CJK TC", "Source Han Sans TC", "Noto Sans TC Black",
+                "Noto Sans CJK TC Black")
+_CJK_FONTS = ("Microsoft JhengHei", "Microsoft YaHei", "PMingLiU", "MingLiU", "DFKai-SB", "Noto Sans TC",
+              "Noto Sans CJK TC", "Source Han Sans TC", "Noto Serif TC", "Noto Serif CJK TC",
+              "Noto Sans TC Black", "Noto Sans CJK TC Black")
+_HEAVY_WORDS = ("black", "heavy", "extrabold", "ultrabold")
+_FONT_FILES = None
+
+
+def _font_files():
+    """[(PowerPoint 字型名稱, 是否粗體, 字型檔, 集合索引)]：只收常見字型、只收正體（非斜體）"""
+    global _FONT_FILES
+    if _FONT_FILES is not None:
+        return _FONT_FILES
+    wanted = {_norm_font(f): f for f in _LATIN_FONTS + _CJK_FONTS}
+    found = {}
+
+    def add(full_name, path, index=0):
+        words = full_name.split()
+        style = []
+        while len(words) > 1 and _norm_font(words[-1]) in _STYLE_WORDS + ("semibold",):
+            style.insert(0, words.pop().lower())
+        if any(s in ("italic", "oblique") for s in style):
+            return
+        base = " ".join(words)
+        # Office 把 Black／Semibold／Light 當成獨立的字型名稱（例如 Segoe UI Black、Arial Black）
+        heavy = [s for s in style if s not in ("bold", "regular", "normal")]
+        fam = base + (" " + " ".join(w.capitalize() for w in heavy) if heavy else "")
+        bold = "bold" in style
+        key = _norm_font(fam)
+        if key not in wanted or not os.path.isfile(path):
+            return
+        if "[" in os.path.basename(path) or "italic" in os.path.basename(path).lower():
+            return  # 可變字型、斜體檔：畫出來的粗細不固定，不拿來比對
+        found.setdefault((wanted[key], bold), (path, index))
+
+    if os.name == "nt":
+        try:
+            import winreg
+            fontdir = os.path.join(os.environ.get("WINDIR", r"C:\\Windows"), "Fonts")
+            userdir = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "Windows", "Fonts")
+            for root in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+                try:
+                    k = winreg.OpenKey(root, r"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts")
+                except OSError:
+                    continue
+                i = 0
+                while True:
+                    try:
+                        name, val, _ = winreg.EnumValue(k, i)
+                    except OSError:
+                        break
+                    i += 1
+                    name = re.sub(r"\\s*\\((TrueType|OpenType)\\)\\s*$", "", name)
+                    path = val if os.path.isabs(val) else next(
+                        (p for p in (os.path.join(fontdir, val), os.path.join(userdir, val)) if os.path.isfile(p)), "")
+                    for idx, part in enumerate(name.split("&")):
+                        add(part.strip(), path, idx if path.lower().endswith(".ttc") else 0)
+        except Exception:
+            pass
+    else:  # macOS／Linux：用 fontconfig 找（方便測試）
+        import subprocess
+        try:
+            out = subprocess.run(["fc-list", "--format", "%{family[0]}|%{style[0]}|%{file}|%{index}\\n"],
+                                 capture_output=True, text=True, timeout=20).stdout
+        except Exception:
+            out = ""
+        for line in out.splitlines():
+            parts = line.split("|")
+            if len(parts) == 4:
+                fam, style, path, idx = parts
+                add(f"{fam} {style}", path, int(idx or 0))
+    _FONT_FILES = [(fam, bold, path, idx) for (fam, bold), (path, idx) in found.items()]
+    return _FONT_FILES
+
+
+def _shape_score(target, text, path, index):
+    """把 text 用指定字型畫出來，跟原圖的筆畫遮罩比對：重疊率扣掉長寬比的差距"""
+    import numpy as np
+    import cv2
+    from PIL import ImageFont
+
+    try:
+        font = ImageFont.truetype(path, 96, index=index)
+        m = np.array(font.getmask(text, mode="L"))
+        if m.size == 0:
+            return -1.0
+        m = m.reshape(font.getmask(text).size[1], font.getmask(text).size[0])
+    except Exception:
+        return -1.0
+    ys, xs = np.where(m > 127)
+    if len(xs) == 0:
+        return -1.0
+    m = m[ys.min():ys.max() + 1, xs.min():xs.max() + 1] > 127
+    th, tw = target.shape
+    aspect = abs(math.log((m.shape[1] / m.shape[0]) / (tw / th)))
+    r = cv2.resize(m.astype(np.uint8) * 255, (tw, th), interpolation=cv2.INTER_AREA) > 127
+    k = np.ones((3, 3), np.uint8)
+    a = cv2.dilate(r.astype(np.uint8), k) > 0
+    b = cv2.dilate(target.astype(np.uint8), k) > 0
+    iou = (a & b).sum() / max((a | b).sum(), 1)
+    return float(iou - 0.8 * aspect)
+
+
+def _match_font(target, text, bold, cjk):
+    """從已安裝的常見字型裡挑跟原圖最像的；粗細沿用已經判斷好的結果，只在同粗細的字型裡挑。
+    回傳 (字型名稱, 粗體, 分數) 或 None"""
+    pool = _CJK_FONTS if cjk else _LATIN_FONTS
+    best = None
+    for fam, fbold, path, idx in _font_files():
+        if fam not in pool:
+            continue
+        heavy = any(w in fam.lower() for w in _HEAVY_WORDS)
+        if bold and not (fbold or heavy):
+            continue
+        if not bold and (fbold or heavy or "semibold" in fam.lower()):
+            continue
+        sc = _shape_score(target, text, path, idx)
+        if best is None or sc > best[0]:
+            best = (sc, fam, fbold)
+    if best is None or best[0] < 0.2:
+        return None
+    return best[1], best[2], best[0]
+
+
+def _ink_target(img, bg, T, x0, x1, base, size):
+    """原圖上這段文字的筆畫遮罩：只留碰到字身中段的墨跡，不會把上下行或圖案一起框進來"""
+    import numpy as np
+    import cv2
+
+    H, W = img.shape[:2]
+    y0, y1 = base - 1.2 * size, base + 0.35 * size
+    x0, x1, y0, y1 = max(int(x0), 0), min(int(x1), W), max(int(y0), 0), min(int(y1), H)
+    if x1 - x0 < 4 or y1 - y0 < 4:
+        return None
+    ink = (np.sqrt(((img[y0:y1, x0:x1].astype(np.int32) - bg) ** 2).sum(axis=2)) > T).astype(np.uint8)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
+    b0, b1 = base - 0.6 * size - y0, base - 0.15 * size - y0
+    keep = [i for i in range(1, n) if st[i, 1] <= b1 and st[i, 1] + st[i, 3] >= b0]
+    ink = np.isin(lab, keep)
+    ys, xs = np.where(ink)
+    if len(xs) < 10:
+        return None
+    return ink[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
 
 
 # ---------------------------------------------------------------- 主流程
