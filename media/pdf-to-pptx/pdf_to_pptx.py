@@ -1247,6 +1247,47 @@ def add_split_layers(slide, img, k, S, ox, oy, page, warnings):
     return len(r["shapes"]), len(r["regions"])
 
 
+def _char_colors(word, ink, dist, roi, T, x_off):
+    """英文詞裡每個字的顏色。墨跡塊（左右重疊的併成一個字，例如 i 的點）數量跟字數對得上，
+    而且顏色不只一種時，回傳 [(字, x0, x1, 顏色)]；否則回傳 None（整個詞同一個顏色）。"""
+    import numpy as np
+    import cv2
+
+    letters = [c for c in word if not c.isspace()]
+    if len(letters) < 2 or not word.isascii():
+        return None
+    n, lab, st, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    comps = sorted((st[i, 0], st[i, 0] + st[i, 2], i) for i in range(1, n) if st[i, 4] >= 3)
+    groups: list[list] = []
+    for x0, x1, i in comps:
+        if groups and x0 < groups[-1][1] - 1:  # 跟前一塊左右重疊：同一個字
+            groups[-1][1] = max(groups[-1][1], x1)
+            groups[-1][2].append(i)
+            groups[-1][3] += int(st[i, 4])
+        else:
+            groups.append([x0, x1, [i], int(st[i, 4])])
+    # 多出來的極小墨跡塊（反鋸齒邊緣、雜點）丟掉
+    if len(groups) > len(letters):
+        med = float(np.median([g[3] for g in groups]))
+        small = sorted((g for g in groups if g[3] < 0.15 * med), key=lambda g: g[3])
+        for g in small[:len(groups) - len(letters)]:
+            groups.remove(g)
+    if len(groups) != len(letters):
+        return None
+    out = []
+    for c, (x0, x1, ids, _) in zip(letters, groups):
+        m = np.isin(lab, ids)
+        dd = dist[m]
+        px = roi[m][dd >= np.percentile(dd, 50)] if len(dd) else None
+        if px is None or not len(px):
+            return None
+        out.append([c, x_off + x0, x_off + x1, np.median(px, axis=0)])
+    cols = np.array([o[3] for o in out])
+    if np.abs(cols - np.median(cols, axis=0)).max() < 60:
+        return None  # 顏色都差不多
+    return [tuple(o) for o in out]
+
+
 def convert_page_ocr(page, slide, fonts: FontResolver, S, ox, oy, opts, warnings):
     import numpy as np
     import cv2
@@ -1317,7 +1358,7 @@ def convert_page_ocr(page, slide, fonts: FontResolver, S, ox, oy, opts, warnings
             rows = np.where(sub.any(axis=1))[0]
             cols = np.where(sub.any(axis=0))[0]
             if len(rows) == 0:
-                toks.append([wt, tx0, tx1, None, None, None, gap_before])
+                toks.append([wt, tx0, tx1, None, None, None, gap_before, None])
                 continue
             it, ib = ly0 + rows[0], ly0 + rows[-1] + 1
             ix0, ix1 = tx0 + cols[0], tx0 + cols[-1] + 1
@@ -1326,7 +1367,8 @@ def convert_page_ocr(page, slide, fonts: FontResolver, S, ox, oy, opts, warnings
             d = dist[:, tx0 - lx0:tx1 - lx0]
             px = roi[:, tx0 - lx0:tx1 - lx0][d >= np.percentile(d[d > T], 50)] if (d > T).any() else None
             col = np.median(px, axis=0) if px is not None and len(px) else None
-            toks.append([wt, ix0, ix1, size, base, col, gap_before])
+            parts = _char_colors(wt, ink[:, tx0 - lx0:tx1 - lx0], d, roi[:, tx0 - lx0:tx1 - lx0], T, tx0)
+            toks.append([wt, ix0, ix1, size, base, col, gap_before, parts])
         valid = [t for t in toks if t[3] and not all(unicodedata.category(c).startswith("P") for c in t[0])]
         if not valid:
             continue
@@ -1375,19 +1417,25 @@ def convert_page_ocr(page, slide, fonts: FontResolver, S, ox, oy, opts, warnings
             p = _find_punct(img, sg["bg"], sg["T"], sg["x1"] + 1, nxt_x - 1, sg["base"], sg["size"])
             if p:
                 ch, px0, px1, (mx0, my0, mx1, my1) = p
-                sg["toks"].append([ch, px0, px1, sg["size"], sg["base"], sg["col"], False])
+                sg["toks"].append([ch, px0, px1, sg["size"], sg["base"], sg["col"], False, None])
                 mask[my0:my1, mx0:mx1] = 1
 
     chars: list[Ch] = []
     for seq, sg in enumerate(segs):
         prev = None
-        for wt, ix0, ix1, size, base, col, gap_before in sg["toks"]:
+        for wt, ix0, ix1, size, base, col, gap_before, parts in sg["toks"]:
             rgb = RGBColor(*[int(v) for v in col])
             fam = fonts.cjk_fallback if any(is_cjk(c) for c in wt) or not wt.isascii() else fonts.latin_fallback
             if prev is not None and gap_before:
                 chars.append(Ch(" ", prev[2] * k, ix0 * k, prev[2] * k, base * k, prev[3], size * k,
                                 rgb, 1.0, sg["bold"], False, seq))
-            chars.append(Ch(wt, ix0 * k, ix1 * k, ix0 * k, base * k, fam, size * k, rgb, 1.0, sg["bold"], False, seq))
+            if parts:  # 同一個詞裡有不同顏色的字（例如 Deloitte 後面的綠色句點）：逐字上色
+                for c, cx0, cx1, ccol in parts:
+                    chars.append(Ch(c, cx0 * k, cx1 * k, cx0 * k, base * k, fam, size * k,
+                                    RGBColor(*[int(v) for v in ccol]), 1.0, sg["bold"], False, seq))
+            else:
+                chars.append(Ch(wt, ix0 * k, ix1 * k, ix0 * k, base * k, fam, size * k, rgb, 1.0, sg["bold"], False,
+                                seq))
             prev = (wt, ix0, ix1, fam)
 
     # ---- 擦掉背景上的字
