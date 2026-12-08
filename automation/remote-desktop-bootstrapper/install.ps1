@@ -455,6 +455,7 @@ function Get-RemoteComponentStates {
     Write-Progress -Activity $act -Status "讀取已安裝程式清單" -PercentComplete 0
     # The Uninstall registry is read once here instead of once per component.
     $uninst = @(Get-UninstallEntries)
+    Write-Progress -Activity $act -Status "讀取開始功能表捷徑" -PercentComplete 8
     $startMenu = Get-StartMenuExeMap
     Write-Progress -Activity $act -Status "Tailscale" -PercentComplete 15
     $tsExe = Find-RemoteComponent -AppKey "Tailscale" -ExeName "tailscale.exe" -RegistryDisplayPattern "*Tailscale*" -DirNamePatterns @("*Tailscale*") -UninstallEntries $uninst -StartMenuMap $startMenu
