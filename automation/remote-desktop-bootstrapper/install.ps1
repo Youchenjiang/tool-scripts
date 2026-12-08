@@ -904,6 +904,56 @@ function Add-VddCustomResolution {
     }
 }
 
+# Run one program elevated, prompting UAC only when the tool itself is not elevated.
+# Returns the exit code, or -1 when UAC was declined.
+function Invoke-ElevatedProcess([string]$FilePath, [string]$Arguments) {
+    try {
+        if (Test-IsAdministrator) {
+            $p = Start-Process -FilePath $FilePath -ArgumentList $Arguments -WindowStyle Hidden -Wait -PassThru
+        } else {
+            $p = Start-Process -FilePath $FilePath -ArgumentList $Arguments -Verb RunAs -WindowStyle Hidden -Wait -PassThru
+        }
+        if ($p) { return $p.ExitCode }
+    } catch { }
+    return -1
+}
+
+# Task XML for a task that runs as the current user, interactive, with highest
+# privileges. Registering such a task needs elevation, so it goes through schtasks.
+function New-TaskXml {
+    param(
+        [string]$Command,
+        [string]$Arguments,
+        [string]$MultipleInstances = "IgnoreNew",
+        [string]$ExecutionTimeLimit = "PT72H",
+        [switch]$AtLogOn
+    )
+    $user = [System.Security.SecurityElement]::Escape("$env:USERDOMAIN\$env:USERNAME")
+    $cmd  = [System.Security.SecurityElement]::Escape($Command)
+    $argXml = [System.Security.SecurityElement]::Escape($Arguments)
+    $triggers = if ($AtLogOn) { "  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>$user</UserId></LogonTrigger></Triggers>`r`n" } else { "" }
+    return "<?xml version=`"1.0`" encoding=`"UTF-16`"?>`r`n" +
+        "<Task version=`"1.2`" xmlns=`"http://schemas.microsoft.com/windows/2004/02/mit/task`">`r`n" +
+        $triggers +
+        "  <Principals><Principal id=`"Author`"><UserId>$user</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>`r`n" +
+        "  <Settings><MultipleInstancesPolicy>$MultipleInstances</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>$ExecutionTimeLimit</ExecutionTimeLimit><Enabled>true</Enabled></Settings>`r`n" +
+        "  <Actions Context=`"Author`"><Exec><Command>$cmd</Command><Arguments>$argXml</Arguments></Exec></Actions>`r`n" +
+        "</Task>"
+}
+
+function Register-TaskFromXml([string]$TaskName, [string]$Xml) {
+    $tmp = Join-Path $env:TEMP "ts-task-$TaskName.xml"
+    [System.IO.File]::WriteAllText($tmp, $Xml, [System.Text.Encoding]::Unicode)
+    $code = Invoke-ElevatedProcess "schtasks.exe" "/Create /TN `"$TaskName`" /XML `"$tmp`" /F"
+    Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+    return ($code -eq 0)
+}
+
+function Remove-TaskElevated([string]$TaskName) {
+    if (-not (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)) { return }
+    Invoke-ElevatedProcess "schtasks.exe" "/Delete /TN `"$TaskName`" /F" | Out-Null
+}
+
 function Restart-SunshineServiceWithUac {
     try {
         Set-SunshineServiceRecovery
@@ -923,15 +973,11 @@ function Register-MonitorRestoreHotkey {
     param([string]$RestoreBatPath)
     $taskName = "RemoteDesktop-RestoreMonitors"
     $scPath = Join-Path ([Environment]::GetFolderPath('Programs')) "還原實體螢幕 (RemoteDesktop).lnk"
-    try {
-        $action    = New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c `"$RestoreBatPath`""
-        $trigger   = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
-        $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Highest
-        $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-        Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force -ErrorAction Stop | Out-Null
+    $xml = New-TaskXml -Command "cmd.exe" -Arguments "/c `"$RestoreBatPath`"" -AtLogOn
+    if (Register-TaskFromXml $taskName $xml) {
         Write-TuiInfo "已註冊免 UAC 還原排程：$taskName (登入自動還原 + 隨按即跑)"
-    } catch {
-        Write-TuiWarn "註冊高權限還原排程需要系統管理員權限：$($_.Exception.Message)"
+    } else {
+        Write-TuiWarn "註冊還原排程失敗（需要同意 UAC）：$taskName"
     }
     try {
         $wsh = New-Object -ComObject WScript.Shell
@@ -951,7 +997,7 @@ function Register-MonitorRestoreHotkey {
 function Unregister-MonitorRestoreHotkey {
     $taskName = "RemoteDesktop-RestoreMonitors"
     $scPath = Join-Path ([Environment]::GetFolderPath('Programs')) "還原實體螢幕 (RemoteDesktop).lnk"
-    Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+    Remove-TaskElevated $taskName
     if (Test-Path $scPath) { Remove-Item $scPath -Force -ErrorAction SilentlyContinue }
 }
 
@@ -960,22 +1006,20 @@ function Unregister-MonitorRestoreHotkey {
 function Register-PrivacyWatchdogTask {
     param([string]$CtlPath, [string]$ConfigPath)
     $taskName = "RemoteDesktop-PrivacyWatchdog"
-    try {
-        $arg       = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$CtlPath`" -Action watchdog -ConfigPath `"$ConfigPath`""
-        $action    = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $arg
-        $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Highest
-        # Parallel: never let Task Scheduler kill a running watchdog, which may be in the
-        # middle of restarting Sunshine; an outdated watchdog exits by itself once its session ends.
-        $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances Parallel
-        Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Settings $settings -Force -ErrorAction Stop | Out-Null
+    $arg = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$CtlPath`" -Action watchdog -ConfigPath `"$ConfigPath`""
+    # Parallel: never let Task Scheduler kill a running watchdog, which may be in the
+    # middle of restarting Sunshine; an outdated watchdog exits by itself once its session ends.
+    # PT0S: no execution time limit.
+    $xml = New-TaskXml -Command "powershell.exe" -Arguments $arg -MultipleInstances "Parallel" -ExecutionTimeLimit "PT0S"
+    if (Register-TaskFromXml $taskName $xml) {
         Write-TuiInfo "已註冊防窺 Watchdog 排程：${taskName}（在 Sunshine 程序樹之外執行）"
-    } catch {
-        Write-TuiWarn "註冊 Watchdog 排程失敗，將退回由 Sunshine 直接啟動：$($_.Exception.Message)"
+    } else {
+        Write-TuiWarn "註冊 Watchdog 排程失敗（需要同意 UAC），將退回由 Sunshine 直接啟動。"
     }
 }
 
 function Unregister-PrivacyWatchdogTask {
-    Unregister-ScheduledTask -TaskName "RemoteDesktop-PrivacyWatchdog" -Confirm:$false -ErrorAction SilentlyContinue
+    Remove-TaskElevated "RemoteDesktop-PrivacyWatchdog"
 }
 
 function Set-SunshinePrivacyMode {
