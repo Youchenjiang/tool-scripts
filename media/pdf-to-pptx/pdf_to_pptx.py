@@ -1154,7 +1154,8 @@ def _geo_rebuild(C, tol=1.5, snap_deg=2.0):
 
 
 def _smooth_outline(contour):
-    """色塊外框：能擬合成直線＋圓弧就用擬合結果，否則退回原本的描邊（簡化過的多邊形）"""
+    """色塊外框：能擬合成直線＋圓弧就用擬合結果，否則退回原本的描邊（簡化過的多邊形）。
+    回傳外框清單：兩塊只靠一個角相接時（像素描邊會把它們當成同一塊），會拆成兩個外框。"""
     import cv2
 
     raw = contour[:, 0, :].astype(np.float64)
@@ -1167,18 +1168,23 @@ def _smooth_outline(contour):
             k, (x0, y0, x1, y1), r = kind
             ideal = box(x0, y0, x1, y1) if k == "rect" else _ellipse(x0, y0, x1, y1) if k == "oval" \
                 else _round_rect(x0, y0, x1, y1, r)
-            return np.asarray(ideal.exterior.coords[:-1], np.float32)
+            return [np.asarray(ideal.exterior.coords[:-1], np.float32)]
     try:
         fitted = _geo_rebuild(raw)
     except Exception:
-        return fallback
+        return [fallback]
     if fitted is None or len(fitted) < 3:
-        return fallback
+        return [fallback]
     g = Polygon(fitted)
+    if not g.is_valid:
+        # 擬合後的外框在相接的角上交叉：修補後會分成幾塊，各自是一個形狀
+        g = g.buffer(0)
+    parts = [g] if isinstance(g, Polygon) else [q for q in getattr(g, "geoms", []) if isinstance(q, Polygon)]
+    parts = [q for q in parts if not q.is_empty and not q.interiors and q.area > 0.01 * g.area]
     size = float(np.ptp(raw, axis=0).max())
-    if not g.is_valid or g.hausdorff_distance(Polygon(raw)) > max(3.0, 0.01 * size):
-        return fallback
-    return fitted.astype(np.float32)
+    if not parts or unary_union(parts).hausdorff_distance(Polygon(raw).buffer(0)) > max(3.0, 0.01 * size):
+        return [fallback]
+    return [np.asarray(q.exterior.coords[:-1], np.float32) for q in parts]
 
 
 # ---------------------------------------------------------------- 拆圖層（OCR 頁面的背景）
@@ -1387,15 +1393,18 @@ def segment_layers(img, max_side=2000):
                 ext_area = cv2.contourArea(cs[j])
                 if ext_area < 0.0012 * total:
                     continue
-                ext = _smooth_outline(cs[j])
+                outs = _smooth_outline(cs[j])
                 holes = []
                 ch = hier[0][j][2]
                 while ch >= 0:
                     ha = cv2.contourArea(cs[ch])
                     if ha > 0.02 * ext_area and ha > 150:
-                        holes.append(_smooth_outline(cs[ch]))
+                        holes.extend(_smooth_outline(cs[ch]))
                     ch = hier[0][ch][0]
-                shapes.append((ext_area, ext, holes, C[ci]))
+                for ext in outs:
+                    pg = Polygon(ext)
+                    mine = [hl for hl in holes if pg.contains(Polygon(hl).representative_point())]
+                    shapes.append((float(pg.area), ext, mine, C[ci]))
     shapes.sort(key=lambda s: -s[0])
     # 用背景色＋色塊重畫一次，跟原圖差很多的地方就是照片、圖示、花紋 → 各自裁成圖片
     rend = np.empty_like(f)
