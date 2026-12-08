@@ -1160,6 +1160,9 @@ def segment_layers(img, max_side=2000):
         rend[mk > 0] = col
         owner[mk > 0] = si
     res = (np.abs(f - rend).max(2) > 25).astype(np.uint8)
+    # 色塊邊緣兩三個像素內的差異是外框擬合的誤差與反鋸齒，不是另外的物件，不裁成圖片
+    edge = cv2.morphologyEx((owner + 1).astype(np.uint16), cv2.MORPH_GRADIENT, k3) > 0
+    res[cv2.dilate(edge.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0] = 0
     res = cv2.morphologyEx(res, cv2.MORPH_OPEN, k3)
     regions = []
 
