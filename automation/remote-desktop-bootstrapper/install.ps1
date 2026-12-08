@@ -366,22 +366,30 @@ function Remove-MultiMonitorTool {
 }
 
 function Get-RemoteComponentStates {
+    $act = "掃描核心狀態"
+    Write-Progress -Activity $act -Status "讀取已安裝程式清單" -PercentComplete 0
     # The Uninstall registry is read once here instead of once per component.
     $uninst = @(Get-UninstallEntries)
+    Write-Progress -Activity $act -Status "Tailscale" -PercentComplete 15
     $tsExe = Find-RemoteComponent -AppKey "Tailscale" -ExeName "tailscale.exe" -RegistryDisplayPattern "*Tailscale*" -DirNamePatterns @("*Tailscale*") -UninstallEntries $uninst
     $tsIp = ""
     if ($tsExe) {
         try { $tsIp = ((& $tsExe ip -4 2>$null) | Select-Object -First 1) } catch { }
     }
+    Write-Progress -Activity $act -Status "Sunshine" -PercentComplete 30
     $sunshineExe = Find-RemoteComponent -AppKey "Sunshine" -ExeName "sunshine.exe" -RegistryDisplayPattern "*Sunshine*" -DirNamePatterns @("*Sunshine*") -UninstallEntries $uninst
     $sunshineSvc = Get-Service "SunshineService" -ErrorAction SilentlyContinue
+    Write-Progress -Activity $act -Status "Moonlight" -PercentComplete 45
     $moonlightExe = Find-RemoteComponent -AppKey "Moonlight" -ExeName "Moonlight.exe" -RegistryDisplayPattern "*Moonlight*" -DirNamePatterns @("*Moonlight*") -UninstallEntries $uninst
     $mmTool = Test-Path (Join-Path $global:ToolsDir "MultiMonitorTool.exe")
 
+    Write-Progress -Activity $act -Status "Virtual Display Driver" -PercentComplete 55
     $vddPkgOk = [bool]($uninst | Where-Object { $_.DisplayName -like "*Virtual Display Driver*" })
     $vddDriverOk = [bool](Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { ($_.Name -match "MttVDD|IddSample|Virtual Display Driver") -and ($_.Name -notmatch "GameViewer") })
 
+    Write-Progress -Activity $act -Status "LocalSend" -PercentComplete 70
     $localSend = Find-RemoteComponent -AppKey "LocalSend" -ExeName "localsend_app.exe" -RegistryDisplayPattern "*LocalSend*" -DirNamePatterns @("*LocalSend*") -UninstallEntries $uninst
+    Write-Progress -Activity $act -Status "Ditto" -PercentComplete 85
     $dittoExe = Find-RemoteComponent -AppKey "Ditto" -ExeName "Ditto.exe" -RegistryDisplayPattern "*Ditto*" -DirNamePatterns @("*Ditto*") -UninstallEntries $uninst
     $dittoRunning = [bool](Get-Process "Ditto" -ErrorAction SilentlyContinue)
 
@@ -401,6 +409,7 @@ function Get-RemoteComponentStates {
         }
     }
 
+    Write-Progress -Activity $act -Completed
     return @{
         TailscaleExe = $tsExe
         TailscaleIp  = $tsIp
