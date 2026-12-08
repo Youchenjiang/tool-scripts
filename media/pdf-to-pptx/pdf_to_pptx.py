@@ -2036,7 +2036,7 @@ def convert_page_ocr(page, slide, fonts: FontResolver, S, ox, oy, opts, warnings
                 mask[my0:my1, mx0:mx1] = 1
 
     chars: list[Ch] = []
-    kept_logo = []
+    kept_logo, bg_of = [], {}
     for seq, sg in enumerate(segs):
         # 這一行的英數字、中文各挑一個最像的字型（用最長的那個詞來比對）
         picked = {}
@@ -2079,10 +2079,15 @@ def convert_page_ocr(page, slide, fonts: FontResolver, S, ox, oy, opts, warnings
             b0, b1 = logo[4] - 0.6 * logo[3] - ly0, logo[4] - 0.15 * logo[3] - ly0
             # 跨出 OCR 字框右緣的是後面那個字（例如「勤」），不算標誌
             right = logo[2] + 0.1 * logo[3] - lx0
-            keep = np.isin(lab, [i for i in range(1, n) if st[i, 1] <= b1 and st[i, 1] + st[i, 3] >= b0
-                                 and st[i, 0] + st[i, 2] <= right and st[i, 0] + st[i, 2] >= logo[1] - lx0])
+            hh = ly1 - ly0
+            keep = np.isin(lab, [i for i in range(1, n) if st[i, 0] + st[i, 2] <= right
+                                 and st[i, 0] + st[i, 2] >= logo[1] - lx0
+                                 # 碰到字身中段的筆畫，或整個落在這一行裡的小件（例如 i 的點）
+                                 and ((st[i, 1] <= b1 and st[i, 1] + st[i, 3] >= b0)
+                                      or (st[i, 1] > 0 and st[i, 1] + st[i, 3] < hh))])
             keep = cv2.dilate(keep.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
             kept_logo.append((logo[0].strip(), ly0, lx0, keep, sub.copy()))
+            bg_of[logo[0].strip()] = np.asarray(sg["bg"], np.float32)
         prev = None
         for tok in sg["toks"]:
             if tok is logo:
@@ -2123,9 +2128,6 @@ def convert_page_ocr(page, slide, fonts: FontResolver, S, ox, oy, opts, warnings
             sub = np.ascontiguousarray(img[ey0:ey1, ex0:ex1])
             img[ey0:ey1, ex0:ex1] = cv2.inpaint(sub, np.ascontiguousarray(mask[ey0:ey1, ex0:ex1]), 5,
                                                 cv2.INPAINT_NS)
-    for _, ly0, lx0, keep, sub in kept_logo:
-        win = img[ly0:ly0 + keep.shape[0], lx0:lx0 + keep.shape[1]]
-        win[keep] = sub[keep]
     if kept_logo:
         warnings.append("「%s」找不到相近的字型，看起來是標誌，保留原圖（要改成文字請加 --ocr-logo-text）"
                         % "」「".join(t[0] for t in kept_logo))
@@ -2137,6 +2139,28 @@ def convert_page_ocr(page, slide, fonts: FontResolver, S, ox, oy, opts, warnings
         pic = slide.shapes.add_picture(io.BytesIO(buf.getvalue()), Emu(int(ox)), Emu(int(oy)),
                                        Emu(int(page.rect.width * S)), Emu(int(page.rect.height * S)))
         name_shape(pic, "背景（已擦除文字）")
+
+    # ---- 標誌：原圖的筆畫直接做成去背圖片放在最上層（不經過拆圖層，邊緣不會被重描變形）
+    for word, ly0, lx0, keep, sub in kept_logo:
+        ys, xs = np.where(keep)
+        if not len(ys):
+            continue
+        y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+        # 邊緣反鋸齒的像素混了背景色：依離背景色的遠近給半透明，並把背景色扣掉，換到別的底色也不會有一圈灰邊
+        px = sub[y0:y1, x0:x1].astype(np.float32)
+        d = px - bg_of[word]
+        dist = np.sqrt((d ** 2).sum(axis=2))
+        # 每個像素跟附近最飽和的筆畫比（黑字、綠點各自算），筆畫內部是不透明，只有邊緣半透明
+        full = cv2.dilate(dist, np.ones((7, 7), np.uint8))
+        a = np.clip(dist / np.maximum(full, 1.0) * 1.1, 0, 1) * keep[y0:y1, x0:x1]
+        rgb = np.clip(bg_of[word] + d / np.maximum(a, 1e-3)[..., None], 0, 255)
+        rgba = np.dstack([rgb, a * 255]).astype(np.uint8)
+        buf = io.BytesIO()
+        Image.fromarray(rgba, "RGBA").save(buf, "PNG")
+        pic = slide.shapes.add_picture(io.BytesIO(buf.getvalue()), Emu(int(ox + (lx0 + x0) * k * S)),
+                                       Emu(int(oy + (ly0 + y0) * k * S)), Emu(int((x1 - x0) * k * S)),
+                                       Emu(int((y1 - y0) * k * S)))
+        name_shape(pic, "標誌 " + word)
 
     # ---- 文字框：沿用一般流程的分行、分段（同一行的多段 OCR 會接回同一行）
     chars.sort(key=lambda c: (c.seq, c.x0))
