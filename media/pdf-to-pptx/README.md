@@ -78,7 +78,7 @@ On Windows the tool checks whether each original font is installed, substitutes 
 - Line spacing follows the PDF baselines; a substituted font may make lines slightly wider or narrower.
 - OCR mode:
   - Text is recognised and may contain mistakes (e.g. 擊 read as the Japanese 撃, I read as 1); proofread the result.
-  - Fonts cannot be recognised; fallback fonts are used and sizes and colours are estimated from the image.
+  - Fonts are guessed by rendering the recognised text in common installed fonts (Arial, Segoe UI, Microsoft JhengHei, Noto Sans TC…) and picking the closest shape; when nothing is close the fallback font is used. Sizes and colours are estimated from the image.
   - Text inside logos is recognised and erased from the background too; delete that text box and paste the logo back if needed.
   - Layer shapes are traced from pixels, so edges are slightly rougher than the original vectors, and touching areas of one colour become one shape. Patterns on a shape (e.g. a fingerprint motif) become one cut-out picture on top of it.
   - About 30–40 seconds per page.
