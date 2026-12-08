@@ -232,7 +232,7 @@ function Install-Sunshine {
         # and .exe; older ones used sunshine-windows-installer.exe.
         $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'ARM64' } else { 'AMD64' }
         $installer = Install-GitHubLatestAsset -DisplayName "Sunshine" -Repo "LizardByte/Sunshine" `
-            -AssetPattern @("*Windows-$arch-installer.msi", "*Windows-$arch-installer.exe", "*windows-installer.exe")
+            -AssetPattern @("*Windows-$arch-installer.msi", "*Windows-$arch-installer.exe", "*windows-installer.exe") -AutoInstaller
         if ($installer -like "*.msi") {
             Start-Process "msiexec.exe" -ArgumentList "/i `"$installer`"" -Wait
         } elseif ($installer) {
@@ -246,7 +246,7 @@ function Install-Moonlight {
     $loc = Join-Path $global:AppBaseDir "Moonlight Game Streaming"
     $ok = Install-ViaWingetOrUrl -DisplayName "Moonlight" -WingetId "MoonlightGameStreamingProject.Moonlight" -FallbackUrl "" -FallbackFilename "" -Location $loc
     if (-not $ok) {
-        $installer = Install-GitHubLatestAsset -DisplayName "Moonlight" -Repo "moonlight-stream/moonlight-qt" -AssetPattern "*Setup*x64.exe"
+        $installer = Install-GitHubLatestAsset -DisplayName "Moonlight" -Repo "moonlight-stream/moonlight-qt" -AssetPattern @("MoonlightSetup-*.exe", "*Setup*x64.exe") -AutoInstaller
         if ($installer) { Start-Process $installer -Wait }
     }
 }
@@ -341,7 +341,7 @@ function Install-LocalSend {
     $ok = Install-ViaWingetOrUrl -DisplayName "LocalSend" -WingetId "LocalSend.LocalSend" -FallbackUrl "" -FallbackFilename "" -Location $loc
     if (-not $ok) {
         # GitHub fallback (installer assets are named like LocalSend-1.17.0-windows-x86-64.exe).
-        $installer = Install-GitHubLatestAsset -DisplayName "LocalSend" -Repo "localsend/localsend" -AssetPattern @("LocalSend-*-windows-x86-64.exe", "*windows*x86*64*.exe")
+        $installer = Install-GitHubLatestAsset -DisplayName "LocalSend" -Repo "localsend/localsend" -AssetPattern @("LocalSend-*-windows-x86-64.exe", "*windows*x86*64*.exe") -AutoInstaller
         if ($installer) { Start-Process $installer -Wait }
     }
 }
@@ -352,7 +352,7 @@ function Install-Ditto {
     if (-not $ok) {
         # GitHub fallback: current releases ship DittoSetup_<ver>.exe (older ones
         # DittoSetup_64bit_<ver>.exe), next to DittoPortable_*.zip and DittoDebug_*.7z.
-        $installer = Install-GitHubLatestAsset -DisplayName "Ditto" -Repo "sabrogden/Ditto" -AssetPattern @("DittoSetup_64bit*.exe", "DittoSetup_*.exe")
+        $installer = Install-GitHubLatestAsset -DisplayName "Ditto" -Repo "sabrogden/Ditto" -AssetPattern @("DittoSetup_64bit*.exe", "DittoSetup_*.exe") -AutoInstaller
         if ($installer) {
             Start-Process $installer -Wait
             $ok = $true
