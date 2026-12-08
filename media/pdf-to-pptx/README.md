@@ -54,7 +54,7 @@ The output defaults to `<name>_可編輯.pptx` next to the PDF.
 | `--mode ocr` | Force OCR |
 | `--no-split` | Keep the OCR background as a single picture |
 | `--ocr-min-score` | Minimum OCR confidence (default 0.85) |
-| `--ocr-logo-text` | Also turn logo words into text (by default a lone word that matches no font, e.g. a company logo, is kept as a picture) |
+| `--ocr-logo-text` | Also turn logo words into text (by default a lone word or a short CJK line that matches no font, e.g. a company logo, is kept as a picture) |
 | `--font` | Force one font for all text |
 | `--map OLD=NEW` | Replace a specific font; repeatable |
 | `--cjk-fallback` | Font for CJK text when the original font is missing (default Microsoft JhengHei) |
@@ -80,6 +80,6 @@ On Windows the tool checks whether each original font is installed, substitutes 
 - OCR mode:
   - Text is recognised and may contain mistakes (e.g. 擊 read as the Japanese 撃, I read as 1); proofread the result.
   - Fonts are guessed by rendering the recognised text in common installed fonts (Arial, Segoe UI, Microsoft JhengHei, Noto Sans TC…) and picking the closest shape; when nothing is close the fallback font is used. Sizes and colours are estimated from the image.
-  - A lone word that matches no installed font (usually a logo, e.g. Deloitte) is kept as a picture instead of text; other text inside logos is still recognised and erased from the background.
+  - A lone word or a short CJK line that matches no installed font (usually a logo, e.g. Deloitte or 中央資管 under a school emblem) is kept as a picture instead of text; other text inside logos is still recognised and erased from the background.
   - Layer shapes are traced from pixels, so edges are slightly rougher than the original vectors, and touching areas of one colour become one shape. Patterns on a shape (e.g. a fingerprint motif) become one cut-out picture on top of it.
   - About 30–40 seconds per page.
