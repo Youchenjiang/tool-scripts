@@ -8,12 +8,14 @@ PDF to PPTX (PDF 轉可編輯 PowerPoint)
   * 文字 → 可編輯文字框（保留字級、顏色、粗體，同一段的多行合併成一個框）
   * 向量圖形 → PowerPoint 原生形狀（自動辨識矩形 / 圓形 / 圓角矩形，其餘轉成自由形狀）
   * 圖片 → 獨立圖片（PDF 裡的裁切路徑會轉成透明遮罩，例如圓形大頭照）
+  * 整頁是圖片（平面化 / 掃描檔）→ OCR 成文字框，背景圖上的字會擦掉
 
 用法：
   python pdf_to_pptx.py 海報.pdf
   python pdf_to_pptx.py 海報.pdf -o 輸出.pptx --pages 1-3
   python pdf_to_pptx.py 海報.pdf --font "Microsoft JhengHei"      # 全部改用指定字型
   python pdf_to_pptx.py 海報.pdf --mode text                       # 背景轉成一張圖，只有文字可編輯
+  python pdf_to_pptx.py 掃描檔.pdf --mode ocr                      # 強制 OCR（整頁是圖片時會自動使用）
 """
 from __future__ import annotations
 
@@ -758,8 +760,310 @@ def image_bytes_with_clip(doc, xref, bbox, clip_geom):
     return buf.getvalue(), True
 
 
+# ---------------------------------------------------------------- OCR（整頁是圖片的 PDF）
+_OCR_ENGINE = None
+
+
+def get_ocr_engine():
+    global _OCR_ENGINE
+    if _OCR_ENGINE is None:
+        try:
+            from rapidocr import RapidOCR
+        except ImportError:
+            return None
+        _OCR_ENGINE = RapidOCR(params={
+            "Global.max_side_len": 10000,   # 不要先把大圖縮小，小字才認得到
+            "Global.log_level": "error",
+            "Det.limit_side_len": 2400,
+            "Det.limit_type": "max",
+            "Det.use_dilation": False,      # 避免上下相鄰的兩行被併成一行
+            "Det.unclip_ratio": 1.5,
+        })
+    return _OCR_ENGINE
+
+
+def page_is_scanned(page) -> bool:
+    """沒有任何文字，而且圖片蓋住大部分頁面 → 視為掃描檔／平面化的 PDF"""
+    if page.get_text("text").strip():
+        return False
+    area = page.rect.width * page.rect.height
+    covered = 0.0
+    for info in page.get_image_info():
+        r = fitz.Rect(info["bbox"]) & page.rect
+        covered += r.width * r.height
+    return covered > 0.8 * area
+
+
+_ASC = set("bdfhklt0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ([{|/\\!?$%&#@")
+_DESC = set("gjpqy")
+
+
+def _token_metrics(tok: str, ink_top, ink_bot):
+    """由字的墨跡高度推回字級與基線（單位：像素）"""
+    h = max(ink_bot - ink_top, 1)
+    if any(is_cjk(c) for c in tok):
+        size = h / 0.90
+        return size, ink_bot - 0.08 * size
+    letters = [c for c in tok if c.isalnum()]
+    if not letters:
+        return None, None
+    k = 0.72 if any(c in _ASC for c in letters) else 0.53
+    d = 0.21 if any(c in _DESC for c in letters) else 0.0
+    size = h / (k + d)
+    return size, ink_bot - d * size
+
+
+def _em_width(txt: str) -> float:
+    """粗估文字寬度（以字級為單位）：中日韓全形 1、英數約 0.55"""
+    w = 0.0
+    for c in txt:
+        if is_cjk(c) or unicodedata.east_asian_width(c) in "FW":
+            w += 1.0
+        elif c == " ":
+            w += 0.28
+        elif c in "il.,:;'|!":
+            w += 0.28
+        elif c.isupper() or c in "mwMW@%":
+            w += 0.72
+        else:
+            w += 0.56
+    return w
+
+
+def _find_punct(img, bg, T, x0, x1, base, size):
+    """在兩段 OCR 文字中間（或行尾）找漏掉的小標點，回傳 (字, x0, x1, 遮罩區) 或 None"""
+    import numpy as np
+    H, W = img.shape[:2]
+    x0, x1 = int(max(x0, 0)), int(min(x1, W))
+    y0, y1 = int(max(base - size, 0)), int(min(base + 0.15 * size, H))
+    if x1 - x0 < 2 or y1 - y0 < 2:
+        return None
+    reg = img[y0:y1, x0:x1].astype(np.int32)
+    import cv2
+    ink = (np.sqrt(((reg - bg) ** 2).sum(axis=2)) > T).astype(np.uint8)
+    # 找不碰到左右邊界的墨跡塊（碰到邊界的是旁邊字的筆畫）
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
+    best = None
+    for i in range(1, n):
+        x, y, w, h, area = stats[i]
+        if x == 0 or x + w >= ink.shape[1] or area < 4:
+            continue
+        if best is None or area > stats[best][4]:
+            best = i
+    if best is None:
+        return None
+    ink = lab == best
+    rows = np.where(ink.any(axis=1))[0]
+    cols = np.where(ink.any(axis=0))[0]
+    bh, bw = rows[-1] - rows[0] + 1, cols[-1] - cols[0] + 1
+    cy = y0 + (rows[0] + rows[-1]) / 2
+    if bh > 0.45 * size or bw > 0.6 * size or cy < base - 0.5 * size:
+        return None  # 不是小標點（可能是圖案或別的字）
+    blob = ink[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1]
+    ch_, cw_ = max(1, bh // 3), max(1, bw // 3)
+    center = blob[ch_:bh - ch_, cw_:bw - cw_]
+    # 「。」是中間空心的圓；「、」是一撇，中間有墨
+    ch = "。" if (center.size and center.mean() < 0.1 and 0.7 < bw / max(bh, 1) < 1.4) else "、"
+    return ch, x0 + cols[0], x0 + cols[-1] + 1, (x0 + cols[0], y0 + rows[0], x0 + cols[-1] + 1, y0 + rows[-1] + 1)
+
+
+def convert_page_ocr(page, slide, fonts: FontResolver, S, ox, oy, opts, warnings):
+    import numpy as np
+    import cv2
+
+    dpi, min_score = opts.dpi, opts.ocr_min_score
+
+    eng = get_ocr_engine()
+    pix = page.get_pixmap(dpi=dpi)
+    img = np.frombuffer(pix.samples, np.uint8).reshape(pix.h, pix.w, pix.n)[:, :, :3].copy()
+    H, W = img.shape[:2]
+    k = 72.0 / dpi  # 像素 → pt
+    kern = max(3, int(round(dpi / 60)))
+    res = eng(img, return_word_box=True)
+    mask = np.zeros((H, W), np.uint8)
+    segs = []
+    res_iter = [] if res.boxes is None or res.txts is None else zip(res.boxes, res.txts, res.scores,
+                                                                    res.word_results)
+    for lbox, txt, score, words in res_iter:
+        if score < min_score or not txt.strip():
+            continue
+        xs = [p[0] for p in lbox]
+        ys = [p[1] for p in lbox]
+        lx0, ly0, lx1, ly1 = int(max(min(xs), 0)), int(max(min(ys), 0)), int(min(max(xs), W)), int(min(max(ys), H))
+        if lx1 - lx0 < 3 or ly1 - ly0 < 3:
+            continue
+        # 背景色：行框外圍一圈的中位數
+        pad = max(3, (ly1 - ly0) // 8)
+        rx0, ry0, rx1, ry1 = max(lx0 - pad, 0), max(ly0 - pad, 0), min(lx1 + pad, W), min(ly1 + pad, H)
+        ring = np.concatenate([img[ry0:ly0, rx0:rx1].reshape(-1, 3), img[ly1:ry1, rx0:rx1].reshape(-1, 3),
+                               img[ry0:ry1, rx0:lx0].reshape(-1, 3), img[ry0:ry1, lx1:rx1].reshape(-1, 3)])
+        if len(ring) == 0:
+            ring = img[ly0:ly1, lx0:lx1].reshape(-1, 3)
+        bg = np.median(ring, axis=0)
+        roi = img[ly0:ly1, lx0:lx1].astype(np.int32)
+        dist = np.sqrt(((roi - bg) ** 2).sum(axis=2))
+        T = max(45.0, 0.4 * float(dist.max()))
+        ink = dist > T
+        if ink.sum() < 5:
+            continue
+        # 擦字用的遮罩：字的筆畫加上周圍的反鋸齒邊緣（只取筆畫附近，避免把背景雜點也擦掉）
+        # 直接把筆畫往外擴一圈，連字旁邊淡淡的光暈／陰影一起擦掉，才不會留下字的殘影
+        r = max(kern, int(0.06 * (ly1 - ly0)))
+        near = cv2.dilate(((dist > max(18.0, 0.2 * T))).astype(np.uint8), np.ones((2 * r + 1, 2 * r + 1), np.uint8))
+        mask[ly0:ly1, lx0:lx1] |= near
+        bold = float(ink.mean()) > 0.27
+
+        # OCR 對中英混排常把英數字拆成單一字元：用整行辨識結果裡的空白決定哪些要合併成一個詞、哪裡要空格
+        merged = []
+        pos = 0
+        for w in words:
+            wt, wb = w[0], w[2]
+            wxs = [p[0] for p in wb]
+            a, b = min(wxs), max(wxs)
+            idx = txt.find(wt, pos)
+            space = idx > pos and txt[pos:idx].strip() == ""
+            if idx >= 0:
+                pos = idx + len(wt)
+            if merged and not space and wt.isascii() and merged[-1][0].isascii() and wt.strip():
+                merged[-1] = [merged[-1][0] + wt, merged[-1][1], b, merged[-1][3]]
+            else:
+                merged.append([wt, a, b, space and bool(merged)])
+        toks = []
+        for wt, a, b, gap_before in merged:
+            tx0, tx1 = int(max(a, lx0)), int(min(b, lx1))
+            if tx1 <= tx0:
+                continue
+            sub = ink[:, tx0 - lx0:tx1 - lx0]
+            rows = np.where(sub.any(axis=1))[0]
+            cols = np.where(sub.any(axis=0))[0]
+            if len(rows) == 0:
+                toks.append([wt, tx0, tx1, None, None, None, gap_before])
+                continue
+            it, ib = ly0 + rows[0], ly0 + rows[-1] + 1
+            ix0, ix1 = tx0 + cols[0], tx0 + cols[-1] + 1
+            size, base = _token_metrics(wt, it, ib)
+            # 字色：離背景最遠的那一半墨跡像素
+            d = dist[:, tx0 - lx0:tx1 - lx0]
+            px = roi[:, tx0 - lx0:tx1 - lx0][d >= np.percentile(d[d > T], 50)] if (d > T).any() else None
+            col = np.median(px, axis=0) if px is not None and len(px) else None
+            toks.append([wt, ix0, ix1, size, base, col, gap_before])
+        valid = [t for t in toks if t[3] and not all(unicodedata.category(c).startswith("P") for c in t[0])]
+        if not valid:
+            continue
+        med_size = float(np.median([t[3] for t in valid]))
+        med_base = float(np.median([t[4] for t in valid]))
+        cols_all = [t[5] for t in toks if t[5] is not None]
+        med_col = np.median(cols_all, axis=0) if cols_all else np.array([0, 0, 0])
+        # 同一行裡大小差不多的字統一字級與基線；差很多的（例如 logo 字）保留自己的
+        for t in toks:
+            is_punct = all(unicodedata.category(c).startswith("P") for c in t[0])
+            if t[3] is None or is_punct or abs(t[3] - med_size) < 0.25 * med_size:
+                t[3], t[4] = med_size, med_base
+            if t[5] is None:
+                t[5] = med_col
+        # 一個中文字不會寬過 1 個字級；OCR 的字框常把後面漏掉的「、」包進來，這裡切掉
+        for t in toks:
+            if len(t[0]) == 1 and is_cjk(t[0]) and t[3]:
+                t[2] = min(t[2], t[1] + 1.02 * t[3])
+        # 估計換成備用字型後的寬度；比原圖寬就整行縮小，避免文字超出原本的位置
+        est = sum(_em_width(t[0]) * t[3] for t in toks) + sum(0.28 * t[3] for t in toks[1:] if t[6])
+        real = toks[-1][2] - toks[0][1]
+        if est > 1.02 * real > 0:
+            f = real / est
+            for t in toks:
+                t[3] *= f
+            med_size *= f
+        segs.append(dict(toks=toks, size=med_size, base=med_base, bg=bg, T=T, col=med_col, bold=bold,
+                         x0=toks[0][1], x1=toks[-1][2], roi=(rx0, ry0, rx1, ry1)))
+
+    # ---- OCR 常漏掉「、」「。」：在同一行的兩段之間、或行尾找小標點補回來
+    rows: list[list[dict]] = []
+    for sg in sorted(segs, key=lambda s: s["x0"]):
+        for row in rows:
+            r0 = row[-1]
+            if abs(r0["base"] - sg["base"]) < 0.3 * r0["size"] and abs(r0["size"] - sg["size"]) < 0.2 * r0["size"]:
+                row.append(sg)
+                break
+        else:
+            rows.append([sg])
+    for row in rows:
+        row.sort(key=lambda s: s["x0"])
+        for i, sg in enumerate(row):
+            nxt_x = row[i + 1]["x0"] if i + 1 < len(row) else sg["x1"] + 1.1 * sg["size"]
+            if nxt_x - sg["x1"] < 0.25 * sg["size"] or nxt_x - sg["x1"] > 1.8 * sg["size"]:
+                continue
+            p = _find_punct(img, sg["bg"], sg["T"], sg["x1"] + 1, nxt_x - 1, sg["base"], sg["size"])
+            if p:
+                ch, px0, px1, (mx0, my0, mx1, my1) = p
+                sg["toks"].append([ch, px0, px1, sg["size"], sg["base"], sg["col"], False])
+                mask[my0:my1, mx0:mx1] = 1
+
+    chars: list[Ch] = []
+    for seq, sg in enumerate(segs):
+        prev = None
+        for wt, ix0, ix1, size, base, col, gap_before in sg["toks"]:
+            rgb = RGBColor(*[int(v) for v in col])
+            fam = fonts.cjk_fallback if any(is_cjk(c) for c in wt) or not wt.isascii() else fonts.latin_fallback
+            if prev is not None and gap_before:
+                chars.append(Ch(" ", prev[2] * k, ix0 * k, prev[2] * k, base * k, prev[3], size * k,
+                                rgb, 1.0, sg["bold"], False, seq))
+            chars.append(Ch(wt, ix0 * k, ix1 * k, ix0 * k, base * k, fam, size * k, rgb, 1.0, sg["bold"], False, seq))
+            prev = (wt, ix0, ix1, fam)
+
+    # ---- 擦掉背景上的字
+    if mask.any():
+        mask = cv2.dilate(mask * 255, np.ones((kern, kern), np.uint8), iterations=1)
+        for sg in segs:
+            rx0, ry0, rx1, ry1 = sg["roi"]
+            rx1 = int(min(max(rx1, max(t[2] for t in sg["toks"]) + kern), W))
+            m = mask[ry0:ry1, rx0:rx1]
+            if not m.any():
+                continue
+            # 用周圍像素修補（比填單一顏色自然，背景有漸層或雜訊也不會留下字的形狀）
+            e = 8
+            ex0, ey0, ex1, ey1 = max(rx0 - e, 0), max(ry0 - e, 0), min(rx1 + e, W), min(ry1 + e, H)
+            sub = np.ascontiguousarray(img[ey0:ey1, ex0:ex1])
+            img[ey0:ey1, ex0:ex1] = cv2.inpaint(sub, np.ascontiguousarray(mask[ey0:ey1, ex0:ex1]), 5,
+                                                cv2.INPAINT_NS)
+    buf = io.BytesIO()
+    Image.fromarray(img).save(buf, "JPEG", quality=90)
+    pic = slide.shapes.add_picture(io.BytesIO(buf.getvalue()), Emu(int(ox)), Emu(int(oy)),
+                                   Emu(int(page.rect.width * S)), Emu(int(page.rect.height * S)))
+    name_shape(pic, "背景（已擦除文字）")
+
+    # ---- 文字框：沿用一般流程的分行、分段（同一行的多段 OCR 會接回同一行）
+    chars.sort(key=lambda c: (c.seq, c.x0))
+    lines = build_lines(_order_by_rows(chars), space_gap=1.2)
+    for blk in group_blocks(lines):
+        add_text_block(slide, blk, fonts.resolve, S, ox, oy)
+    return len(lines)
+
+
+def _order_by_rows(chars: list[Ch]) -> list[Ch]:
+    """把字依「行」排好（同一條基線的放一起、由左到右），讓分開辨識的片段能接成同一行"""
+    rows: list[list[Ch]] = []
+    for c in sorted(chars, key=lambda c: c.oy):
+        if rows and abs(rows[-1][0].oy - c.oy) < 0.3 * max(rows[-1][0].size, c.size) \
+                and abs(rows[-1][0].size - c.size) < 0.2 * rows[-1][0].size:
+            rows[-1].append(c)
+        else:
+            rows.append([c])
+    out = []
+    for r in rows:
+        out.extend(sorted(r, key=lambda c: c.x0))
+    return out
+
+
 # ---------------------------------------------------------------- 主流程
 def convert_page(doc, page, slide, fonts: FontResolver, S, ox, oy, opts, warnings):
+    if opts.mode == "ocr" or (opts.mode == "full" and page_is_scanned(page)):
+        if get_ocr_engine() is None:
+            warnings.append(f"第 {page.number + 1} 頁整頁是圖片、沒有文字；要辨識文字請先安裝："
+                            "pip install rapidocr onnxruntime")
+        else:
+            n = convert_page_ocr(page, slide, fonts, S, ox, oy, opts, warnings)
+            warnings.append(f"第 {page.number + 1} 頁沒有文字物件，已用 OCR 辨識出 {n} 行文字，請校對內容")
+            return
     pr = tuple(page.rect)
     items: list[tuple[int, int, object]] = []  # (seqno, 次序, callable)
     text_mode = opts.mode == "text"
@@ -932,15 +1236,18 @@ def main(argv=None):
     ap.add_argument("pdf", help="輸入的 PDF 檔")
     ap.add_argument("-o", "--output", help="輸出 .pptx（預設：同資料夾、檔名加 _可編輯）")
     ap.add_argument("--pages", help="要轉的頁數，例如 1-3,5（預設全部）")
-    ap.add_argument("--mode", choices=["full", "text"], default="full",
-                    help="full：形狀、圖片、文字全部可編輯（預設）；text：背景轉成圖片，只有文字可編輯")
+    ap.add_argument("--mode", choices=["full", "text", "ocr"], default="full",
+                    help="full：形狀、圖片、文字全部可編輯（預設；整頁是圖片時自動改用 OCR）；"
+                         "text：背景轉成圖片，只有文字可編輯；ocr：強制用 OCR 辨識文字")
     ap.add_argument("--font", help="所有文字強制使用這個字型")
     ap.add_argument("--map", action="append", default=[], metavar="原字型=新字型",
                     help="指定字型替換，可重複，例如 --map \"Noto Sans TC=微軟正黑體\"")
     ap.add_argument("--cjk-fallback", default="Microsoft JhengHei",
                     help="中日韓文字的備用字型（原字型沒安裝時使用，預設 Microsoft JhengHei）")
     ap.add_argument("--latin-fallback", default="Arial", help="英文字的備用字型（預設 Arial）")
-    ap.add_argument("--dpi", type=int, default=200, help="text 模式背景圖解析度（預設 200）")
+    ap.add_argument("--dpi", type=int, default=200, help="text / ocr 模式背景圖解析度（預設 200）")
+    ap.add_argument("--ocr-min-score", type=float, default=0.85,
+                    help="OCR 信心度門檻，低於這個值的文字不轉（預設 0.85）")
     a = ap.parse_args(argv)
 
     if not os.path.isfile(a.pdf):
