@@ -129,7 +129,8 @@ function Install-GitHubLatestAsset {
     param(
         [string]$DisplayName,
         [string]$Repo,
-        [string]$AssetPattern,
+        # Ordered preferences: the first pattern that matches an asset wins.
+        [string[]]$AssetPattern,
         [string]$DestDir = ""
     )
 
@@ -137,9 +138,15 @@ function Install-GitHubLatestAsset {
     try {
         $headers = @{ "User-Agent" = "tool-scripts-bootstrapper" }
         $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers $headers
-        $asset = $release.assets | Where-Object { $_.name -like $AssetPattern } | Select-Object -First 1
+        $asset = $null
+        foreach ($pattern in $AssetPattern) {
+            $asset = $release.assets | Where-Object { $_.name -like $pattern } | Select-Object -First 1
+            if ($asset) { break }
+        }
         if (-not $asset) {
-            Write-TuiErr "找不到符合 $AssetPattern 的資產。"
+            Write-TuiErr "找不到符合 $($AssetPattern -join ' / ') 的資產（$($release.tag_name)）。"
+            $names = @($release.assets | ForEach-Object { $_.name })
+            if ($names.Count -gt 0) { Write-TuiWarn "這個版本的檔案：$($names -join ', ')" }
             return $null
         }
 
@@ -183,8 +190,16 @@ function Install-Sunshine {
     $loc = Join-Path $global:AppBaseDir "Sunshine"
     $ok = Install-ViaWingetOrUrl -DisplayName "Sunshine" -WingetId "LizardByte.Sunshine" -FallbackUrl "" -FallbackFilename "" -Location $loc
     if (-not $ok) {
-        $installer = Install-GitHubLatestAsset -DisplayName "Sunshine" -Repo "LizardByte/Sunshine" -AssetPattern "*windows*installer*.exe"
-        if ($installer) { Start-Process $installer -Wait }
+        # Current releases ship Sunshine-Windows-<arch>-installer.msi (preferred upstream)
+        # and .exe; older ones used sunshine-windows-installer.exe.
+        $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'ARM64' } else { 'AMD64' }
+        $installer = Install-GitHubLatestAsset -DisplayName "Sunshine" -Repo "LizardByte/Sunshine" `
+            -AssetPattern @("*Windows-$arch-installer.msi", "*Windows-$arch-installer.exe", "*windows-installer.exe")
+        if ($installer -like "*.msi") {
+            Start-Process "msiexec.exe" -ArgumentList "/i `"$installer`"" -Wait
+        } elseif ($installer) {
+            Start-Process $installer -Wait
+        }
     }
     Set-SunshineServiceRecovery
 }
