@@ -957,6 +957,34 @@ function Remove-TaskElevated([string]$TaskName) {
     Invoke-ElevatedProcess "schtasks.exe" "/Delete /TN `"$TaskName`" /F" | Out-Null
 }
 
+# Write a UTF-8 (no BOM) text file. When the location needs administrator rights
+# (e.g. Sunshine's config under Program Files), write a temp copy and move it into
+# place -- together with the optional backup -- in one UAC prompt.
+function Write-TextFileWithUac([string]$Path, [string]$Text, [string]$BackupPath = "") {
+    $enc = New-Object System.Text.UTF8Encoding($false)
+    try {
+        if ($BackupPath -and (Test-Path $Path)) { Copy-Item -LiteralPath $Path -Destination $BackupPath -Force -ErrorAction Stop }
+        [System.IO.File]::WriteAllText($Path, $Text, $enc)
+        return $true
+    } catch [System.UnauthorizedAccessException] {
+    } catch {
+        if ($_.Exception -isnot [System.UnauthorizedAccessException] -and $_.Exception.InnerException -isnot [System.UnauthorizedAccessException]) {
+            Write-TuiErr "寫入 $Path 失敗：$($_.Exception.Message)"
+            return $false
+        }
+    }
+    $tmp = Join-Path $env:TEMP ("ts-" + [System.IO.Path]::GetFileName($Path) + ".tmp")
+    [System.IO.File]::WriteAllText($tmp, $Text, $enc)
+    $cmd = "Copy-Item -LiteralPath '$tmp' -Destination '$Path' -Force"
+    if ($BackupPath -and (Test-Path $Path)) {
+        $cmd = "Copy-Item -LiteralPath '$Path' -Destination '$BackupPath' -Force; $cmd"
+    }
+    $ok = Invoke-ElevatedPowerShellCommand -Command $cmd -Description "寫入 $([System.IO.Path]::GetFileName($Path))"
+    Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+    if (-not $ok) { Write-TuiErr "寫入 $Path 失敗（需要同意 UAC）。" }
+    return $ok
+}
+
 function Restart-SunshineServiceWithUac {
     if (Test-IsAdministrator) {
         try {
@@ -1048,8 +1076,6 @@ function Set-SunshinePrivacyMode {
         Write-TuiErr "apps.json 中找不到 Desktop 項目。"
         return
     }
-
-    Copy-Item $st.AppsJsonPath "$($st.AppsJsonPath).bak" -Force
 
     if ($Enable) {
         if (-not $st.MmToolOk) {
@@ -1372,7 +1398,10 @@ function Set-SunshinePrivacyMode {
     }
 
     $outJson = $json | ConvertTo-Json -Depth 10
-    [System.IO.File]::WriteAllText($st.AppsJsonPath, $outJson, $utf8NoBom)
+    if (-not (Write-TextFileWithUac -Path $st.AppsJsonPath -Text $outJson -BackupPath "$($st.AppsJsonPath).bak")) {
+        Write-TuiErr "Sunshine 的 apps.json 沒有寫入，防窺設定不會生效。"
+        return
+    }
 
     if (Read-TuiConfirm -Prompt "是否立即重啟 SunshineService 使設定生效？" -Default $true) {
         Restart-SunshineServiceWithUac
