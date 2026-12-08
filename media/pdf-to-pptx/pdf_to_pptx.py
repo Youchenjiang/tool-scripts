@@ -1240,6 +1240,28 @@ def _group_objects(rest, total, side):
     return regions
 
 
+def _split_pinches(comp, total):
+    """同色但只靠細縫或一個角相連的兩塊（像素描邊會把它們當成同一塊），先拆開再各自描邊，
+    擬合時才不會出現交叉或細縫"""
+    import cv2
+
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+    opened = cv2.morphologyEx(comp, cv2.MORPH_OPEN, k)
+    n, lab = cv2.connectedComponents(opened, connectivity=4)
+    seeds = [i for i in range(1, n) if (lab == i).sum() >= 0.0012 * total]
+    if len(seeds) < 2:
+        return [comp]
+    lab = np.where(np.isin(lab, seeds), lab, 0).astype(np.uint16)
+    # 把被打開運算削掉的邊緣像素分給最近的那一塊
+    for _ in range(12):
+        grown = cv2.dilate(lab, np.ones((3, 3), np.uint8))
+        fill = (lab == 0) & (comp > 0) & (grown > 0)
+        if not fill.any():
+            break
+        lab[fill] = grown[fill]
+    return [((lab == i) & (comp > 0)).astype(np.uint8) for i in seeds]
+
+
 def segment_layers(img, max_side=2000):
     """把一張扁平的海報圖拆成：背景色、單色色塊（形狀）、其餘部分（照片／圖示／花紋，裁成圖片）。
     回傳 dict(scale, bg, shapes=[(面積, 外框, 洞, 顏色)], regions=[(x, y, w, h, 遮罩)])，座標是縮小後的像素。"""
@@ -1385,26 +1407,27 @@ def segment_layers(img, max_side=2000):
             area = st[i, 4]
             if area < 0.0012 * total:
                 continue
-            comp = (lab == i).astype(np.uint8)
-            cs, hier = cv2.findContours(comp, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
-            for j in range(len(cs)):
-                if hier[0][j][3] >= 0:
-                    continue
-                ext_area = cv2.contourArea(cs[j])
-                if ext_area < 0.0012 * total:
-                    continue
-                outs = _smooth_outline(cs[j])
-                holes = []
-                ch = hier[0][j][2]
-                while ch >= 0:
-                    ha = cv2.contourArea(cs[ch])
-                    if ha > 0.02 * ext_area and ha > 150:
-                        holes.extend(_smooth_outline(cs[ch]))
-                    ch = hier[0][ch][0]
-                for ext in outs:
-                    pg = Polygon(ext)
-                    mine = [hl for hl in holes if pg.contains(Polygon(hl).representative_point())]
-                    shapes.append((float(pg.area), ext, mine, C[ci]))
+            comp_all = (lab == i).astype(np.uint8)
+            for comp in _split_pinches(comp_all, total):
+                cs, hier = cv2.findContours(comp, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
+                for j in range(len(cs)):
+                    if hier[0][j][3] >= 0:
+                        continue
+                    ext_area = cv2.contourArea(cs[j])
+                    if ext_area < 0.0012 * total:
+                        continue
+                    outs = _smooth_outline(cs[j])
+                    holes = []
+                    ch = hier[0][j][2]
+                    while ch >= 0:
+                        ha = cv2.contourArea(cs[ch])
+                        if ha > 0.02 * ext_area and ha > 150:
+                            holes.extend(_smooth_outline(cs[ch]))
+                        ch = hier[0][ch][0]
+                    for ext in outs:
+                        pg = Polygon(ext)
+                        mine = [hl for hl in holes if pg.contains(Polygon(hl).representative_point())]
+                        shapes.append((float(pg.area), ext, mine, C[ci]))
     shapes.sort(key=lambda s: -s[0])
     # 用背景色＋色塊重畫一次，跟原圖差很多的地方就是照片、圖示、花紋 → 各自裁成圖片
     rend = np.empty_like(f)
