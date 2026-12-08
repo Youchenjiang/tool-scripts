@@ -6,6 +6,7 @@ PDF to PPTX (PDF 轉可編輯 PowerPoint)
 
 每一頁 PDF 變成一張投影片：
   * 文字 → 可編輯文字框（保留字級、顏色、粗體，同一段的多行合併成一個框）
+  * 向量圖形 → PowerPoint 原生形狀（自動辨識矩形 / 圓形 / 圓角矩形，其餘轉成自由形狀）
 
 用法：
   python pdf_to_pptx.py 海報.pdf
@@ -32,12 +33,17 @@ from py.cli_utils import ensure_utf8_stdio, require_package
 ensure_utf8_stdio()
 fitz = require_package("pymupdf")
 require_package("pptx", "python-pptx")
+require_package("shapely")
 
 from pptx import Presentation  # noqa: E402
 from pptx.dml.color import RGBColor  # noqa: E402
+from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE  # noqa: E402
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN  # noqa: E402
 from pptx.oxml.ns import qn  # noqa: E402
 from pptx.util import Emu, Pt  # noqa: E402
+from shapely import affinity  # noqa: E402
+from shapely.geometry import MultiPolygon, Polygon, box  # noqa: E402
+from shapely.ops import unary_union  # noqa: E402
 EMU_PER_PT = 12700
 DESCENT = 0.2  # 字型下伸部約為字級的比例，用來對齊基線
 MAX_SLIDE_EMU = 51206400  # PowerPoint 投影片尺寸上限 (56 吋)
@@ -167,6 +173,171 @@ class FontResolver:
         return out
 
 
+# ---------------------------------------------------------------- 幾何
+def _bezier(p0, p1, p2, p3, n=12):
+    pts = []
+    for i in range(1, n + 1):
+        t = i / n
+        mt = 1 - t
+        pts.append((mt**3 * p0.x + 3 * mt * mt * t * p1.x + 3 * mt * t * t * p2.x + t**3 * p3.x,
+                    mt**3 * p0.y + 3 * mt * mt * t * p1.y + 3 * mt * t * t * p2.y + t**3 * p3.y))
+    return pts
+
+
+def path_to_contours(items) -> list[list[tuple[float, float]]]:
+    contours: list[list[tuple[float, float]]] = []
+    cur: list[tuple[float, float]] = []
+
+    def start(p):
+        nonlocal cur
+        if not cur or math.dist(cur[-1], (p.x, p.y)) > 0.01:
+            if len(cur) > 1:
+                contours.append(cur)
+            cur = [(p.x, p.y)]
+
+    for it in items:
+        op = it[0]
+        if op == "l":
+            start(it[1])
+            cur.append((it[2].x, it[2].y))
+        elif op == "c":
+            start(it[1])
+            cur.extend(_bezier(it[1], it[2], it[3], it[4]))
+        elif op == "re":
+            if len(cur) > 1:
+                contours.append(cur)
+            r = it[1]
+            contours.append([(r.x0, r.y0), (r.x1, r.y0), (r.x1, r.y1), (r.x0, r.y1)])
+            cur = []
+        elif op == "qu":
+            if len(cur) > 1:
+                contours.append(cur)
+            q = it[1]
+            contours.append([(q.ul.x, q.ul.y), (q.ur.x, q.ur.y), (q.lr.x, q.lr.y), (q.ll.x, q.ll.y)])
+            cur = []
+    if len(cur) > 1:
+        contours.append(cur)
+    return contours
+
+
+def _signed_area(pts):
+    return 0.5 * sum(pts[i][0] * pts[i - 1][1] - pts[i - 1][0] * pts[i][1] for i in range(len(pts)))
+
+
+def contours_to_geom(contours, even_odd: bool):
+    polys = []
+    for c in contours:
+        if len(c) < 3:
+            continue
+        p = Polygon(c)
+        if not p.is_valid:
+            p = p.buffer(0)
+        if p.is_empty or p.area < 1e-6:
+            continue
+        polys.append((p, _signed_area(c)))
+    if not polys:
+        return None
+    if even_odd:
+        g = polys[0][0]
+        for p, _ in polys[1:]:
+            g = g.symmetric_difference(p)
+        return g
+    # nonzero：方向與最大輪廓相反的視為挖洞
+    polys.sort(key=lambda t: -abs(t[1]))
+    sign = 1 if polys[0][1] >= 0 else -1
+    g = polys[0][0]
+    for p, a in polys[1:]:
+        g = g.union(p) if (a >= 0) == (sign > 0) else g.difference(p)
+    return g
+
+
+def recognize(g):
+    """回傳 ('rect'|'oval'|'round', bbox, radius) 或 None（用自由形狀）"""
+    if not isinstance(g, Polygon) or g.interiors:
+        return None
+    x0, y0, x1, y1 = g.bounds
+    w, h = x1 - x0, y1 - y0
+    if w < 0.5 or h < 0.5:
+        return None
+    ratio = g.area / (w * h)
+    tol = 0.006 * max(w, h) + 0.3
+    if ratio > 0.995:
+        return ("rect", (x0, y0, x1, y1), 0)
+    if abs(ratio - math.pi / 4) < 0.012:
+        ell = affinity.scale(box(-1, -1, 1, 1).centroid.buffer(1, 64), w / 2, h / 2)
+        ell = affinity.translate(ell, (x0 + x1) / 2, (y0 + y1) / 2)
+        if g.hausdorff_distance(ell) < tol:
+            return ("oval", (x0, y0, x1, y1), 0)
+    if ratio > math.pi / 4:
+        r = math.sqrt(max(w * h - g.area, 0) / (4 - math.pi))
+        if 0 < r <= min(w, h) / 2 + 0.5:
+            r = min(r, min(w, h) / 2)
+            rr = box(x0 + r, y0 + r, x1 - r, y1 - r).buffer(r, 32) if r < min(w, h) / 2 else \
+                box(x0 + r, y0 + r, max(x1 - r, x0 + r + 1e-3), max(y1 - r, y0 + r + 1e-3)).buffer(r, 32)
+            if g.hausdorff_distance(rr) < tol:
+                return ("round", (x0, y0, x1, y1), r)
+    return None
+
+
+def _round_rect(x0, y0, x1, y1, r):
+    w, h = x1 - x0, y1 - y0
+    r = max(0.0, min(r, min(w, h) / 2 - 1e-3))
+    if r < 1e-3:
+        return box(x0, y0, x1, y1)
+    return box(x0 + r, y0 + r, x1 - r, y1 - r).buffer(r, 32)
+
+
+def _ellipse(x0, y0, x1, y1):
+    e = affinity.scale(box(-1, -1, 1, 1).centroid.buffer(1, 64), (x1 - x0) / 2, (y1 - y0) / 2)
+    return affinity.translate(e, (x0 + x1) / 2, (y0 + y1) / 2)
+
+
+def _is_rect(g):
+    if g is None or not isinstance(g, Polygon) or g.interiors:
+        return False
+    x0, y0, x1, y1 = g.bounds
+    return (x1 - x0) * (y1 - y0) > 0 and g.area / ((x1 - x0) * (y1 - y0)) > 0.999
+
+
+def recognize_clipped(g, g_ext, page_rect):
+    """形狀被頁面邊緣切掉時（例如 Canva 把超出邊緣的膠囊裁掉），
+    用延伸到頁外的外框重新猜原本的形狀，只比對頁面內看得到的部分。"""
+    pb = box(*page_rect)
+    vis = g.intersection(pb)
+    if vis.is_empty or not isinstance(vis, Polygon):
+        return None
+    vx0, vy0, vx1, vy1 = vis.bounds
+    px0, py0, px1, py1 = page_rect
+    if min(abs(vx0 - px0), abs(vy0 - py0), abs(vx1 - px1), abs(vy1 - py1)) > 1.0:
+        return None  # 沒碰到頁面邊緣
+    x0, y0, x1, y1 = g_ext.bounds
+    w, h = x1 - x0, y1 - y0
+    tol = 0.006 * max(vis.bounds[2] - vis.bounds[0], vis.bounds[3] - vis.bounds[1]) + 0.3
+    d = lambda cand: cand.intersection(pb).hausdorff_distance(vis)
+    if d(box(x0, y0, x1, y1)) < tol:
+        return ("rect", (x0, y0, x1, y1), 0)
+    if d(_ellipse(x0, y0, x1, y1)) < tol:
+        return ("oval", (x0, y0, x1, y1), 0)
+    lo, hi = 0.0, min(w, h) / 2
+    for _ in range(30):  # 三分搜尋圓角半徑
+        a, b = lo + (hi - lo) / 3, hi - (hi - lo) / 3
+        if d(_round_rect(x0, y0, x1, y1, a)) < d(_round_rect(x0, y0, x1, y1, b)):
+            hi = b
+        else:
+            lo = a
+    r = (lo + hi) / 2
+    if r > 0.5 and d(_round_rect(x0, y0, x1, y1, r)) < tol:
+        return ("round", (x0, y0, x1, y1), r)
+    return None
+
+
+def page_neutral(clip_geom, page_rect):
+    """讓「只在頁面邊緣」的裁切失效，形狀可以超出投影片（保持原生圓形等）。"""
+    big = box(-1e5, -1e5, 1e5, 1e5)
+    outside = big.difference(box(*page_rect))
+    return clip_geom.union(outside)
+
+
 # ---------------------------------------------------------------- 顏色 / XML 小工具
 def to_rgb(col, n=None) -> RGBColor | None:
     if col is None:
@@ -190,6 +361,14 @@ def set_alpha(fill_or_line_elem, opacity: float):
     if srgb is not None:
         a = srgb.makeelement(qn("a:alpha"), {"val": str(int(opacity * 100000))})
         srgb.append(a)
+
+
+def strip_style(shape):
+    """移除佈景主題樣式（避免 PowerPoint 自動加陰影、外框）"""
+    el = shape._element
+    st = el.find(qn("p:style"))
+    if st is not None:
+        el.remove(st)
 
 
 def name_shape(shape, name):
@@ -442,9 +621,166 @@ def add_text_block(slide, blk: Block, resolve_font, S, ox, oy):
             ea.addnext(cs)
 
 
+# ---------------------------------------------------------------- 形狀
+def add_geom_shape(slide, g, fill, fill_op, line, line_w, line_op, S, ox, oy, name, page_rect=None, g_ext=None):
+    kind = None
+    if g is not None:
+        kind = recognize(g)
+        if not kind and page_rect and g_ext is not None:
+            kind = recognize_clipped(g, g_ext, page_rect)
+    X = lambda v: Emu(int(ox + v * S))
+    Y = lambda v: Emu(int(oy + v * S))
+    D = lambda v: Emu(max(int(v * S), 1))
+    if kind:
+        k, (x0, y0, x1, y1), r = kind
+        mso = {"rect": MSO_SHAPE.RECTANGLE, "oval": MSO_SHAPE.OVAL, "round": MSO_SHAPE.ROUNDED_RECTANGLE}[k]
+        shp = slide.shapes.add_shape(mso, X(x0), Y(y0), D(x1 - x0), D(y1 - y0))
+        if k == "round":
+            shp.adjustments[0] = min(0.5, r / min(x1 - x0, y1 - y0))
+        name_shape(shp, {"rect": "矩形", "oval": "橢圓", "round": "圓角矩形"}[k] + " " + name)
+    else:
+        polys = [g] if isinstance(g, Polygon) else [p for p in getattr(g, "geoms", []) if isinstance(p, Polygon)]
+        rings = []
+        for p in polys:
+            p = p.simplify(0.05)
+            rings.append(list(p.exterior.coords)[:-1])
+            rings.extend(list(i.coords)[:-1] for i in p.interiors)
+        rings = [r for r in rings if len(r) >= 3]
+        if not rings:
+            return None
+        Q = 100.0  # 自由形狀座標精度 0.01pt
+        rings = [[(x * Q, y * Q) for x, y in rg] for rg in rings]
+        fb = slide.shapes.build_freeform(rings[0][0][0], rings[0][0][1], scale=S / Q)
+        fb.add_line_segments(rings[0][1:], close=True)
+        for rg in rings[1:]:
+            fb.move_to(rg[0][0], rg[0][1])
+            fb.add_line_segments(rg[1:], close=True)
+        shp = fb.convert_to_shape(Emu(int(ox)), Emu(int(oy)))
+        name_shape(shp, "形狀 " + name)
+    strip_style(shp)
+    if fill is not None:
+        shp.fill.solid()
+        shp.fill.fore_color.rgb = fill
+        set_alpha(shp.fill._xPr.find(qn("a:solidFill")), fill_op)
+    else:
+        shp.fill.background()
+    if line is not None and line_w:
+        shp.line.color.rgb = line
+        shp.line.width = Emu(int(line_w * S))
+        ln = shp.line._get_or_add_ln()
+        set_alpha(ln, line_op)
+    else:
+        shp.line.fill.background()
+    return shp
+
+
+def add_stroke_path(slide, contours, closed, color, width, op, S, ox, oy, name):
+    X = lambda v: Emu(int(ox + v * S))
+    Y = lambda v: Emu(int(oy + v * S))
+    shapes = []
+    for c in contours:
+        if len(c) == 2 or (len(c) > 2 and not closed and _is_straight(c)):
+            (xa, ya), (xb, yb) = c[0], c[-1]
+            shp = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, X(xa), Y(ya), X(xb), Y(yb))
+            name_shape(shp, "線條 " + name)
+        else:
+            Q = 100.0
+            cc = [(x * Q, y * Q) for x, y in c]
+            fb = slide.shapes.build_freeform(cc[0][0], cc[0][1], scale=S / Q)
+            fb.add_line_segments(cc[1:], close=closed)
+            shp = fb.convert_to_shape(Emu(int(ox)), Emu(int(oy)))
+            shp.fill.background()
+            name_shape(shp, "路徑 " + name)
+        strip_style(shp)
+        shp.line.color.rgb = color
+        shp.line.width = Emu(max(int(width * S), 3175))
+        set_alpha(shp.line._get_or_add_ln(), op)
+        shapes.append(shp)
+    return shapes
+
+
+def _is_straight(c):
+    (xa, ya), (xb, yb) = c[0], c[-1]
+    L = math.dist((xa, ya), (xb, yb))
+    if L < 1e-6:
+        return False
+    return all(abs((xb - xa) * (ya - y) - (xa - x) * (yb - ya)) / L < 0.3 for x, y in c)
+
+
 # ---------------------------------------------------------------- 主流程
 def convert_page(doc, page, slide, fonts: FontResolver, S, ox, oy, opts, warnings):
+    pr = tuple(page.rect)
     items: list[tuple[int, int, object]] = []  # (seqno, 次序, callable)
+
+    # ---- 向量圖形與裁切
+    drawings = page.get_drawings(extended=True)
+    stack: list = []
+    last_seq = -1
+    snapshots: dict[int, list] = {}  # last_seq -> 最深的裁切堆疊（給圖片用）
+    page_box = box(*pr)
+    for dr in drawings:
+        t = dr["type"]
+        if t == "clip":
+            lvl = dr.get("level", 0)
+            g = contours_to_geom(path_to_contours(dr.get("items", [])), dr.get("even_odd", False))
+            stack = stack[:lvl] + [g]
+            prev = snapshots.get(last_seq)
+            if prev is None or len(stack) >= len(prev):
+                snapshots[last_seq] = list(stack)
+            continue
+        if t == "group":
+            continue
+        seq = dr.get("seqno", last_seq + 1)
+        last_seq = seq
+        lvl = dr.get("level", 0)
+        active = [g for g in stack[:lvl] if g is not None]
+        fill = to_rgb(dr.get("fill")) if "f" in t else None
+        fop = dr.get("fill_opacity", 1.0) if fill is not None else None
+        stroke = to_rgb(dr.get("color")) if "s" in t else None
+        sop = dr.get("stroke_opacity", 1.0) if stroke is not None else None
+        if fill is not None and (fop or 0) <= 0.001:
+            fill = None
+        if stroke is not None and (sop or 0) <= 0.001:
+            stroke = None
+        if fill is None and stroke is None:
+            continue
+        contours = path_to_contours(dr["items"])
+        if not contours:
+            continue
+        name = str(seq)
+        if fill is not None:
+            g = contours_to_geom(contours, dr.get("even_odd", False))
+            if g is None:
+                continue
+            g_ext = g
+            for c in active:
+                if _is_rect(c):  # 矩形裁切：只取頁內效果，形狀可延伸到頁外
+                    g = g.intersection(page_neutral(c, pr))
+                else:
+                    g = g.intersection(c)
+                g_ext = g_ext.intersection(page_neutral(c, pr))
+            if g.is_empty or g.area < 0.05:
+                continue
+            if not g.intersects(page_box):
+                continue
+            if isinstance(g, MultiPolygon) is False and not isinstance(g, Polygon):
+                g = unary_union([p for p in getattr(g, "geoms", []) if isinstance(p, (Polygon, MultiPolygon))])
+                if g.is_empty:
+                    continue
+            lw = dr.get("width") if stroke is not None else None
+            items.append((seq, 0, lambda g=g, ge=g_ext, fill=fill, fop=fop, stroke=stroke, lw=lw, sop=sop, name=name:
+                          add_geom_shape(slide, g, fill, fop, stroke, lw, sop, S, ox, oy, name, pr, ge)))
+        else:
+            closed = bool(dr.get("closePath")) or (len(contours) == 1 and len(contours[0]) > 2 and
+                                                   math.dist(contours[0][0], contours[0][-1]) < 0.01)
+            if closed and len(contours) == 1:
+                g = contours_to_geom(contours, False)
+                if g is not None and recognize(g):
+                    items.append((seq, 0, lambda g=g, stroke=stroke, w=dr.get("width") or 1, sop=sop, name=name:
+                                  add_geom_shape(slide, g, None, None, stroke, w, sop, S, ox, oy, name)))
+                    continue
+            items.append((seq, 0, lambda c=contours, cl=closed, stroke=stroke, w=dr.get("width") or 1, sop=sop, name=name:
+                          add_stroke_path(slide, c, cl, stroke, w, sop, S, ox, oy, name)))
 
     # ---- 文字
     lines = extract_lines(page)
