@@ -946,7 +946,7 @@ def _geo_fit_line(P):
     dev = np.abs((P - c) @ n)
     return (c, d), dev
 
-def _geo_geo_fit_circle(P):
+def _geo_fit_circle(P):
     x, y = P[:, 0], P[:, 1]
     A = np.c_[2 * x, 2 * y, np.ones(len(P))]
     b = x * x + y * y
@@ -984,7 +984,7 @@ def _geo_segments(C, tol=1.5, size_hint=None):
     P = C[idx] + seg[idx] * f[:, None]
     N = len(P)
     # 整圈就是一個圓？
-    circ, dev = _geo_geo_fit_circle(P)
+    circ, dev = _geo_fit_circle(P)
     if circ is not None and _geo_ok(dev, tol) and circ[1] < total:
         return [("circle", circ)]
     # 從最尖的轉角開始切，避免第一段跨過轉角
@@ -1006,7 +1006,7 @@ def _geo_segments(C, tol=1.5, size_hint=None):
             if _geo_ok(dl, tol):
                 best = ("line", ln, i, j)
             else:
-                ci, dc = _geo_geo_fit_circle(Q)
+                ci, dc = _geo_fit_circle(Q)
                 if ci is not None and _geo_ok(dc, tol) and ci[1] < 20 * total:
                     best = ("arc", ci, i, j)
                 else:
@@ -1060,18 +1060,17 @@ def _geo_circle_circle(c1, c2, near):
     return min(pts, key=lambda q: np.hypot(*(q - near)))
 
 def _geo_refit(kind, Q):
-    return _geo_fit_line(Q)[0] if kind == "line" else _geo_geo_fit_circle(Q)[0]
+    return _geo_fit_line(Q)[0] if kind == "line" else _geo_fit_circle(Q)[0]
 
-def _geo_rebuild(C, tol=1.5, snap_deg=2.0):
-    """把描出來的輪廓擬合成直線＋圓弧，回傳平滑的多邊形點列；擬合不好回傳 None"""
+
+def _geo_prims(C, tol=1.5, snap_deg=2.0):
+    """第一階段：把描出來的輪廓辨識成一串直線與圓弧（只決定每段是哪種圖形、參數是多少）。
+    回傳 ("circle", (圓心, 半徑))、("prims", 圖元清單, 取樣點) 或 None。"""
     res = _geo_segments(C, tol)
     if res is None:
         return None
     if isinstance(res, list):  # 整圈是圓
-        (o, r), = [p[1] for p in res]
-        n = max(64, int(2 * math.pi / (2 * math.acos(max(-1, 1 - 0.05 / r)))))
-        th = np.linspace(0, 2 * math.pi, n, endpoint=False)
-        return np.c_[o[0] + r * np.cos(th), o[1] + r * np.sin(th)]
+        return ("circle", res[0][1])
     prims, P = res
     N = len(P)
     # 合併相鄰、參數相近的同類圖元
@@ -1100,26 +1099,89 @@ def _geo_rebuild(C, tol=1.5, snap_deg=2.0):
     size = float(np.ptp(P, axis=0).max())
     merged = [pr for pr in merged
               if not (pr[0] == "arc" and pr[1][1] < max(10.0, 0.03 * size) and pr[3] - pr[2] < 40)]
-    prims = merged
-    if len(prims) < 2:
+    if len(merged) < 2:
         return None
     # 接近水平／垂直的直線吸附成正水平／正垂直
-    for pr in prims:
+    for pr in merged:
         if pr[0] == "line":
             c, d = pr[1]
             ang = math.degrees(math.atan2(d[1], d[0])) % 180
-            Q = P[pr[2]:pr[3]]
+            Q = P[pr[2]:pr[3]] if pr[2] >= 0 else np.vstack([P[pr[2]:], P[:pr[3]]])
             if min(ang, 180 - ang) < snap_deg:
                 pr[1] = (np.array([c[0], Q[:, 1].mean()]), np.array([1.0, 0.0]))
             elif abs(ang - 90) < snap_deg:
                 pr[1] = (np.array([Q[:, 0].mean(), c[1]]), np.array([0.0, 1.0]))
-    # 交點
-    K = len(prims)
+    return ("prims", merged, P)
+
+
+def _bezier_fit(Q, p0, p3, t0, t1):
+    """最小平方法擬合一段三次貝茲曲線（Schneider 法）：端點固定、兩端切線方向固定，只解兩個控制點的長度"""
+    d = np.r_[0, np.cumsum(np.hypot(*np.diff(Q, axis=0).T))]
+    u = d / max(d[-1], 1e-9)
+    b0, b1, b2, b3 = (1 - u) ** 3, 3 * u * (1 - u) ** 2, 3 * u * u * (1 - u), u ** 3
+    A1 = np.outer(b1, t0)
+    A2 = np.outer(b2, t1)
+    R = Q - (np.outer(b0 + b1, p0) + np.outer(b2 + b3, p3))
+    M = np.array([[(A1 * A1).sum(), (A1 * A2).sum()], [(A1 * A2).sum(), (A2 * A2).sum()]])
+    v = np.array([(A1 * R).sum(), (A2 * R).sum()])
+    chord = np.hypot(*(p3 - p0))
+    try:
+        a1, a2 = np.linalg.solve(M, v)
+    except np.linalg.LinAlgError:
+        a1 = a2 = chord / 3
+    if a1 <= 1e-3 * chord or a2 <= 1e-3 * chord:
+        a1 = a2 = chord / 3
+    c1, c2 = p0 + a1 * t0, p3 + a2 * t1
+    B = np.outer(b0, p0) + np.outer(b1, c1) + np.outer(b2, c2) + np.outer(b3, p3)
+    err = np.hypot(*(B - Q).T)
+    return c1, c2, err
+
+
+def _bezier_chain(Q, p0, p3, t0, t1, tol, depth=0):
+    """一段曲線擬合成一條或幾條相切的貝茲曲線"""
+    c1, c2, err = _bezier_fit(Q, p0, p3, t0, t1)
+    if err.max() <= 2 * tol or len(Q) < 20 or depth >= 3:
+        return [("C", c1, c2, p3)]
+    i = int(np.clip(np.argmax(err), 5, len(Q) - 6))
+    pm = Q[i]
+    tm = Q[i + 3] - Q[i - 3]
+    tm = tm / max(np.hypot(*tm), 1e-9)
+    return (_bezier_chain(Q[:i + 1], p0, pm, t0, -tm, tol, depth + 1)
+            + _bezier_chain(Q[i:], pm, p3, tm, t1, tol, depth + 1))
+
+
+def _geo_assemble(prims, P, tol=1.5):
+    """第二階段：相鄰圖元求交點接起來，回傳 (起點, 片段清單)。
+    片段：("L", 終點)、("A", 圓心, 半徑, 起始角, 掃過角, 終點)、("C", 控制點1, 控制點2, 終點)。
+    連續好幾段圓弧代表那裡是一條不是正圓的曲線（例如設計師畫的 S 形轉角），整段改用相切的貝茲曲線擬合。"""
+    N = len(P)
+    items = []
+    for pr in prims:
+        if pr[0] == "arc" and items and items[-1][0] in ("arc", "curve") and \
+                not (items[-1][0] == "arc" and np.allclose(items[-1][1][0], pr[1][0]) and items[-1][1][1] == pr[1][1]):
+            items[-1] = ["curve", None, items[-1][2], pr[3]]
+        else:
+            items.append(list(pr))
+    if len(items) > 2 and items[0][0] in ("arc", "curve") and items[-1][0] == "curve":
+        items[0] = ["curve", None, items[-1][2] - N, items[0][3]]
+        items.pop()
+    K = len(items)
+    if K < 2:
+        return None
+    sample = lambda s, e: np.vstack([P[s:], P[:e]]) if s < 0 else P[s:e]
+
+    def foot(line, q):
+        c, d = line
+        return c + d * float((q - c) @ d)
+
     joints = []
     for a in range(K):
-        A, B = prims[a], prims[(a + 1) % K]
+        A, B = items[a], items[(a + 1) % K]
         near = P[A[3] % N]
-        if A[0] == "line" and B[0] == "line":
+        if "curve" in (A[0], B[0]):
+            other = B if A[0] == "curve" else A
+            q = foot(other[1], near) if other[0] == "line" else near
+        elif A[0] == "line" and B[0] == "line":
             q = _geo_line_line(A[1], B[1])
         elif A[0] == "line" and B[0] == "arc":
             q = _geo_line_circle(A[1], B[1], near)
@@ -1130,61 +1192,173 @@ def _geo_rebuild(C, tol=1.5, snap_deg=2.0):
         if q is None or np.hypot(*(q - near)) > 8 * tol:
             q = near
         joints.append(np.asarray(q, float))
-    # 組回點列：每個圖元從前一個交點走到下一個交點
-    out = []
+
+    def unit(v):
+        return v / max(np.hypot(*v), 1e-9)
+
+    segs = []
     for a in range(K):
         start, end = joints[a - 1], joints[a]
-        pr = prims[a]
-        out.append(start)
-        if pr[0] == "arc":
-            o, r = pr[1]
-            mid = P[((pr[2] + pr[3]) // 2) % N]
-            t0 = math.atan2(start[1] - o[1], start[0] - o[0])
-            t1 = math.atan2(end[1] - o[1], end[0] - o[0])
-            tm = math.atan2(mid[1] - o[1], mid[0] - o[0])
-            # 決定方向：讓中點落在走過的弧上
-            def norm(x):
-                return x % (2 * math.pi)
-            ccw = norm(t1 - t0); cm = norm(tm - t0)
-            sweep = ccw if cm <= ccw else ccw - 2 * math.pi
-            n = max(4, int(abs(sweep) / max(2 * math.acos(max(-1, 1 - 0.05 / r)), 1e-3)))
-            for s in np.linspace(0, sweep, n + 1)[1:-1]:
-                out.append(o + r * np.array([math.cos(t0 + s), math.sin(t0 + s)]))
-    return np.array(out)
+        pr = items[a]
+        if pr[0] == "line":
+            segs.append(("L", end))
+            continue
+        if pr[0] == "curve":
+            Q = np.vstack([start, sample(pr[2], pr[3]), end])
+            prev, nxt = items[a - 1], items[(a + 1) % K]
+            k = max(2, len(Q) // 20)
+            t0 = unit(start - joints[a - 2]) if prev[0] == "line" else unit(Q[k] - start)
+            t1 = unit(end - joints[(a + 1) % K]) if nxt[0] == "line" else unit(Q[-1 - k] - end)
+            segs.extend(_bezier_chain(Q, start, end, t0, t1, tol))
+            continue
+        o, r = pr[1]
+        mid = P[((pr[2] + pr[3]) // 2) % N]
+        ta = math.atan2(start[1] - o[1], start[0] - o[0])
+        tb = math.atan2(end[1] - o[1], end[0] - o[0])
+        tm = math.atan2(mid[1] - o[1], mid[0] - o[0])
+        full = 2 * math.pi
+        ccw = (tb - ta) % full
+        cm = (tm - ta) % full
+        sweep = ccw if cm <= ccw else ccw - full  # 讓取樣中點落在走過的弧上
+        segs.append(("A", np.asarray(o, float), float(r), ta, sweep, end))
+    return joints[-1], segs
 
 
-def _smooth_outline(contour):
-    """色塊外框：能擬合成直線＋圓弧就用擬合結果，否則退回原本的描邊（簡化過的多邊形）。
-    回傳外框清單：兩塊只靠一個角相接時（像素描邊會把它們當成同一塊），會拆成兩個外框。"""
+def _circle_path(o, r):
+    """整圓：兩段半圓弧"""
+    o = np.asarray(o, float)
+    start = o + [r, 0]
+    return start, [("A", o, r, 0.0, math.pi, o + [-r, 0]), ("A", o, r, math.pi, math.pi, start)]
+
+
+def _shape_path(kind, bbox, rr):
+    """矩形／橢圓／圓角矩形的外框路徑"""
+    x0, y0, x1, y1 = bbox
+    if kind == "rect":
+        return np.array([x0, y0]), [("L", np.array(p)) for p in ((x1, y0), (x1, y1), (x0, y1), (x0, y0))]
+    if kind == "oval":
+        o = np.array([(x0 + x1) / 2, (y0 + y1) / 2])
+        rx, ry = (x1 - x0) / 2, (y1 - y0) / 2
+        start = o + [rx, 0]
+        return start, [("E", o, rx, ry, 0.0, math.pi, o + [-rx, 0]), ("E", o, rx, ry, math.pi, math.pi, start)]
+    r = min(rr, (x1 - x0) / 2, (y1 - y0) / 2)
+    segs = []
+    pi = math.pi
+    for (cx, cy, a0), line_end in (((x1 - r, y0 + r, -pi / 2), (x1, y1 - r)), ((x1 - r, y1 - r, 0.0), (x0 + r, y1)),
+                                   ((x0 + r, y1 - r, pi / 2), (x0, y0 + r)), ((x0 + r, y0 + r, pi), (x1 - r, y0))):
+        o = np.array([cx, cy])
+        segs.append(("A", o, r, a0, pi / 2, o + r * np.array([math.cos(a0 + pi / 2), math.sin(a0 + pi / 2)])))
+        segs.append(("L", np.array(line_end)))
+    return np.array([x1 - r, y0]), segs
+
+
+def _arc_beziers(cur, seg):
+    """曲線片段 → 三次貝茲曲線。圓弧／橢圓弧換算成貝茲曲線（每段不超過 90 度）。起點用目前的點、終點用片段的終點，
+    就算交點跟圓有一點點誤差，曲線也一定首尾相接（PowerPoint 的 arcTo 會從目前的點平移整條弧，會錯位）"""
+    if seg[0] == "C":
+        return [(np.asarray(seg[1], float), np.asarray(seg[2], float), np.asarray(seg[3], float))]
+    if seg[0] == "A":
+        _, o, rx, t0, sw, end = seg
+        ry = rx
+    else:
+        _, o, rx, ry, t0, sw, end = seg
+    n = max(1, int(math.ceil(abs(sw) / (math.pi / 2) - 1e-6)))
+    d = sw / n
+    kk = 4 / 3 * math.tan(abs(d) / 4)
+    sgn = 1.0 if sw >= 0 else -1.0
+    on = lambda t: o + np.array([rx * math.cos(t), ry * math.sin(t)])
+    tan = lambda t: sgn * np.array([-rx * math.sin(t), ry * math.cos(t)])
+    out = []
+    p0 = np.asarray(cur, float)
+    for i in range(n):
+        ta, tb = t0 + i * d, t0 + (i + 1) * d
+        p3 = np.asarray(end, float) if i == n - 1 else on(tb)
+        out.append((p0 + kk * tan(ta), p3 - kk * tan(tb), p3))
+        p0 = p3
+    return out
+
+
+def _path_points(path, step=2.0):
+    """路徑 → 密集多邊形（內部用來算遮罩、比對誤差），曲線跟寫進 PowerPoint 的完全一樣"""
+    start, segs = path
+    cur = np.asarray(start, float)
+    out = [cur]
+    for s in segs:
+        if s[0] == "L":
+            cur = np.asarray(s[1], float)
+            out.append(cur)
+            continue
+        for c1, c2, p3 in _arc_beziers(cur, s):
+            n = max(4, int((np.hypot(*(c1 - cur)) + np.hypot(*(c2 - c1)) + np.hypot(*(p3 - c2))) / step))
+            for t in np.linspace(0, 1, n + 1)[1:]:
+                u = 1 - t
+                out.append(u ** 3 * cur + 3 * u * u * t * c1 + 3 * u * t * t * c2 + t ** 3 * p3)
+            cur = p3
+    pts = np.array(out)
+    return pts[:-1] if np.allclose(pts[0], pts[-1]) else pts
+
+
+def _line_path(poly):
+    poly = np.asarray(poly, float)
+    return poly[0], [("L", p) for p in poly[1:]] + [("L", poly[0])]
+
+
+def _outline_record(contour):
+    """第一階段（每條外框）：辨識成圖形，之後再組回路徑"""
     import cv2
 
     raw = contour[:, 0, :].astype(np.float64)
-    fallback = cv2.approxPolyDP(contour, 0.8, True)[:, 0, :].astype(np.float32)
-    # 本來就是矩形／圓／膠囊：直接換成完美的形狀（之後會轉成 PowerPoint 內建形狀）
+    rec = {"raw": raw, "fallback": cv2.approxPolyDP(contour, 0.8, True)[:, 0, :].astype(np.float64)}
     if len(raw) >= 3:
         g_raw = Polygon(raw)
         kind = recognize(g_raw if g_raw.is_valid else g_raw.buffer(0), loose=True)
-        if kind:
-            k, (x0, y0, x1, y1), r = kind
-            ideal = box(x0, y0, x1, y1) if k == "rect" else _ellipse(x0, y0, x1, y1) if k == "oval" \
-                else _round_rect(x0, y0, x1, y1, r)
-            return [np.asarray(ideal.exterior.coords[:-1], np.float32)]
+        if kind:  # 本來就是矩形／圓／膠囊：直接用完美的形狀（之後會轉成 PowerPoint 內建形狀）
+            rec["path"] = _shape_path(*kind)
+            return rec
     try:
-        fitted = _geo_rebuild(raw)
+        res = _geo_prims(raw)
     except Exception:
-        return [fallback]
-    if fitted is None or len(fitted) < 3:
-        return [fallback]
-    g = Polygon(fitted)
-    if not g.is_valid:
-        # 擬合後的外框在相接的角上交叉：修補後會分成幾塊，各自是一個形狀
-        g = g.buffer(0)
-    parts = [g] if isinstance(g, Polygon) else [q for q in getattr(g, "geoms", []) if isinstance(q, Polygon)]
-    parts = [q for q in parts if not q.is_empty and not q.interiors and q.area > 0.01 * g.area]
+        res = None
+    if res is None:
+        rec["path"] = _line_path(rec["fallback"])
+    elif res[0] == "circle":
+        rec["path"] = _circle_path(*res[1])
+    else:
+        rec["prims"], rec["P"] = res[1], res[2]
+    return rec
+
+
+def _valid_parts(g, path):
+    """組回的外框仍自我交叉時（拆開後還有殘留的細縫），修補成合法多邊形，改用折線路徑"""
+    if g.is_valid:
+        return [(g, path)]
+    fixed = g.buffer(0)
+    polys = [fixed] if isinstance(fixed, Polygon) else [q for q in getattr(fixed, "geoms", []) if isinstance(q, Polygon)]
+    return [(q, _line_path(np.asarray(q.exterior.coords[:-1]))) for q in polys
+            if not q.is_empty and not q.interiors and q.area >= 0.01 * fixed.area]
+
+
+def _finish_outline(rec):
+    """第三階段：組回路徑並檢查，回傳 [(密集多邊形, 路徑)]；兩塊只靠一個角相接時會拆成兩個"""
+    raw = rec["raw"]
     size = float(np.ptp(raw, axis=0).max())
-    if not parts or unary_union(parts).hausdorff_distance(Polygon(raw).buffer(0)) > max(3.0, 0.01 * size):
-        return [fallback]
-    return [np.asarray(q.exterior.coords[:-1], np.float32) for q in parts]
+    limit = max(3.0, 0.01 * size)
+    fallback = [(rec["fallback"].astype(np.float32), _line_path(rec["fallback"]))]
+    if "path" in rec:
+        return [(_path_points(rec["path"]).astype(np.float32), rec["path"])]
+    try:
+        path = _geo_assemble(rec["prims"], rec["P"])
+        if path is None:
+            return fallback
+        pts = _path_points(path)
+    except Exception:
+        return fallback
+    parts = _valid_parts(Polygon(pts), path)
+    if not parts or not all(p.is_valid for p, _ in parts):
+        return fallback
+    if unary_union([p for p, _ in parts]).hausdorff_distance(Polygon(raw).buffer(0)) > limit:
+        return fallback
+    return [(np.asarray(p.exterior.coords[:-1], np.float32), sub) for p, sub in parts]
 
 
 # ---------------------------------------------------------------- 拆圖層（OCR 頁面的背景）
@@ -1392,6 +1566,7 @@ def segment_layers(img, max_side=2000):
     ks = max(5, int(0.012 * max(h, w)) | 1)
     bigk = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (ks, ks))
     shapes = []
+    pending = []  # (外框紀錄, 洞的紀錄, 顏色)
     for ci in range(len(C)):
         if ci == bgi:
             continue
@@ -1416,24 +1591,27 @@ def segment_layers(img, max_side=2000):
                     ext_area = cv2.contourArea(cs[j])
                     if ext_area < 0.0012 * total:
                         continue
-                    outs = _smooth_outline(cs[j])
-                    holes = []
+                    hole_recs = []
                     ch = hier[0][j][2]
                     while ch >= 0:
                         ha = cv2.contourArea(cs[ch])
                         if ha > 0.02 * ext_area and ha > 150:
-                            holes.extend(_smooth_outline(cs[ch]))
+                            hole_recs.append(_outline_record(cs[ch]))
                         ch = hier[0][ch][0]
-                    for ext in outs:
-                        pg = Polygon(ext)
-                        mine = [hl for hl in holes if pg.contains(Polygon(hl).representative_point())]
-                        shapes.append((float(pg.area), ext, mine, C[ci]))
+                    pending.append((_outline_record(cs[j]), hole_recs, C[ci]))
+    # 全部外框都辨識完，再組回路徑
+    for ext_rec, hole_recs, col in pending:
+        holes = [h for rec in hole_recs for h in _finish_outline(rec)]
+        for ext, path in _finish_outline(ext_rec):
+            pg = Polygon(ext)
+            mine = [h for h in holes if pg.contains(Polygon(h[0]).representative_point())]
+            shapes.append((float(pg.area), ext, [h[0] for h in mine], col, [path] + [h[1] for h in mine]))
     shapes.sort(key=lambda s: -s[0])
     # 用背景色＋色塊重畫一次，跟原圖差很多的地方就是照片、圖示、花紋 → 各自裁成圖片
     rend = np.empty_like(f)
     rend[:] = C[bgi]
     owner = np.full((h, w), -1, np.int32)  # 每個像素最上層是哪個色塊
-    for si, (_, ext, holes, col) in enumerate(shapes):
+    for si, (_, ext, holes, col, _) in enumerate(shapes):
         mk = np.zeros((h, w), np.uint8)
         cv2.fillPoly(mk, [ext.astype(np.int32)], 1)
         for hl in holes:
@@ -1467,6 +1645,58 @@ def segment_layers(img, max_side=2000):
     return dict(scale=sc, bg=C[bgi], shapes=shapes, regions=regions, region_owner=region_owner, rend=rend, sm=sm)
 
 
+def add_path_shape(slide, paths, fill, scale, ox, oy, name):
+    """把 [(起點, 片段…)] 路徑寫成 PowerPoint 自由形狀：直線用 lnTo、圓弧用貝茲曲線（cubicBezTo），
+    在 PowerPoint 裡編輯端點時只會看到轉角和少數控制點，不是一整排描出來的點"""
+    pts = np.vstack([_path_points(p) for p in paths]) * scale
+    x0, y0 = pts.min(axis=0)
+    x1, y1 = pts.max(axis=0)
+    shp = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Emu(int(ox + x0)), Emu(int(oy + y0)),
+                                 Emu(max(int(x1 - x0), 1)), Emu(max(int(y1 - y0), 1)))
+    name_shape(shp, "形狀 " + name)
+    strip_style(shp)
+    shp.fill.solid()
+    shp.fill.fore_color.rgb = fill
+    shp.line.fill.background()
+    spPr = shp._element.spPr
+    prst = spPr.find(qn("a:prstGeom"))
+    E = lambda tag, **kw: spPr.makeelement(qn(tag), {k: str(v) for k, v in kw.items()})
+    cust = E("a:custGeom")
+    for tag in ("a:avLst", "a:gdLst", "a:ahLst", "a:cxnLst"):
+        cust.append(E(tag))
+    cust.append(E("a:rect", l="l", t="t", r="r", b="b"))
+    plst = E("a:pathLst")
+    path = E("a:path", w=max(int(x1 - x0), 1), h=max(int(y1 - y0), 1))
+    P = lambda q: (int(round(q[0] * scale - x0)), int(round(q[1] * scale - y0)))
+    for start, segs in paths:
+        mv = E("a:moveTo")
+        x, y = P(start)
+        mv.append(E("a:pt", x=x, y=y))
+        path.append(mv)
+        cur = np.asarray(start, float)
+        for sg in segs:
+            if sg[0] == "L":
+                ln = E("a:lnTo")
+                x, y = P(sg[1])
+                ln.append(E("a:pt", x=x, y=y))
+                path.append(ln)
+                cur = np.asarray(sg[1], float)
+                continue
+            for c1, c2, p3 in _arc_beziers(cur, sg):
+                bz = E("a:cubicBezTo")
+                for q in (c1, c2, p3):
+                    x, y = P(q)
+                    bz.append(E("a:pt", x=x, y=y))
+                path.append(bz)
+                cur = p3
+        path.append(E("a:close"))
+    plst.append(path)
+    cust.append(plst)
+    prst.addprevious(cust)
+    spPr.remove(prst)
+    return shp
+
+
 def add_split_layers(slide, img, k, S, ox, oy, page, warnings):
     """背景拆圖層：背景色 → 色塊形狀（大的在下）→ 照片／圖示／花紋圖片"""
     import numpy as np
@@ -1484,7 +1714,7 @@ def add_split_layers(slide, img, k, S, ox, oy, page, warnings):
     bgsh.fill.fore_color.rgb = rgb(r["bg"])
     bgsh.line.fill.background()
     name_shape(bgsh, "背景色")
-    for n, (_, ext, holes, col) in enumerate(r["shapes"]):
+    for n, (_, ext, holes, col, paths) in enumerate(r["shapes"]):
         try:
             g = Polygon([(x * to_pt, y * to_pt) for x, y in ext],
                         [[(x * to_pt, y * to_pt) for x, y in hl] for hl in holes])
@@ -1492,7 +1722,10 @@ def add_split_layers(slide, img, k, S, ox, oy, page, warnings):
                 g = g.buffer(0)
             if g.is_empty:
                 continue
-            add_geom_shape(slide, g, rgb(col), None, None, None, None, S, ox, oy, f"色塊 {n + 1}", loose=True)
+            if not holes and recognize(g, True):  # 矩形／圓／膠囊 → PowerPoint 內建形狀
+                add_geom_shape(slide, g, rgb(col), None, None, None, None, S, ox, oy, f"色塊 {n + 1}", loose=True)
+            else:  # 其他 → 由直線與真正的圓弧組成的自由形狀
+                add_path_shape(slide, paths, rgb(col), to_pt * S, ox, oy, f"色塊 {n + 1}")
         except Exception as e:
             warnings.append(f"有色塊無法轉換：{e}")
     for n, (x, y, w, h, m) in enumerate(r["regions"]):
@@ -1527,7 +1760,7 @@ def add_split_layers(slide, img, k, S, ox, oy, page, warnings):
         si = r["region_owner"][n]
         if si is not None:
             # 色塊上的花紋圖：裁到色塊的外框裡，邊緣跟色塊一樣平滑，不會冒出鋸齒或原圖的亮邊
-            _, ext, holes, _ = r["shapes"][si]
+            _, ext, holes, _, _ = r["shapes"][si]
             ss = 4  # 超取樣做反鋸齒
             clip = np.zeros(((Y1 - Y0) * ss, (X1 - X0) * ss), np.uint8)
             tr = lambda pts: np.round((pts / sc - [X0, Y0]) * ss).astype(np.int32)
