@@ -958,12 +958,17 @@ function Remove-TaskElevated([string]$TaskName) {
 }
 
 function Restart-SunshineServiceWithUac {
-    try {
-        Set-SunshineServiceRecovery
-        Restart-Service "SunshineService" -Force -ErrorAction Stop
-        Write-TuiInfo "SunshineService 已重啟並套用新設定！"
-    } catch {
-        $elevCmd = "sc.exe failure SunshineService reset= 86400 actions= restart/5000/restart/5000/restart/5000 | Out-Null; Restart-Service 'SunshineService' -Force"
+    if (Test-IsAdministrator) {
+        try {
+            Set-SunshineServiceRecovery
+            Restart-Service "SunshineService" -Force -ErrorAction Stop
+            Write-TuiInfo "SunshineService 已重啟並套用新設定！"
+        } catch {
+            Write-TuiWarn "重啟 SunshineService 失敗：$($_.Exception.Message)"
+        }
+    } else {
+        # One UAC prompt for both the recovery policy and the restart.
+        $elevCmd = "sc.exe failure SunshineService reset= 86400 actions= restart/5000/restart/10000/restart/30000 | Out-Null; Restart-Service 'SunshineService' -Force"
         if (Invoke-ElevatedPowerShellCommand -Command $elevCmd -Description "重啟 SunshineService") {
             Write-TuiInfo "SunshineService 已提權重啟並套用新設定！"
         } else {
