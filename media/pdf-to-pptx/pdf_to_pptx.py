@@ -214,6 +214,11 @@ class FontResolver:
         self.installed = installed_font_families()
         self.report: dict[str, str] = {}
 
+        self.cjk_fams: set[str] = set()  # 在文件裡寫過中日韓文字的字型
+
+    def note_cjk(self, fam: str, text: str):
+        if any(is_cjk(c) for c in text):
+            self.cjk_fams.add(fam)
 
     def installed_name(self, fam: str) -> str | None:
         """電腦上有這個字型就回傳它在系統裡的名稱（名稱寫法不同也認得，例如 Microsoft Jheng Hei）"""
@@ -229,7 +234,9 @@ class FontResolver:
         elif self.installed_name(fam):
             out = self.installed_name(fam)
         else:
-            out = self.cjk_fallback if any(is_cjk(c) for c in text) else self.latin_fallback
+            # 同一個字型的字全部換成同一個備用字型：中文字型裡的數字、英文也用中文備用字型，不會混進 Arial
+            cjk = fam in self.cjk_fams or any(is_cjk(c) for c in text)
+            out = self.cjk_fallback if cjk else self.latin_fallback
         if out != fam:
             self.report.setdefault(fam, out)
         return out
@@ -1644,6 +1651,9 @@ def main(argv=None):
             k, v = m.split("=", 1)
             mapping[k.strip()] = v.strip()
     fonts = FontResolver(a.font, a.cjk_fallback, a.latin_fallback, mapping)
+    for pno in pages:  # 先記下哪些字型寫過中文，決定備用字型時整個字型一致
+        for t in doc[pno].get_texttrace():
+            fonts.note_cjk(family_from_psname(t["font"])[0], "".join(chr(c[0]) for c in t["chars"] if c[0] > 0))
 
     first = doc[pages[0]].rect
     S = EMU_PER_PT
