@@ -1418,6 +1418,7 @@ def segment_layers(img, max_side=2000):
     # 落在色塊上的花紋：每個色塊一張圖（例如深藍色塊上的指紋圖案）
     on_shape = (owner >= 0) & (res > 0)
     inner = cv2.erode((owner >= 0).astype(np.uint8), k3)  # 色塊邊緣的鋸齒不算
+    region_owner = []  # 每張圖片屬於哪個色塊（花紋圖）；背景上的物件是 None
     for si in range(len(shapes)):
         m = (on_shape & (owner == si) & (inner > 0)).astype(np.uint8)
         if m.sum() < 30:
@@ -1425,10 +1426,13 @@ def segment_layers(img, max_side=2000):
         ys, xs = np.where(m > 0)
         x, y, x1, y1 = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
         regions.append((x, y, x1 - x, y1 - y, m[y:y1, x:x1] > 0))
+        region_owner.append(si)
     # 其餘（背景上的照片、圖示、線條）：每個物件各自一張；只有成群的小點（星星、點陣）才併成一張
     rest = ((res > 0) & ~on_shape).astype(np.uint8)
-    regions.extend(_group_objects(rest, total, max(h, w)))
-    return dict(scale=sc, bg=C[bgi], shapes=shapes, regions=regions, rend=rend, sm=sm)
+    others = _group_objects(rest, total, max(h, w))
+    regions.extend(others)
+    region_owner.extend([None] * len(others))
+    return dict(scale=sc, bg=C[bgi], shapes=shapes, regions=regions, region_owner=region_owner, rend=rend, sm=sm)
 
 
 def add_split_layers(slide, img, k, S, ox, oy, page, warnings):
@@ -1488,6 +1492,20 @@ def add_split_layers(slide, img, k, S, ox, oy, page, warnings):
         alpha = np.zeros(diff.shape, np.float32)
         alpha[core] = 1.0
         alpha[band] = np.clip((diff[band] - 8) / (D - 8), 0, 1)
+        si = r["region_owner"][n]
+        if si is not None:
+            # 色塊上的花紋圖：裁到色塊的外框裡，邊緣跟色塊一樣平滑，不會冒出鋸齒或原圖的亮邊
+            _, ext, holes, _ = r["shapes"][si]
+            ss = 4  # 超取樣做反鋸齒
+            clip = np.zeros(((Y1 - Y0) * ss, (X1 - X0) * ss), np.uint8)
+            tr = lambda pts: np.round((pts / sc - [X0, Y0]) * ss).astype(np.int32)
+            cv2.fillPoly(clip, [tr(ext)], 255)
+            for hl in holes:
+                cv2.fillPoly(clip, [tr(hl)], 0)
+            clip = cv2.resize(clip, (X1 - X0, Y1 - Y0), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+            # 往內縮一點：原圖色塊邊緣常有一圈反鋸齒亮邊，不要讓花紋圖把它帶進來
+            e = max(3, int(round(1.5 / sc)) | 1)
+            alpha = np.minimum(alpha, cv2.erode(clip, np.ones((e, e), np.uint8)))
         a3 = alpha[:, :, None]
         fg = np.where(a3 > 0.05, (crop - (1 - a3) * base) / np.maximum(a3, 0.05), crop)
         rgba = np.dstack([np.clip(fg, 0, 255), alpha * 255]).astype(np.uint8)
