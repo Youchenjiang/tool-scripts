@@ -219,9 +219,20 @@ function Install-Moonlight {
 function Install-VirtualDisplayDriver {
     $ok = Install-ViaWingetOrUrl -DisplayName "Virtual Display Driver" -WingetId "VirtualDrivers.Virtual-Display-Driver" -FallbackUrl "" -FallbackFilename ""
     if (-not $ok) {
+        # Releases from 26.x ship VirtualDisplayDriver-<arch>.Driver.Only.zip (driver
+        # files, no devcon) plus VirtualDriverControl-<ver>-<arch>.exe (the installer
+        # UI); older ones shipped "VDD Control" zips with devcon included.
         $vddDir = Join-Path $global:ToolsDir "VirtualDisplayDriver"
-        $res = Install-GitHubLatestAsset -DisplayName "Virtual Display Driver" -Repo "VirtualDrivers/Virtual-Display-Driver" -AssetPattern "VDD.Control*.zip" -DestDir $vddDir
-        if (-not $res) { return }
+        $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'ARM64' } else { 'x64' }
+        $res = Install-GitHubLatestAsset -DisplayName "Virtual Display Driver" -Repo "VirtualDrivers/Virtual-Display-Driver" `
+            -AssetPattern @("VirtualDisplayDriver-$arch.Driver.Only.zip", "VDD.Control*.zip") -DestDir $vddDir
+        $ctlInstaller = Install-GitHubLatestAsset -DisplayName "Virtual Driver Control" -Repo "VirtualDrivers/Virtual-Display-Driver" `
+            -AssetPattern @("VirtualDriverControl-*-$arch.exe")
+        if ($ctlInstaller -and (Test-Path $ctlInstaller)) {
+            if (-not (Test-Path $vddDir)) { New-Item -ItemType Directory -Path $vddDir -Force | Out-Null }
+            Copy-Item -LiteralPath $ctlInstaller -Destination $vddDir -Force
+        }
+        if (-not $res -and -not $ctlInstaller) { return }
     }
 
     # Check if virtual display adapter is already loaded in Windows (exclude UU GameViewer)
@@ -249,7 +260,8 @@ function Install-VirtualDisplayDriver {
             $devconExe = $entries | Where-Object { $_.Name -eq "devcon.exe" } | Select-Object -First 1
         }
         if (-not $vddCtrlExe) {
-            $vddCtrlExe = $entries | Where-Object { $_.Name -eq "VDD Control.exe" } | Select-Object -First 1
+            $vddCtrlExe = $entries | Where-Object { $_.Name -eq "VDD Control.exe" -or $_.Name -like "VirtualDriverControl*.exe" } |
+                Sort-Object LastWriteTime -Descending | Select-Object -First 1
         }
     }
 
@@ -264,7 +276,7 @@ function Install-VirtualDisplayDriver {
     }
 
     if ($vddCtrlExe) {
-        Write-TuiWarn "即將為您開啟 VDD Control.exe，請於視窗內點擊安裝驅動並啟用 1 顆虛擬螢幕..."
+        Write-TuiWarn "即將為您開啟 $($vddCtrlExe.Name)，請於視窗內點擊安裝驅動並啟用 1 顆虛擬螢幕..."
         Start-Process $vddCtrlExe.FullName -Wait
     } else {
         Write-TuiWarn "找不到 VDD Control.exe 或 devcon.exe，請確認驅動是否已啟用。"
