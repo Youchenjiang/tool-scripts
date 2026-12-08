@@ -100,6 +100,26 @@ function Find-RemoteComponent {
     return $null
 }
 
+# winget is an App Execution Alias in %LOCALAPPDATA%\Microsoft\WindowsApps; elevated
+# or some PowerShell 7 sessions lack that folder on PATH, so Get-Command alone made
+# winget "missing" on a machine where it works. Returns a command object or $null.
+function Get-WingetCommand {
+    $cmd = Get-Command "winget.exe" -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd }
+    $candidates = @(
+        (Join-Path $env:LOCALAPPDATA "Microsoft\WindowsApps\winget.exe")
+    )
+    $candidates += @(Get-ChildItem "$env:ProgramFiles\WindowsApps\Microsoft.DesktopAppInstaller_*_x64__8wekyb3d8bbwe\winget.exe" -ErrorAction SilentlyContinue |
+        Sort-Object FullName -Descending | ForEach-Object { $_.FullName })
+    foreach ($c in $candidates) {
+        if ($c -and (Test-Path $c)) {
+            $found = Get-Command $c -ErrorAction SilentlyContinue
+            if ($found) { return $found }
+        }
+    }
+    return $null
+}
+
 function Install-ViaWingetOrUrl {
     param(
         [string]$DisplayName,
@@ -109,7 +129,7 @@ function Install-ViaWingetOrUrl {
         [string]$Location = ""
     )
 
-    $winget = Get-Command "winget.exe" -ErrorAction SilentlyContinue
+    $winget = Get-WingetCommand
     if (-not $winget -and $WingetId) {
         Write-TuiWarn "找不到 winget，無法透過 winget 安裝 $DisplayName（可從 Microsoft Store 安裝「應用程式安裝程式」取得 winget）。"
     }
@@ -387,7 +407,7 @@ function Install-Ditto {
 
 function Uninstall-ViaWinget {
     param([string]$DisplayName, [string]$WingetId, [string]$AppKey = "")
-    $winget = Get-Command "winget.exe" -ErrorAction SilentlyContinue
+    $winget = Get-WingetCommand
     if ($winget -and $WingetId) {
         Write-TuiStep "正在透過 winget 解除安裝 $DisplayName ($WingetId)..."
         & $winget.Source uninstall --id $WingetId -e --accept-source-agreements
@@ -480,7 +500,7 @@ function Get-RemoteComponentStates {
 }
 
 function Invoke-UpgradeInstalledComponents {
-    $winget = Get-Command "winget.exe" -ErrorAction SilentlyContinue
+    $winget = Get-WingetCommand
     if (-not $winget) {
         Write-TuiErr "找不到 winget.exe，無法檢查更新。"
         return
@@ -1358,8 +1378,11 @@ function Set-SunshinePrivacyMode {
             Write-RightClickAhkScript -Path $ahkScript -HotkeyRule '!LButton::Click("Right")'
         }
         if (-not (Get-AutoHotkeyExe)) {
-            if (Read-TuiConfirm -Prompt "尚未安裝 AutoHotkey v2（平板遠端右鍵熱鍵用），是否立即透過 winget 安裝？" -Default $true) {
-                & winget install --id AutoHotkey.AutoHotkey --silent --accept-package-agreements --accept-source-agreements
+            $winget = Get-WingetCommand
+            if (-not $winget) {
+                Write-TuiWarn "找不到 winget，請手動安裝 AutoHotkey v2。"
+            } elseif (Read-TuiConfirm -Prompt "尚未安裝 AutoHotkey v2（平板遠端右鍵熱鍵用），是否立即透過 winget 安裝？" -Default $true) {
+                & $winget.Source install --id AutoHotkey.AutoHotkey --silent --accept-package-agreements --accept-source-agreements
             }
         }
 
@@ -1533,7 +1556,12 @@ function Set-RemoteRightClickHelper {
     if (-not $ahkExe) {
         Write-TuiWarn "尚未安裝 AutoHotkey v2。"
         if (-not (Read-TuiConfirm -Prompt "是否立即透過 winget 安裝 AutoHotkey v2？" -Default $true)) { return }
-        & winget install --id AutoHotkey.AutoHotkey --silent --accept-package-agreements --accept-source-agreements
+        $winget = Get-WingetCommand
+        if (-not $winget) {
+            Write-TuiErr "找不到 winget，請手動安裝 AutoHotkey v2。"
+            return
+        }
+        & $winget.Source install --id AutoHotkey.AutoHotkey --silent --accept-package-agreements --accept-source-agreements
         $ahkExe = Get-AutoHotkeyExe
         if (-not $ahkExe) {
             Write-TuiErr "找不到 AutoHotkey v2 執行檔，請確認安裝是否成功。"
