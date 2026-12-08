@@ -1247,20 +1247,21 @@ def add_split_layers(slide, img, k, S, ox, oy, page, warnings):
     return len(r["shapes"]), len(r["regions"])
 
 
-def _word_bold(word, ink, size):
-    """英文詞的粗細：筆畫平均寬度 ≈ 2 × 墨跡面積 ÷ 輪廓周長，超過字級的 10% 算粗體。
-    中文字筆畫多寡差很多、量不準，回傳 None 交給整行判斷；太短的詞也回傳 None。"""
+def _stroke_width(word, ink):
+    """英數字的筆畫寬度（像素）：沿筆畫中心線量寬度，取偏粗的那一端（第 75 百分位），
+    不會被斜線、冒號這類本來就細的筆畫拉低。
+    中文字筆畫多寡差很多、量不準；太短的詞也不量。回傳 None 表示交給整行判斷。"""
     import numpy as np
     import cv2
 
-    if not size or not word.isascii() or sum(c.isalpha() for c in word) < 3:
+    if not word.isascii() or sum(c.isalnum() for c in word) < 3:
         return None
     m = ink.astype(np.uint8)
-    cs, _ = cv2.findContours(m, cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
-    per = sum(cv2.arcLength(c, True) for c in cs)
-    if per <= 0:
+    dt = cv2.distanceTransform(m, cv2.DIST_L2, 5)
+    ridge = (dt >= cv2.dilate(dt, np.ones((3, 3), np.uint8))) & (dt > 0.5)
+    if not ridge.any():
         return None
-    return 2 * float(m.sum()) / per / size > 0.10
+    return 2 * float(np.percentile(dt[ridge], 75))
 
 
 def _char_colors(word, ink, dist, roi, T, x_off):
@@ -1384,8 +1385,8 @@ def convert_page_ocr(page, slide, fonts: FontResolver, S, ox, oy, opts, warnings
             px = roi[:, tx0 - lx0:tx1 - lx0][d >= np.percentile(d[d > T], 50)] if (d > T).any() else None
             col = np.median(px, axis=0) if px is not None and len(px) else None
             parts = _char_colors(wt, ink[:, tx0 - lx0:tx1 - lx0], d, roi[:, tx0 - lx0:tx1 - lx0], T, tx0)
-            wbold = _word_bold(wt, ink[:, tx0 - lx0:tx1 - lx0], size)
-            toks.append([wt, ix0, ix1, size, base, col, gap_before, parts, wbold])
+            sw = _stroke_width(wt, ink[:, tx0 - lx0:tx1 - lx0])
+            toks.append([wt, ix0, ix1, size, base, col, gap_before, parts, sw])
         valid = [t for t in toks if t[3] and not all(unicodedata.category(c).startswith("P") for c in t[0])]
         if not valid:
             continue
@@ -1400,9 +1401,17 @@ def convert_page_ocr(page, slide, fonts: FontResolver, S, ox, oy, opts, warnings
                 t[3], t[4] = med_size, med_base
             if t[5] is None:
                 t[5] = med_col
-        # 短的英數字（of、on、數字）筆畫粗細量不準：跟著同一行最近的英文詞
+        # 英數字逐詞判斷粗細：筆畫寬度超過字級的 11.5% 算粗體（用統一後的字級，斜線不會把字級估大）
+        for t in toks:
+            if t[8] is not None:
+                t[8] = t[8] / t[3] > 0.115 if t[3] else None
+        # 同一行量得到的英數字全是粗體（或全是細體）時，中文字也跟著，例如「2024/11/29 (五)」的「五」
+        measured = {t[8] for t in toks if t[8] is not None}
+        if len(measured) == 1:
+            bold = measured.pop()
+        # 短的英數字與符號（of、on、-、(）量不準：跟著同一行最近的英數字詞
         for i, t in enumerate(toks):
-            if t[8] is None and t[0].isascii() and any(c.isalnum() for c in t[0]):
+            if t[8] is None and t[0].isascii():
                 near = [u[8] for u in sorted(toks, key=lambda u: abs(toks.index(u) - i)) if u[8] is not None]
                 t[8] = near[0] if near else None
         # 一個中文字不會寬過 1 個字級；OCR 的字框常把後面漏掉的「、」包進來，這裡切掉
