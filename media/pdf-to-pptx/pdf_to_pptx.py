@@ -7,6 +7,7 @@ PDF to PPTX (PDF 轉可編輯 PowerPoint)
 每一頁 PDF 變成一張投影片：
   * 文字 → 可編輯文字框（保留字級、顏色、粗體，同一段的多行合併成一個框）
   * 向量圖形 → PowerPoint 原生形狀（自動辨識矩形 / 圓形 / 圓角矩形，其餘轉成自由形狀）
+  * 圖片 → 獨立圖片（PDF 裡的裁切路徑會轉成透明遮罩，例如圓形大頭照）
 
 用法：
   python pdf_to_pptx.py 海報.pdf
@@ -16,6 +17,7 @@ PDF to PPTX (PDF 轉可編輯 PowerPoint)
 from __future__ import annotations
 
 import argparse
+import io
 import math
 import os
 import re
@@ -33,8 +35,10 @@ from py.cli_utils import ensure_utf8_stdio, require_package
 ensure_utf8_stdio()
 fitz = require_package("pymupdf")
 require_package("pptx", "python-pptx")
+require_package("PIL", "pillow")
 require_package("shapely")
 
+from PIL import Image, ImageDraw  # noqa: E402
 from pptx import Presentation  # noqa: E402
 from pptx.dml.color import RGBColor  # noqa: E402
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE  # noqa: E402
@@ -707,6 +711,52 @@ def _is_straight(c):
     return all(abs((xb - xa) * (ya - y) - (xa - x) * (yb - ya)) / L < 0.3 for x, y in c)
 
 
+# ---------------------------------------------------------------- 圖片
+def image_bytes_with_clip(doc, xref, bbox, clip_geom):
+    """取出圖片像素，套 SMask 與裁切路徑，回傳 (bytes, 是否 png)"""
+    pix = fitz.Pixmap(doc, xref)
+    try:
+        info = doc.extract_image(xref)
+        smask = info.get("smask", 0)
+    except Exception:
+        info, smask = {}, 0
+    if smask:
+        try:
+            mask = fitz.Pixmap(doc, smask)
+            if pix.alpha:
+                pix = fitz.Pixmap(pix, 0)
+            pix = fitz.Pixmap(pix, mask)
+        except Exception:
+            pass
+    if pix.colorspace and pix.colorspace.n not in (1, 3):
+        pix = fitz.Pixmap(fitz.csRGB, pix)
+    if clip_geom is None and not pix.alpha and info.get("ext") in ("jpeg", "jpg", "png"):
+        return info["image"], info["ext"] == "png"
+    im = Image.open(io.BytesIO(pix.tobytes("png"))).convert("RGBA")
+    if clip_geom is not None:
+        W, H = im.size
+        sx = W / (bbox[2] - bbox[0])
+        sy = H / (bbox[3] - bbox[1])
+        ss = 4 if max(W, H) < 1500 else 2
+        m = Image.new("L", (W * ss, H * ss), 0)
+        dr = ImageDraw.Draw(m)
+        polys = [clip_geom] if isinstance(clip_geom, Polygon) else list(getattr(clip_geom, "geoms", []))
+        for p in polys:
+            if not isinstance(p, Polygon):
+                continue
+            tr = lambda pts: [((x - bbox[0]) * sx * ss, (y - bbox[1]) * sy * ss) for x, y in pts]
+            dr.polygon(tr(p.exterior.coords), fill=255)
+            for hole in p.interiors:
+                dr.polygon(tr(hole.coords), fill=0)
+        m = m.resize((W, H), Image.LANCZOS)
+        a = im.getchannel("A")
+        from PIL import ImageChops
+        im.putalpha(ImageChops.multiply(a, m))
+    buf = io.BytesIO()
+    im.save(buf, "PNG", optimize=True)
+    return buf.getvalue(), True
+
+
 # ---------------------------------------------------------------- 主流程
 def convert_page(doc, page, slide, fonts: FontResolver, S, ox, oy, opts, warnings):
     pr = tuple(page.rect)
@@ -781,6 +831,52 @@ def convert_page(doc, page, slide, fonts: FontResolver, S, ox, oy, opts, warning
                     continue
             items.append((seq, 0, lambda c=contours, cl=closed, stroke=stroke, w=dr.get("width") or 1, sop=sop, name=name:
                           add_stroke_path(slide, c, cl, stroke, w, sop, S, ox, oy, name)))
+
+    # ---- 圖片
+    log = page.get_bboxlog()
+    img_seqs = [i for i, (kind, _) in enumerate(log) if kind == "fill-image"]
+    infos = page.get_image_info(xrefs=True)
+    for n, info in enumerate(infos):
+        xref = info.get("xref", 0)
+        bb = info["bbox"]
+        seq = img_seqs[n] if n < len(img_seqs) else 10**6 + n
+        if not xref:
+            warnings.append(f"第 {page.number + 1} 頁有內嵌圖片無法取出，略過")
+            continue
+        tr = info.get("transform", (1, 0, 0, 1, 0, 0))
+        if abs(tr[1]) > 1e-3 or abs(tr[2]) > 1e-3:
+            warnings.append(f"第 {page.number + 1} 頁有旋轉的圖片，已放成未旋轉")
+        prior = [s for s in snapshots if s < seq]
+        clip = None
+        if prior:
+            st = [g for g in snapshots[max(prior)] if g is not None]
+            for c in st:
+                c = page_neutral(c, pr)
+                clip = c if clip is None else clip.intersection(c)
+            if clip is not None:
+                full = box(*bb)
+                vis = full.intersection(clip)
+                if vis.is_empty or vis.area / full.area > 0.995:
+                    clip = None
+                else:
+                    clip = vis
+        flip_h, flip_v = tr[0] < 0, tr[3] < 0
+
+        def add_img(xref=xref, bb=bb, clip=clip, fh=flip_h, fv=flip_v, n=n):
+            data, _ = image_bytes_with_clip(doc, xref, bb, clip)
+            if fh or fv:
+                im = Image.open(io.BytesIO(data))
+                if fh:
+                    im = im.transpose(Image.FLIP_LEFT_RIGHT)
+                if fv:
+                    im = im.transpose(Image.FLIP_TOP_BOTTOM)
+                b = io.BytesIO()
+                im.save(b, "PNG")
+                data = b.getvalue()
+            pic = slide.shapes.add_picture(io.BytesIO(data), Emu(int(ox + bb[0] * S)), Emu(int(oy + bb[1] * S)),
+                                           Emu(int((bb[2] - bb[0]) * S)), Emu(int((bb[3] - bb[1]) * S)))
+            name_shape(pic, f"圖片 {n + 1}")
+        items.append((seq, 1, add_img))
 
     # ---- 文字
     lines = extract_lines(page)
