@@ -51,6 +51,7 @@ from pptx.util import Emu, Pt  # noqa: E402
 from shapely import affinity  # noqa: E402
 from shapely.geometry import MultiPolygon, Polygon, box  # noqa: E402
 from shapely.ops import unary_union  # noqa: E402
+import numpy as np  # noqa: E402  (shapely 的相依套件，一定會有)
 EMU_PER_PT = 12700
 DESCENT = 0.2  # 字型下伸部約為字級的比例，用來對齊基線
 MAX_SLIDE_EMU = 51206400  # PowerPoint 投影片尺寸上限 (56 吋)
@@ -932,6 +933,254 @@ def _find_punct(img, bg, T, x0, x1, base, size):
     return ch, x0 + cols[0], x0 + cols[-1] + 1, (x0 + cols[0], y0 + rows[0], x0 + cols[-1] + 1, y0 + rows[-1] + 1)
 
 
+# ---------------------------------------------------------------- 幾何擬合（拆圖層的色塊外框）
+# 描出來的外框會跟著像素鋸齒、被花紋咬出缺口；這裡把外框切成直線與圓弧分別擬合，
+# 再用交點把它們接回去，得到平滑、轉角乾淨的外框。
+
+def _geo_fit_line(P):
+    """最小平方直線（主成分方向），回傳 ((中心點, 方向), 每點距離)"""
+    c = P.mean(0)
+    u, s, vt = np.linalg.svd(P - c, full_matrices=False)
+    d = vt[0]
+    n = np.array([-d[1], d[0]])
+    dev = np.abs((P - c) @ n)
+    return (c, d), dev
+
+def _geo_geo_fit_circle(P):
+    x, y = P[:, 0], P[:, 1]
+    A = np.c_[2 * x, 2 * y, np.ones(len(P))]
+    b = x * x + y * y
+    try:
+        sol, *_ = np.linalg.lstsq(A, b, rcond=None)
+    except np.linalg.LinAlgError:
+        return None, np.full(len(P), np.inf)
+    cx, cy = sol[0], sol[1]
+    r2 = sol[2] + cx * cx + cy * cy
+    if r2 <= 0:
+        return None, np.full(len(P), np.inf)
+    r = math.sqrt(r2)
+    dev = np.abs(np.hypot(x - cx, y - cy) - r)
+    return (np.array([cx, cy]), r), dev
+
+def _geo_ok(dev, tol):
+    """九成的點在誤差內、而且沒有離太遠的點：容許描邊上少量的缺口"""
+    return np.percentile(dev, 90) <= tol and dev.max() <= 4 * tol
+
+def _geo_segments(C, tol=1.5, size_hint=None):
+    """把封閉輪廓切成一段段直線／圓弧。整圈是圓時回傳 [("circle", (圓心, 半徑))]，
+    否則回傳 (圖元清單, 重新取樣後的點)；圖元是 [種類, 參數, 起點索引, 終點索引]。"""
+    C = np.asarray(C, float)
+    # 以約 1 像素的間距重新取樣
+    seg = np.diff(np.vstack([C, C[:1]]), axis=0)
+    L = np.hypot(seg[:, 0], seg[:, 1])
+    total = L.sum()
+    if total < 20:
+        return None
+    n = int(total)
+    t = np.linspace(0, total, n, endpoint=False)
+    cum = np.concatenate([[0], np.cumsum(L)])
+    idx = np.searchsorted(cum, t, side='right') - 1
+    f = (t - cum[idx]) / np.maximum(L[idx], 1e-9)
+    P = C[idx] + seg[idx] * f[:, None]
+    N = len(P)
+    # 整圈就是一個圓？
+    circ, dev = _geo_geo_fit_circle(P)
+    if circ is not None and _geo_ok(dev, tol) and circ[1] < total:
+        return [("circle", circ)]
+    # 從最尖的轉角開始切，避免第一段跨過轉角
+    k = max(3, N // 100)
+    a = P[(np.arange(N) - k) % N]; b = P[(np.arange(N) + k) % N]
+    v1 = P - a; v2 = b - P
+    ang = np.abs(np.arctan2(v1[:, 0] * v2[:, 1] - v1[:, 1] * v2[:, 0], (v1 * v2).sum(1)))
+    s0 = int(np.argmax(ang))
+    P = np.roll(P, -s0, axis=0)
+    prims = []
+    i = 0
+    while i < N - 1:
+        j = min(i + 4, N)
+        best = None
+        step = 4
+        while j <= N:
+            Q = P[i:j]
+            ln, dl = _geo_fit_line(Q)
+            if _geo_ok(dl, tol):
+                best = ("line", ln, i, j)
+            else:
+                ci, dc = _geo_geo_fit_circle(Q)
+                if ci is not None and _geo_ok(dc, tol) and ci[1] < 20 * total:
+                    best = ("arc", ci, i, j)
+                else:
+                    break
+            if j == N:
+                break
+            j = min(j + step, N)
+        if best is None:
+            best = ("line", _geo_fit_line(P[i:min(i + 4, N)])[0], i, min(i + 4, N))
+        # 終點往回退到最後一個貼合的點（跨過轉角後的點會偏離）
+        kind, prm, s, e = best
+        Q = P[s:e]
+        dev = _geo_fit_line(Q)[1] if kind == "line" else np.abs(np.hypot(*(Q - prm[0]).T) - prm[1])
+        good = np.where(dev <= tol)[0]
+        if len(good) and good[-1] + s + 1 > s + 2:
+            e = s + good[-1] + 1
+        prims.append([kind, prm, s, e])
+        i = e - 1 if e - 1 > i else e
+    return prims, P
+
+def _geo_line_line(l1, l2):
+    (c1, d1), (c2, d2) = l1, l2
+    A = np.array([d1, -d2]).T
+    if abs(np.linalg.det(A)) < 1e-9:
+        return None
+    t = np.linalg.solve(A, c2 - c1)
+    return c1 + d1 * t[0]
+
+def _geo_line_circle(l, c, near):
+    (p, d), (o, r) = l, c
+    f = p - o
+    b = 2 * (f @ d); cc = f @ f - r * r
+    disc = b * b - 4 * cc
+    if disc < 0:
+        t = -b / 2  # foot point
+        return p + d * t
+    s = math.sqrt(disc)
+    pts = [p + d * ((-b - s) / 2), p + d * ((-b + s) / 2)]
+    return min(pts, key=lambda q: np.hypot(*(q - near)))
+
+def _geo_circle_circle(c1, c2, near):
+    (o1, r1), (o2, r2) = c1, c2
+    dvec = o2 - o1; dd = np.hypot(*dvec)
+    if dd < 1e-9 or dd > r1 + r2 or dd < abs(r1 - r2):
+        return None
+    a = (r1 * r1 - r2 * r2 + dd * dd) / (2 * dd)
+    h = math.sqrt(max(r1 * r1 - a * a, 0))
+    m = o1 + a * dvec / dd
+    perp = np.array([-dvec[1], dvec[0]]) / dd
+    pts = [m + h * perp, m - h * perp]
+    return min(pts, key=lambda q: np.hypot(*(q - near)))
+
+def _geo_refit(kind, Q):
+    return _geo_fit_line(Q)[0] if kind == "line" else _geo_geo_fit_circle(Q)[0]
+
+def _geo_rebuild(C, tol=1.5, snap_deg=2.0):
+    """把描出來的輪廓擬合成直線＋圓弧，回傳平滑的多邊形點列；擬合不好回傳 None"""
+    res = _geo_segments(C, tol)
+    if res is None:
+        return None
+    if isinstance(res, list):  # 整圈是圓
+        (o, r), = [p[1] for p in res]
+        n = max(64, int(2 * math.pi / (2 * math.acos(max(-1, 1 - 0.05 / r)))))
+        th = np.linspace(0, 2 * math.pi, n, endpoint=False)
+        return np.c_[o[0] + r * np.cos(th), o[1] + r * np.sin(th)]
+    prims, P = res
+    N = len(P)
+    # 合併相鄰、參數相近的同類圖元
+    merged = []
+    for pr in prims:
+        if merged and merged[-1][0] == pr[0]:
+            kind = pr[0]
+            Q = P[merged[-1][2]:pr[3]]
+            prm = _geo_refit(kind, Q)
+            dev = _geo_fit_line(Q)[1] if kind == "line" else (np.abs(np.hypot(*(Q - prm[0]).T) - prm[1]) if prm else None)
+            if prm is not None and dev is not None and _geo_ok(dev, tol):
+                merged[-1] = [kind, prm, merged[-1][2], pr[3]]
+                continue
+        merged.append(list(pr))
+    # 頭尾接起來（起點切在同一段圓弧／直線中間時）
+    if len(merged) > 2 and merged[-1][0] == merged[0][0]:
+        kind = merged[0][0]
+        Q = np.vstack([P[merged[-1][2]:], P[:merged[0][3]]])
+        prm = _geo_refit(kind, Q)
+        if prm is not None:
+            dev = _geo_fit_line(Q)[1] if kind == "line" else np.abs(np.hypot(*(Q - prm[0]).T) - prm[1])
+            if _geo_ok(dev, tol):
+                merged[0] = [kind, prm, merged[-1][2] - N, merged[0][3]]
+                merged.pop()
+    # 很小的圓弧夾在兩段之間：多半是轉角被描圓了，去掉讓前後兩段直接相交成尖角
+    size = float(np.ptp(P, axis=0).max())
+    merged = [pr for pr in merged
+              if not (pr[0] == "arc" and pr[1][1] < max(10.0, 0.03 * size) and pr[3] - pr[2] < 40)]
+    prims = merged
+    if len(prims) < 2:
+        return None
+    # 接近水平／垂直的直線吸附成正水平／正垂直
+    for pr in prims:
+        if pr[0] == "line":
+            c, d = pr[1]
+            ang = math.degrees(math.atan2(d[1], d[0])) % 180
+            Q = P[pr[2]:pr[3]]
+            if min(ang, 180 - ang) < snap_deg:
+                pr[1] = (np.array([c[0], Q[:, 1].mean()]), np.array([1.0, 0.0]))
+            elif abs(ang - 90) < snap_deg:
+                pr[1] = (np.array([Q[:, 0].mean(), c[1]]), np.array([0.0, 1.0]))
+    # 交點
+    K = len(prims)
+    joints = []
+    for a in range(K):
+        A, B = prims[a], prims[(a + 1) % K]
+        near = P[A[3] % N]
+        if A[0] == "line" and B[0] == "line":
+            q = _geo_line_line(A[1], B[1])
+        elif A[0] == "line" and B[0] == "arc":
+            q = _geo_line_circle(A[1], B[1], near)
+        elif A[0] == "arc" and B[0] == "line":
+            q = _geo_line_circle(B[1], A[1], near)
+        else:
+            q = _geo_circle_circle(A[1], B[1], near)
+        if q is None or np.hypot(*(q - near)) > 8 * tol:
+            q = near
+        joints.append(np.asarray(q, float))
+    # 組回點列：每個圖元從前一個交點走到下一個交點
+    out = []
+    for a in range(K):
+        start, end = joints[a - 1], joints[a]
+        pr = prims[a]
+        out.append(start)
+        if pr[0] == "arc":
+            o, r = pr[1]
+            mid = P[((pr[2] + pr[3]) // 2) % N]
+            t0 = math.atan2(start[1] - o[1], start[0] - o[0])
+            t1 = math.atan2(end[1] - o[1], end[0] - o[0])
+            tm = math.atan2(mid[1] - o[1], mid[0] - o[0])
+            # 決定方向：讓中點落在走過的弧上
+            def norm(x):
+                return x % (2 * math.pi)
+            ccw = norm(t1 - t0); cm = norm(tm - t0)
+            sweep = ccw if cm <= ccw else ccw - 2 * math.pi
+            n = max(4, int(abs(sweep) / max(2 * math.acos(max(-1, 1 - 0.05 / r)), 1e-3)))
+            for s in np.linspace(0, sweep, n + 1)[1:-1]:
+                out.append(o + r * np.array([math.cos(t0 + s), math.sin(t0 + s)]))
+    return np.array(out)
+
+
+def _smooth_outline(contour):
+    """色塊外框：能擬合成直線＋圓弧就用擬合結果，否則退回原本的描邊（簡化過的多邊形）"""
+    import cv2
+
+    raw = contour[:, 0, :].astype(np.float64)
+    fallback = cv2.approxPolyDP(contour, 0.8, True)[:, 0, :].astype(np.float32)
+    # 本來就是矩形／圓／膠囊：直接換成完美的形狀（之後會轉成 PowerPoint 內建形狀）
+    if len(raw) >= 3:
+        g_raw = Polygon(raw)
+        kind = recognize(g_raw if g_raw.is_valid else g_raw.buffer(0), loose=True)
+        if kind:
+            k, (x0, y0, x1, y1), r = kind
+            ideal = box(x0, y0, x1, y1) if k == "rect" else _ellipse(x0, y0, x1, y1) if k == "oval" \
+                else _round_rect(x0, y0, x1, y1, r)
+            return np.asarray(ideal.exterior.coords[:-1], np.float32)
+    try:
+        fitted = _geo_rebuild(raw)
+    except Exception:
+        return fallback
+    if fitted is None or len(fitted) < 3:
+        return fallback
+    g = Polygon(fitted)
+    size = float(np.ptp(raw, axis=0).max())
+    if not g.is_valid or g.hausdorff_distance(Polygon(raw)) > max(3.0, 0.01 * size):
+        return fallback
+    return fitted.astype(np.float32)
+
+
 # ---------------------------------------------------------------- 拆圖層（OCR 頁面的背景）
 def _group_objects(rest, total, side):
     """把背景上的殘差像素分成物件：
@@ -1138,13 +1387,13 @@ def segment_layers(img, max_side=2000):
                 ext_area = cv2.contourArea(cs[j])
                 if ext_area < 0.0012 * total:
                     continue
-                ext = cv2.approxPolyDP(cs[j], 0.8, True)[:, 0, :].astype(np.float32)
+                ext = _smooth_outline(cs[j])
                 holes = []
                 ch = hier[0][j][2]
                 while ch >= 0:
                     ha = cv2.contourArea(cs[ch])
                     if ha > 0.02 * ext_area and ha > 150:
-                        holes.append(cv2.approxPolyDP(cs[ch], 0.8, True)[:, 0, :].astype(np.float32))
+                        holes.append(_smooth_outline(cs[ch]))
                     ch = hier[0][ch][0]
                 shapes.append((ext_area, ext, holes, C[ci]))
     shapes.sort(key=lambda s: -s[0])
