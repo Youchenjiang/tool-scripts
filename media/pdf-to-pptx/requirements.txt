@@ -2,3 +2,6 @@ pymupdf>=1.24.0
 python-pptx>=1.0.0
 shapely>=2.0.0
 pillow>=10.0.0
+# OCR: only needed for PDFs whose pages are a single image
+rapidocr>=3.10.0
+onnxruntime>=1.17.0
