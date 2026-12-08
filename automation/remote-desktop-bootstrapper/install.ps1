@@ -472,12 +472,12 @@ function Invoke-InstallSingleMenu {
     $st = Get-RemoteComponentStates
     $catalog = @(
         @{ Installed = $st.TailscaleOk; Label = "Tailscale (虛擬區網)"; Action = { Install-Tailscale } },
-        @{ Installed = $st.SunshineOk;  Label = "Sunshine (被控端串流主程式)"; Action = { Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false; Install-Sunshine } },
-        @{ Installed = $st.MoonlightOk; Label = "Moonlight (主控端連線程式)"; Action = { Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false; Install-Moonlight } },
+        @{ Installed = $st.SunshineOk;  Label = "Sunshine (被控端串流主程式)"; Action = { if (Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false) { Install-Sunshine } } },
+        @{ Installed = $st.MoonlightOk; Label = "Moonlight (主控端連線程式)"; Action = { if (Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false) { Install-Moonlight } } },
         @{ Installed = $st.VddOk;       Label = "Virtual Display Driver (虛擬防窺螢幕驅動)"; Action = { Install-VirtualDisplayDriver } },
-        @{ Installed = $st.MmToolOk;    Label = "MultiMonitorTool (多螢幕防窺切換工具)"; Action = { Confirm-InstallLocations -IncludeAppBase $false -IncludeToolsDir $true; Install-MultiMonitorTool } },
-        @{ Installed = $st.DittoOk;     Label = "Ditto (Windows 跨機 IP 直連自動剪貼簿同步，推薦)"; Action = { Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false; Install-Ditto } },
-        @{ Installed = $st.LocalSendOk; Label = "LocalSend (跨機手動傳送文字與檔案)"; Action = { Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false; Install-LocalSend } }
+        @{ Installed = $st.MmToolOk;    Label = "MultiMonitorTool (多螢幕防窺切換工具)"; Action = { if (Confirm-InstallLocations -IncludeAppBase $false -IncludeToolsDir $true) { Install-MultiMonitorTool } } },
+        @{ Installed = $st.DittoOk;     Label = "Ditto (Windows 跨機 IP 直連自動剪貼簿同步，推薦)"; Action = { if (Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false) { Install-Ditto } } },
+        @{ Installed = $st.LocalSendOk; Label = "LocalSend (跨機手動傳送文字與檔案)"; Action = { if (Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false) { Install-LocalSend } } }
     )
     $missing = @($catalog | Where-Object { -not $_.Installed })
     $hasInstalled = ($st.TailscaleOk -or $st.SunshineOk -or $st.MoonlightOk -or $st.VddPkgOk -or $st.DittoOk -or $st.LocalSendOk)
@@ -593,6 +593,38 @@ function Confirm-InstallLocations {
         }
         Write-TuiInfo "已更新並記憶目標目錄。"
     }
+
+    # Check write access before downloading anything: a directory under Program Files
+    # without elevation used to fail halfway through the setup with "Access denied".
+    $dirs = @()
+    if ($IncludeAppBase)  { $dirs += $global:AppBaseDir }
+    if ($IncludeToolsDir) { $dirs += $global:ToolsDir }
+    $denied = @($dirs | Where-Object { -not (Test-DirWritable $_) })
+    if ($denied.Count -eq 0) { return $true }
+
+    Write-TuiErr "沒有寫入權限：$($denied -join '、')"
+    if (Test-IsAdministrator) {
+        Write-TuiWarn "目前已是系統管理員仍無法寫入，請改選其他目錄。"
+        return $false
+    }
+    Write-TuiWarn "Program Files 等系統目錄需要系統管理員權限；也可以改選例如 C:\MyAPP 底下的目錄。"
+    if ($PSCommandPath -and (Read-TuiConfirm -Prompt "是否以系統管理員身分重新開啟此工具？" -Default $true)) {
+        Start-Process -FilePath "powershell.exe" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`"" -Verb RunAs
+        exit
+    }
+    return $false
+}
+
+function Test-DirWritable([string]$Dir) {
+    try {
+        if (-not (Test-Path $Dir)) { New-Item -ItemType Directory -Path $Dir -Force -ErrorAction Stop | Out-Null }
+        $probe = Join-Path $Dir ".write-test-$PID"
+        [System.IO.File]::WriteAllText($probe, "")
+        Remove-Item $probe -Force -ErrorAction SilentlyContinue
+        return $true
+    } catch {
+        return $false
+    }
 }
 
 function Test-IsAdministrator {
@@ -675,7 +707,7 @@ function Invoke-IfMissing([bool]$Installed, [string]$Name, [scriptblock]$Install
 }
 
 function Invoke-HostFullSetup {
-    Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $true
+    if (-not (Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $true)) { return }
     Write-TuiStep "開始被控端 (Host) 完整配置：Tailscale + Sunshine + 虛擬螢幕 + MultiMonitorTool"
     $st = Get-RemoteComponentStates
     Invoke-IfMissing $st.TailscaleOk "Tailscale" { Install-Tailscale }
@@ -696,7 +728,7 @@ function Invoke-HostFullSetup {
 }
 
 function Invoke-ClientFullSetup {
-    Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false
+    if (-not (Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false)) { return }
     Write-TuiStep "開始主控端 (Client) 完整配置：Tailscale + Moonlight"
     $st = Get-RemoteComponentStates
     Invoke-IfMissing $st.TailscaleOk "Tailscale" { Install-Tailscale }
