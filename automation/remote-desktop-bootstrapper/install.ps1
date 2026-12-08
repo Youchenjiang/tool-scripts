@@ -850,9 +850,12 @@ function Add-VddCustomResolution {
             if (-not $tpl) { $tpl = $pkgCandidates[0] }
             $vddDir = Split-Path $primaryVddXml -Parent
             if (-not (Test-Path $vddDir)) { New-Item -ItemType Directory -Path $vddDir -Force | Out-Null }
-            Copy-Item -Path $tpl -Destination $primaryVddXml -Force
-            Write-TuiInfo "已建立 VDD 預設設定檔：$primaryVddXml"
-        } catch { }
+            if (Write-TextFileWithUac -Path $primaryVddXml -Text ([System.IO.File]::ReadAllText($tpl))) {
+                Write-TuiInfo "已建立 VDD 預設設定檔：$primaryVddXml"
+            }
+        } catch {
+            Write-TuiWarn "建立 VDD 設定檔失敗：$($_.Exception.Message)"
+        }
     }
 
     if (Test-Path $primaryVddXml) { $xmlCandidates.Add($primaryVddXml) }
@@ -875,11 +878,15 @@ function Add-VddCustomResolution {
                 $null = $newRes.AppendChild($hEl)
                 $null = $newRes.AppendChild($rEl)
                 $null = $resNode.AppendChild($newRes)
-                [System.IO.File]::WriteAllText($xmlPath, $doc.OuterXml, $utf8NoBom)
-                Write-TuiInfo "已將 ${Width}x${Height} 寫入 VDD 設定：$xmlPath"
-                if ($xmlPath -eq $primaryVddXml) { $primaryModified = $true }
+                # C:\VirtualDisplayDriver may have been created elevated by the VDD installer.
+                if (Write-TextFileWithUac -Path $xmlPath -Text $doc.OuterXml) {
+                    Write-TuiInfo "已將 ${Width}x${Height} 寫入 VDD 設定：$xmlPath"
+                    if ($xmlPath -eq $primaryVddXml) { $primaryModified = $true }
+                }
             }
-        } catch { }
+        } catch {
+            Write-TuiWarn "更新 VDD 設定檔失敗：${xmlPath}：$($_.Exception.Message)"
+        }
     }
 
     if ($primaryModified) {
