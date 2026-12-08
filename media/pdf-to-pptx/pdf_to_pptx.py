@@ -104,33 +104,81 @@ def is_cjk(c: str) -> bool:
             or 0xFF00 <= o <= 0xFFEF or 0x20000 <= o <= 0x3FFFF)
 
 
+# 字重／樣式字尾：PostScript 名稱常把它直接黏在字型名後面（MicrosoftJhengHeiBold）
+_STYLE_WORDS = ("extrabold", "ultrabold", "semibold", "demibold", "extralight", "ultralight", "bold", "black",
+                "heavy", "light", "medium", "regular", "normal", "thin", "italic", "oblique")
+# 常見 Windows 字型的 PostScript 名稱 → 字型家族名稱
+_PS_FAMILY = {"microsoftjhenghei": "Microsoft JhengHei", "microsoftjhengheiui": "Microsoft JhengHei UI",
+              "microsoftyahei": "Microsoft YaHei", "pmingliu": "PMingLiU", "mingliu": "MingLiU",
+              "dfkaisb": "DFKai-SB", "simsun": "SimSun", "simhei": "SimHei", "kaiti": "KaiTi",
+              "msgothic": "MS Gothic", "msmincho": "MS Mincho", "malgungothic": "Malgun Gothic",
+              "yugothic": "Yu Gothic", "meiryo": "Meiryo"}
+
+
+def _norm_font(name: str) -> str:
+    return re.sub(r"[^0-9a-z]", "", name.lower())
+
+
+def _strip_style(norm: str) -> str:
+    """去掉結尾的字重字樣（可能好幾個，例如 bolditalic；字數太短的不去，避免把整個名稱吃掉），留下字型家族的部分"""
+    changed = True
+    while changed:
+        changed = False
+        for w in _STYLE_WORDS:
+            if norm.endswith(w) and len(norm) > len(w) + 2:
+                norm = norm[: -len(w)]
+                changed = True
+    return norm
+
+
+def _is_style(text: str) -> bool:
+    """'BoldItalic'、'SemiBold' 這類純粹描述字重／樣式的字串"""
+    n = _norm_font(text)
+    while n:
+        for w in _STYLE_WORDS:
+            if n.startswith(w):
+                n = n[len(w):]
+                break
+        else:
+            return False
+    return True
+
+
 def family_from_psname(ps: str) -> tuple[str, bool, bool]:
     """'AAAAAA+NotoSansTC-Bold' -> ('Noto Sans TC', bold, italic)"""
     name = ps.split("+", 1)[-1]
     base, _, style = name.partition("-")
-    low = (style or base).lower()
-    bold = any(k in low for k in ("bold", "black", "heavy", "semibold", "demibold"))
+    if style and not _is_style(re.sub(r"(PSMT|MT|PS)$", "", style)):
+        base, style = name, ""  # 連字號是名稱的一部分，例如 DFKai-SB
+    base, _, style2 = base.partition(",")  # 'Arial,Bold'
+    style = style or style2
+    base = re.sub(r"(PSMT|MT|PS)$", "", base)  # 'ArialMT'、'TimesNewRomanPS'
+    if not style:  # 字重直接黏在名稱後面：'MicrosoftJhengHeiBold'
+        core = _strip_style(_norm_font(base))
+        if core != _norm_font(base):
+            style = base[len(base) - (len(_norm_font(base)) - len(core)):]
+            base = base[:len(base) - len(style)]
+    low = (style or "").lower()
+    bold = any(k in low for k in ("bold", "black", "heavy"))
     italic = any(k in low for k in ("italic", "oblique"))
-    if not style:  # e.g. 'Arial,Bold' 或 'ArialMT'
-        base, _, style2 = base.partition(",")
-        bold = bold or "bold" in style2.lower()
-        base = re.sub(r"(MT|PS|PSMT)$", "", base)
+    if _norm_font(base) in _PS_FAMILY:
+        return _PS_FAMILY[_norm_font(base)], bold, italic
     m = re.match(r"^(.*?CJK)(sc|tc|jp|kr|hk)$", base, re.I)
     if m:
-        base = m.group(1) + m.group(2).upper()
+        base = m.group(1) + " " + m.group(2).upper()
     fam = re.sub(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", base).strip()
     return fam or name, bold, italic
 
 
-def installed_font_families() -> set[str] | None:
-    """Windows：從登錄檔讀已安裝字型名稱。其他系統回傳 None（不檢查）。"""
+def installed_font_families() -> dict[str, str] | None:
+    """Windows：從登錄檔讀已安裝字型，回傳 {正規化的家族名稱: 家族名稱}。其他系統回傳 None（不檢查）。"""
     if os.name != "nt":
         return None
     try:
         import winreg
     except ImportError:
         return None
-    names: set[str] = set()
+    names: dict[str, str] = {}
     key_path = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts"
     for root in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
         try:
@@ -144,7 +192,13 @@ def installed_font_families() -> set[str] | None:
                     i += 1
                     n = re.sub(r"\s*\((TrueType|OpenType|All res)\)\s*$", "", n)
                     for part in n.split("&"):
-                        names.add(part.strip().lower())
+                        part = part.strip()
+                        # 「Microsoft JhengHei Bold」→ 家族「Microsoft JhengHei」
+                        words = part.split()
+                        while len(words) > 1 and _norm_font(words[-1]) in _STYLE_WORDS:
+                            words.pop()
+                        fam = " ".join(words)
+                        names.setdefault(_strip_style(_norm_font(fam)), fam)
         except OSError:
             pass
     return names
@@ -160,19 +214,20 @@ class FontResolver:
         self.installed = installed_font_families()
         self.report: dict[str, str] = {}
 
-    def _is_installed(self, fam: str) -> bool:
+
+    def installed_name(self, fam: str) -> str | None:
+        """電腦上有這個字型就回傳它在系統裡的名稱（名稱寫法不同也認得，例如 Microsoft Jheng Hei）"""
         if self.installed is None:
-            return True
-        f = fam.lower()
-        return any(n == f or n.startswith(f + " ") for n in self.installed)
+            return fam
+        return self.installed.get(_strip_style(_norm_font(fam)))
 
     def resolve(self, fam: str, text: str) -> str:
         if self.force:
             out = self.force
         elif fam.lower() in self.mapping:
             out = self.mapping[fam.lower()]
-        elif self._is_installed(fam):
-            out = fam
+        elif self.installed_name(fam):
+            out = self.installed_name(fam)
         else:
             out = self.cjk_fallback if any(is_cjk(c) for c in text) else self.latin_fallback
         if out != fam:
