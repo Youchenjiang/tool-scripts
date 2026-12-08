@@ -1752,6 +1752,8 @@ function Set-VddScaleSetting {
 function Invoke-DisplayAndPrivacyMenu {
     Invoke-TuiMenuLoop -Title "螢幕與防窺 (防窺模式 / 平板 3:2 / 右鍵熱鍵)" -SectionTitle "顯示器與防窺狀態" -ExitLabel "返回主選單" -PausePrompt "按 Enter 返回選單" -GetStatusItems {
         $st = Get-RemoteComponentStates
+        $dact = "讀取顯示器狀態"
+        Write-Progress -Activity $dact -Status "查詢顯示器 (MultiMonitorTool)" -PercentComplete 0
         $mons = @(Get-FriendlyMonitorList)
         $vCount = @($mons | Where-Object { $_.IsVirtual }).Count
         $pCount = @($mons | Where-Object { -not $_.IsVirtual }).Count
@@ -1764,6 +1766,7 @@ function Invoke-DisplayAndPrivacyMenu {
         } else { "無法取得" }
         $monColor = if ($vCount -ge 1 -and $pCount -eq 0) { "Yellow" } elseif ($mons.Count -gt 0) { "Green" } else { "Gray" }
 
+        Write-Progress -Activity $dact -Status "讀取 Sunshine apps.json" -PercentComplete 40
         $tabletOk = $false
         if ($st.AppsJsonPath -and (Test-Path $st.AppsJsonPath)) {
             try {
@@ -1772,6 +1775,7 @@ function Invoke-DisplayAndPrivacyMenu {
             } catch { }
         }
 
+        Write-Progress -Activity $dact -Status "尋找 AutoHotkey" -PercentComplete 60
         $ahkExe = Get-AutoHotkeyExe
         $ahkRule = "未設定"
         $ahkColor = "Gray"
@@ -1789,8 +1793,10 @@ function Invoke-DisplayAndPrivacyMenu {
             }
         }
 
+        Write-Progress -Activity $dact -Status "讀取虛擬螢幕縮放" -PercentComplete 85
         $curScale = Get-VddScaleSetting
         $scaleVal = if ($curScale) { "${curScale}%" } else { "未設定" }
+        Write-Progress -Activity $dact -Completed
 
         @(
             @{ Label = "作用中螢幕";   Value = $monSummary; Color = $monColor },
