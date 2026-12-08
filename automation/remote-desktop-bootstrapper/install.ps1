@@ -617,16 +617,24 @@ function Confirm-InstallLocations {
     $denied = @($dirs | Where-Object { -not (Test-DirWritable $_) })
     if ($denied.Count -eq 0) { return $true }
 
-    Write-TuiErr "沒有寫入權限：$($denied -join '、')"
-    if (Test-IsAdministrator) {
-        Write-TuiWarn "目前已是系統管理員仍無法寫入，請改選其他目錄。"
-        return $false
+    # Like the other privileged steps of this tool, use a single UAC prompt instead of
+    # requiring the whole tool to run elevated: create the directory and give the
+    # current user modify rights on it, then continue unelevated.
+    if (-not (Test-IsAdministrator)) {
+        $user = "$env:USERDOMAIN\$env:USERNAME"
+        $cmds = @($denied | ForEach-Object {
+            "New-Item -ItemType Directory -Force -Path '$_' | Out-Null; icacls '$_' /grant '${user}:(OI)(CI)M' | Out-Null"
+        })
+        $cmds += 'exit $LASTEXITCODE'
+        if (Invoke-ElevatedPowerShellCommand -Command ($cmds -join '; ') -Description "建立安裝目錄並開放寫入") {
+            $denied = @($denied | Where-Object { -not (Test-DirWritable $_) })
+            if ($denied.Count -eq 0) {
+                Write-TuiInfo "已建立安裝目錄並開放目前使用者寫入。"
+                return $true
+            }
+        }
     }
-    Write-TuiWarn "Program Files 等系統目錄需要系統管理員權限；也可以改選例如 C:\MyAPP 底下的目錄。"
-    if ($PSCommandPath -and (Read-TuiConfirm -Prompt "是否以系統管理員身分重新開啟此工具？" -Default $true)) {
-        Start-Process -FilePath "powershell.exe" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`"" -Verb RunAs
-        exit
-    }
+    Write-TuiErr "無法寫入安裝目錄：$($denied -join '、')。請改選其他目錄（例如 C:\MyAPP 底下）。"
     return $false
 }
 
