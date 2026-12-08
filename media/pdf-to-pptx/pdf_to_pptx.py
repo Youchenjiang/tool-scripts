@@ -18,6 +18,7 @@ import math
 import os
 import re
 import sys
+import unicodedata
 from dataclasses import dataclass, field
 
 # region CommonPyLoader
@@ -39,6 +40,48 @@ from pptx.util import Emu, Pt  # noqa: E402
 EMU_PER_PT = 12700
 DESCENT = 0.2  # 字型下伸部約為字級的比例，用來對齊基線
 MAX_SLIDE_EMU = 51206400  # PowerPoint 投影片尺寸上限 (56 吋)
+
+# ---------------------------------------------------------------- 文字修正
+# Canva 等工具常把常見字對應到「部首」碼位（例如 ⾏ ⻑ ⼈），複製出來看起來一樣但其實是別的字。
+# Kangxi 部首 (U+2F00–2FDF) 用 NFKC 即可還原；CJK 部首補充 (U+2E80–2EFF) 沒有標準對應，這裡列常見的。
+RADICAL_SUPPLEMENT = {
+    "⺁": "厂", "⺄": "乙", "⺅": "亻", "⺆": "冂", "⺇": "几", "⺉": "刂", "⺌": "小", "⺍": "小",
+    "⺎": "尢", "⺒": "巳", "⺓": "幺", "⺔": "彑", "⺕": "彐", "⺖": "忄", "⺘": "扌", "⺙": "攵",
+    "⺛": "旡", "⺜": "日", "⺝": "月", "⺟": "母", "⺠": "民", "⺡": "氵", "⺢": "氺", "⺣": "灬",
+    "⺤": "爫", "⺥": "爫", "⺦": "丬", "⺧": "牛", "⺨": "犭", "⺩": "王", "⺪": "疋", "⺫": "罒",
+    "⺬": "示", "⺭": "礻", "⺮": "竹", "⺯": "糸", "⺰": "纟", "⺶": "羊", "⺷": "羊", "⺹": "耂",
+    "⺺": "肀", "⺻": "聿", "⺼": "月", "⺽": "臼", "⺾": "艹", "⺿": "艹", "⻀": "艹", "⻁": "虎",
+    "⻂": "衤", "⻃": "覀", "⻄": "西", "⻅": "见", "⻆": "角", "⻈": "讠", "⻉": "贝", "⻋": "车",
+    "⻌": "辶", "⻍": "辶", "⻎": "辶", "⻏": "阝", "⻐": "钅", "⻑": "長", "⻒": "镸", "⻓": "长",
+    "⻔": "门", "⻖": "阝", "⻗": "雨", "⻘": "青", "⻙": "韦", "⻚": "页", "⻛": "风", "⻜": "飞",
+    "⻝": "食", "⻟": "飠", "⻠": "饣", "⻢": "马", "⻣": "骨", "⻤": "鬼", "⻥": "鱼", "⻦": "鸟",
+    "⻧": "卤", "⻨": "麦", "⻩": "黄", "⻪": "黾", "⻫": "斉", "⻬": "齐", "⻭": "歯", "⻮": "齿",
+    "⻯": "竜", "⻰": "龙", "⻱": "龜", "⻲": "亀", "⻳": "龟",
+}
+
+
+def fix_char(c: str) -> str:
+    o = ord(c)
+    if 0x2F00 <= o <= 0x2FDF or 0xF900 <= o <= 0xFAFF:
+        return unicodedata.normalize("NFKC", c)
+    return RADICAL_SUPPLEMENT.get(c, c)
+
+
+SYMBOL_PUA = {0xB7: "•", 0xA7: "▪", 0xA8: "♦", 0xD8: "➢", 0xFC: "✓", 0x6C: "●", 0x6E: "■",
+              0x71: "❑", 0x76: "❖", 0x9F: "•", 0xE0: "◊", 0x2D: "−", 0xAE: "→", 0xDE: "⇒"}
+
+
+def symbol_char(c: str, font: str) -> str | None:
+    """Symbol / Wingdings 字型常把項目符號放在私用區 (U+F0xx)"""
+    o = ord(c)
+    if 0xF020 <= o <= 0xF0FF and re.search(r"symbol|wingding|webding|dingbat", font, re.I):
+        return SYMBOL_PUA.get(o - 0xF000, "•")
+    return None
+
+
+def is_bad_char(c: str) -> bool:
+    o = ord(c)
+    return o == 0xFFFD or 0xE000 <= o <= 0xF8FF or (o < 32 and c not in "\t")
 
 # ---------------------------------------------------------------- 字型
 def family_from_psname(ps: str) -> tuple[str, bool, bool]:
@@ -138,6 +181,22 @@ class Line:
 
 
 def extract_lines(page) -> list[Line]:
+    # rawdict 的字會套用 ActualText，當 texttrace 拿到 U+FFFD 時用它補
+    raw: list[tuple[float, float, str]] = []
+    for b in page.get_text("rawdict")["blocks"]:
+        for l in b.get("lines", []):
+            for s in l["spans"]:
+                for ch in s["chars"]:
+                    raw.append((ch["origin"][0], ch["origin"][1], ch["c"]))
+
+    def raw_at(x, y):
+        best, bd = None, 2.0
+        for rx, ry, rc in raw:
+            d = abs(rx - x) + abs(ry - y)
+            if d < bd:
+                best, bd = rc, d
+        return best
+
     chars: list[Ch] = []
     for t in page.get_texttrace():
         if t.get("type") == 3 or t.get("opacity", 1) == 0:  # 隱形文字（OCR 層等）
@@ -150,9 +209,15 @@ def extract_lines(page) -> list[Line]:
         col = to_rgb(t.get("color"))
         size = t["size"]
         for u, gid, origin, bb in t["chars"]:
-            if u <= 0:
-                continue
-            c = chr(u)
+            c = chr(u) if u > 0 else "\ufffd"
+            c = symbol_char(c, t["font"]) or c
+            if is_bad_char(c):
+                r = raw_at(origin[0], origin[1])
+                if r and not is_bad_char(r):
+                    c = r
+                else:
+                    continue
+            c = fix_char(c)
             # 轉到文字自己的座標系（沿著文字方向 / 垂直方向），旋轉文字也能正常分行
             a0 = origin[0] * dx + origin[1] * dy
             pv = -origin[0] * dy + origin[1] * dx
