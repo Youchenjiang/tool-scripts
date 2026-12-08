@@ -1247,6 +1247,22 @@ def add_split_layers(slide, img, k, S, ox, oy, page, warnings):
     return len(r["shapes"]), len(r["regions"])
 
 
+def _word_bold(word, ink, size):
+    """英文詞的粗細：筆畫平均寬度 ≈ 2 × 墨跡面積 ÷ 輪廓周長，超過字級的 10% 算粗體。
+    中文字筆畫多寡差很多、量不準，回傳 None 交給整行判斷；太短的詞也回傳 None。"""
+    import numpy as np
+    import cv2
+
+    if not size or not word.isascii() or sum(c.isalpha() for c in word) < 3:
+        return None
+    m = ink.astype(np.uint8)
+    cs, _ = cv2.findContours(m, cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
+    per = sum(cv2.arcLength(c, True) for c in cs)
+    if per <= 0:
+        return None
+    return 2 * float(m.sum()) / per / size > 0.10
+
+
 def _char_colors(word, ink, dist, roi, T, x_off):
     """英文詞裡每個字的顏色。墨跡塊（左右重疊的併成一個字，例如 i 的點）數量跟字數對得上，
     而且顏色不只一種時，回傳 [(字, x0, x1, 顏色)]；否則回傳 None（整個詞同一個顏色）。"""
@@ -1358,7 +1374,7 @@ def convert_page_ocr(page, slide, fonts: FontResolver, S, ox, oy, opts, warnings
             rows = np.where(sub.any(axis=1))[0]
             cols = np.where(sub.any(axis=0))[0]
             if len(rows) == 0:
-                toks.append([wt, tx0, tx1, None, None, None, gap_before, None])
+                toks.append([wt, tx0, tx1, None, None, None, gap_before, None, None])
                 continue
             it, ib = ly0 + rows[0], ly0 + rows[-1] + 1
             ix0, ix1 = tx0 + cols[0], tx0 + cols[-1] + 1
@@ -1368,7 +1384,8 @@ def convert_page_ocr(page, slide, fonts: FontResolver, S, ox, oy, opts, warnings
             px = roi[:, tx0 - lx0:tx1 - lx0][d >= np.percentile(d[d > T], 50)] if (d > T).any() else None
             col = np.median(px, axis=0) if px is not None and len(px) else None
             parts = _char_colors(wt, ink[:, tx0 - lx0:tx1 - lx0], d, roi[:, tx0 - lx0:tx1 - lx0], T, tx0)
-            toks.append([wt, ix0, ix1, size, base, col, gap_before, parts])
+            wbold = _word_bold(wt, ink[:, tx0 - lx0:tx1 - lx0], size)
+            toks.append([wt, ix0, ix1, size, base, col, gap_before, parts, wbold])
         valid = [t for t in toks if t[3] and not all(unicodedata.category(c).startswith("P") for c in t[0])]
         if not valid:
             continue
@@ -1383,6 +1400,11 @@ def convert_page_ocr(page, slide, fonts: FontResolver, S, ox, oy, opts, warnings
                 t[3], t[4] = med_size, med_base
             if t[5] is None:
                 t[5] = med_col
+        # 短的英數字（of、on、數字）筆畫粗細量不準：跟著同一行最近的英文詞
+        for i, t in enumerate(toks):
+            if t[8] is None and t[0].isascii() and any(c.isalnum() for c in t[0]):
+                near = [u[8] for u in sorted(toks, key=lambda u: abs(toks.index(u) - i)) if u[8] is not None]
+                t[8] = near[0] if near else None
         # 一個中文字不會寬過 1 個字級；OCR 的字框常把後面漏掉的「、」包進來，這裡切掉
         for t in toks:
             if len(t[0]) == 1 and is_cjk(t[0]) and t[3]:
@@ -1417,26 +1439,26 @@ def convert_page_ocr(page, slide, fonts: FontResolver, S, ox, oy, opts, warnings
             p = _find_punct(img, sg["bg"], sg["T"], sg["x1"] + 1, nxt_x - 1, sg["base"], sg["size"])
             if p:
                 ch, px0, px1, (mx0, my0, mx1, my1) = p
-                sg["toks"].append([ch, px0, px1, sg["size"], sg["base"], sg["col"], False, None])
+                sg["toks"].append([ch, px0, px1, sg["size"], sg["base"], sg["col"], False, None, None])
                 mask[my0:my1, mx0:mx1] = 1
 
     chars: list[Ch] = []
     for seq, sg in enumerate(segs):
         prev = None
-        for wt, ix0, ix1, size, base, col, gap_before, parts in sg["toks"]:
+        for wt, ix0, ix1, size, base, col, gap_before, parts, wbold in sg["toks"]:
             rgb = RGBColor(*[int(v) for v in col])
+            bold = sg["bold"] if wbold is None else wbold
             fam = fonts.cjk_fallback if any(is_cjk(c) for c in wt) or not wt.isascii() else fonts.latin_fallback
             if prev is not None and gap_before:
                 chars.append(Ch(" ", prev[2] * k, ix0 * k, prev[2] * k, base * k, prev[3], size * k,
-                                rgb, 1.0, sg["bold"], False, seq))
+                                rgb, 1.0, prev[4], False, seq))
             if parts:  # 同一個詞裡有不同顏色的字（例如 Deloitte 後面的綠色句點）：逐字上色
                 for c, cx0, cx1, ccol in parts:
                     chars.append(Ch(c, cx0 * k, cx1 * k, cx0 * k, base * k, fam, size * k,
-                                    RGBColor(*[int(v) for v in ccol]), 1.0, sg["bold"], False, seq))
+                                    RGBColor(*[int(v) for v in ccol]), 1.0, bold, False, seq))
             else:
-                chars.append(Ch(wt, ix0 * k, ix1 * k, ix0 * k, base * k, fam, size * k, rgb, 1.0, sg["bold"], False,
-                                seq))
-            prev = (wt, ix0, ix1, fam)
+                chars.append(Ch(wt, ix0 * k, ix1 * k, ix0 * k, base * k, fam, size * k, rgb, 1.0, bold, False, seq))
+            prev = (wt, ix0, ix1, fam, bold)
 
     # ---- 擦掉背景上的字
     if mask.any():
