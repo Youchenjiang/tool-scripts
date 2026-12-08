@@ -69,6 +69,23 @@ function Find-RemoteComponent {
     $cmd = Get-Command $ExeName -ErrorAction SilentlyContinue
     if ($cmd) { return $cmd.Source }
 
+    # The tool installs Sunshine / Moonlight / Ditto / LocalSend into the configured
+    # application and tools directories (winget --location), which the generic scan
+    # below does not cover when they are custom paths such as Program Files (x86)\My App.
+    foreach ($base in @($global:AppBaseDir, $global:ToolsDir)) {
+        if (-not $base -or -not (Test-Path $base)) { continue }
+        if (Test-Path (Join-Path $base $ExeName)) { return (Join-Path $base $ExeName) }
+        foreach ($pattern in $DirNamePatterns) {
+            foreach ($d in @(Get-ChildItem -Path $base -Directory -Filter $pattern -ErrorAction SilentlyContinue)) {
+                $candidate = Join-Path $d.FullName $ExeName
+                if (Test-Path $candidate) {
+                    Set-SavedAppPath -AppName $AppKey -Path $d.FullName | Out-Null
+                    return $candidate
+                }
+            }
+        }
+    }
+
     $dir = Find-InstalledAppPath `
         -MarkerFile $ExeName `
         -AppName $AppKey `
