@@ -1304,7 +1304,7 @@ def _line_path(poly):
 
 
 def _outline_record(contour):
-    """第一階段（每條外框）：辨識成圖形，之後再組回路徑"""
+    """第一階段（每條外框）：辨識成圖形；之後還要做全域對齊，才組回路徑"""
     import cv2
 
     raw = contour[:, 0, :].astype(np.float64)
@@ -1326,6 +1326,54 @@ def _outline_record(contour):
     else:
         rec["prims"], rec["P"] = res[1], res[2]
     return rec
+
+
+def _snap_global(records, tol=1.5):
+    """全域對齊：不同外框上幾乎同一條水平／垂直線、幾乎同一個圓，改成完全一樣，
+    讓本來對齊的邊緣真的對齊（例如並排的色塊、同一個圓被切成的幾段弧）"""
+    def cluster(vals, key_tol):
+        vals = sorted(vals, key=lambda v: v[0])
+        groups, cur = [], []
+        for v in vals:
+            if cur and v[0] - cur[-1][0] > key_tol:
+                groups.append(cur)
+                cur = []
+            cur.append(v)
+        if cur:
+            groups.append(cur)
+        return groups
+
+    hs, vs, cs = [], [], []
+    for rec in records:
+        for pr in rec.get("prims", []):
+            if pr[0] == "line":
+                c, d = pr[1]
+                if d[1] == 0.0:
+                    hs.append((c[1], pr))
+                elif d[0] == 0.0:
+                    vs.append((c[0], pr))
+            else:
+                cs.append((pr[1][1], pr))
+    for vals, axis in ((hs, 1), (vs, 0)):
+        for g in cluster(vals, tol):
+            m = float(np.mean([v for v, _ in g]))
+            for _, pr in g:
+                c, d = pr[1]
+                c = c.copy()
+                c[axis] = m
+                pr[1] = (c, d)
+    # 圓：半徑接近的先分群，群內再看圓心
+    for g in cluster(cs, tol):
+        done = set()
+        for i, (_, a) in enumerate(g):
+            if i in done:
+                continue
+            same = [j for j, (_, b) in enumerate(g) if j not in done and np.hypot(*(a[1][0] - b[1][0])) <= 2 * tol]
+            o = np.mean([g[j][1][1][0] for j in same], axis=0)
+            r = float(np.mean([g[j][1][1][1] for j in same]))
+            for j in same:
+                g[j][1][1] = (o, r)
+                done.add(j)
 
 
 def _valid_parts(g, path):
@@ -1566,7 +1614,7 @@ def segment_layers(img, max_side=2000):
     ks = max(5, int(0.012 * max(h, w)) | 1)
     bigk = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (ks, ks))
     shapes = []
-    pending = []  # (外框紀錄, 洞的紀錄, 顏色)
+    pending = []  # (外框紀錄, 洞的紀錄, 顏色)：全部辨識完再一起對齊
     for ci in range(len(C)):
         if ci == bgi:
             continue
@@ -1599,7 +1647,8 @@ def segment_layers(img, max_side=2000):
                             hole_recs.append(_outline_record(cs[ch]))
                         ch = hier[0][ch][0]
                     pending.append((_outline_record(cs[j]), hole_recs, C[ci]))
-    # 全部外框都辨識完，再組回路徑
+    # 全部外框都辨識完，先全域對齊，再組回路徑
+    _snap_global([rec for ext_rec, hole_recs, _ in pending for rec in [ext_rec] + hole_recs])
     for ext_rec, hole_recs, col in pending:
         holes = [h for rec in hole_recs for h in _finish_outline(rec)]
         for ext, path in _finish_outline(ext_rec):
