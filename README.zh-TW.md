@@ -95,6 +95,7 @@ tool-scripts/
 │   ├── mhtml-to-pdf/           # MHTML 轉 PDF 工具 (Google 簡報)
 │   ├── pdf-merger/             # PDF 合併工具
 │   ├── pdf-to-markdown/        # PDF 轉 Markdown 文字與詮釋資料萃取工具
+│   ├── pdf-to-pptx/            # PDF 轉可編輯 PowerPoint 工具 (平面化頁面支援 OCR)
 │   ├── photo-splitter/         # 學生照片自動分割工具
 │   ├── ppt-to-pdf/             # PPT 轉 PDF 工具
 │   └── pdf-contrast-enhancer/  # PDF 掃描筆跡加深與對比度增強工具 (防黑白列印淡化)
@@ -153,6 +154,7 @@ tool-scripts/
 - **MHTML 轉 PDF 轉檔工具** ([media/mhtml-to-pdf/](media/mhtml-to-pdf/)) - 將 Google 簡報匯出的 MHTML 檔案轉換為零留白 16:9 PDF。支援 GUI 選擇器與離線模式。 → [詳細說明](media/mhtml-to-pdf/README.md)
 - **PDF 合併工具** ([media/pdf-merger/](media/pdf-merger/)) - 將多個 PDF 檔案按自定義順序合併為單一文件的簡單工具。 → [詳細說明](media/pdf-merger/README.md)
 - **PDF 轉 Markdown 文字萃取工具** ([media/pdf-to-markdown/](media/pdf-to-markdown/)) - 解析 PDF 內文與中繼資料並轉換為 Markdown 格式。 → [詳細說明](media/pdf-to-markdown/README.zh-TW.md)
+- **PDF 轉可編輯 PowerPoint 工具** ([media/pdf-to-pptx/](media/pdf-to-pptx/)) - 把 PDF 每頁重建成可編輯投影片：文字框、原生形狀與去背圖片；平面化或掃描的頁面以 OCR 辨識文字，並把背景拆成色塊與圖片圖層。 → [詳細說明](media/pdf-to-pptx/README.zh-TW.md)
 - **圖片轉 PDF 工具** ([media/image-to-pdf/](media/image-to-pdf/)) - 將指定目錄中的所有圖片自動合併為一個 PDF 文件。 → [詳細說明](media/image-to-pdf/README.md)
 - **PPT 轉 PDF 工具** ([media/ppt-to-pdf/](media/ppt-to-pdf/)) - 批次將 PowerPoint 簡報 (.pptx) 轉換為 PDF 格式。 → [詳細說明](media/ppt-to-pdf/README.md)
 - **學生照片分割工具** ([media/photo-splitter/](media/photo-splitter/)) - 使用人臉偵測技術與名單映射，從團體照中自動提取個人肖像。 → [詳細說明](media/photo-splitter/README.md)
