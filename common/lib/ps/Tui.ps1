@@ -214,7 +214,18 @@ function Invoke-TuiMenuLoop {
 
             $matched = $Options | Where-Object { $_.Key -eq $choice } | Select-Object -First 1
             if ($matched -and $matched.Action) {
-                & $matched.Action
+                try {
+                    & $matched.Action
+                } catch {
+                    # A failing action must not end the whole tool: run from a disposable
+                    # console, that closes the window before the error can be read.
+                    Write-TuiErr "執行「$($matched.Label)」時發生錯誤：$($_.Exception.Message)"
+                    if ($_.InvocationInfo -and $_.InvocationInfo.PositionMessage) {
+                        Write-Host $_.InvocationInfo.PositionMessage -ForegroundColor DarkGray
+                    }
+                    $null = Read-Host "`n按 Enter 返回選單"
+                    break
+                }
                 if (-not $matched.NoPause) {
                     if ($ClearScreenEachTurn) {
                         $null = Read-Host "`n$PausePrompt"
