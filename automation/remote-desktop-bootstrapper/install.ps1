@@ -62,7 +62,8 @@ function Find-RemoteComponent {
         [string]$AppKey,
         [string]$ExeName,
         [string]$RegistryDisplayPattern,
-        [string[]]$DirNamePatterns
+        [string[]]$DirNamePatterns,
+        [object[]]$UninstallEntries = $null
     )
 
     $cmd = Get-Command $ExeName -ErrorAction SilentlyContinue
@@ -72,7 +73,8 @@ function Find-RemoteComponent {
         -MarkerFile $ExeName `
         -AppName $AppKey `
         -RegistryDisplayPattern $RegistryDisplayPattern `
-        -DirNamePatterns $DirNamePatterns
+        -DirNamePatterns $DirNamePatterns `
+        -UninstallEntries $UninstallEntries
 
     if ($dir) {
         Set-SavedAppPath -AppName $AppKey -Path $dir | Out-Null
@@ -364,31 +366,23 @@ function Remove-MultiMonitorTool {
 }
 
 function Get-RemoteComponentStates {
-    $tsExe = Find-RemoteComponent -AppKey "Tailscale" -ExeName "tailscale.exe" -RegistryDisplayPattern "*Tailscale*" -DirNamePatterns @("*Tailscale*")
+    # The Uninstall registry is read once here instead of once per component.
+    $uninst = @(Get-UninstallEntries)
+    $tsExe = Find-RemoteComponent -AppKey "Tailscale" -ExeName "tailscale.exe" -RegistryDisplayPattern "*Tailscale*" -DirNamePatterns @("*Tailscale*") -UninstallEntries $uninst
     $tsIp = ""
     if ($tsExe) {
         try { $tsIp = ((& $tsExe ip -4 2>$null) | Select-Object -First 1) } catch { }
     }
-    $sunshineExe = Find-RemoteComponent -AppKey "Sunshine" -ExeName "sunshine.exe" -RegistryDisplayPattern "*Sunshine*" -DirNamePatterns @("*Sunshine*")
+    $sunshineExe = Find-RemoteComponent -AppKey "Sunshine" -ExeName "sunshine.exe" -RegistryDisplayPattern "*Sunshine*" -DirNamePatterns @("*Sunshine*") -UninstallEntries $uninst
     $sunshineSvc = Get-Service "SunshineService" -ErrorAction SilentlyContinue
-    $moonlightExe = Find-RemoteComponent -AppKey "Moonlight" -ExeName "Moonlight.exe" -RegistryDisplayPattern "*Moonlight*" -DirNamePatterns @("*Moonlight*")
+    $moonlightExe = Find-RemoteComponent -AppKey "Moonlight" -ExeName "Moonlight.exe" -RegistryDisplayPattern "*Moonlight*" -DirNamePatterns @("*Moonlight*") -UninstallEntries $uninst
     $mmTool = Test-Path (Join-Path $global:ToolsDir "MultiMonitorTool.exe")
 
-    $vddPkgOk = $false
-    $vddRegRoots = @(
-        "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*",
-        "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*",
-        "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*"
-    )
-    foreach ($regRoot in $vddRegRoots) {
-        if (Get-ItemProperty $regRoot -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "*Virtual Display Driver*" }) {
-            $vddPkgOk = $true; break
-        }
-    }
+    $vddPkgOk = [bool]($uninst | Where-Object { $_.DisplayName -like "*Virtual Display Driver*" })
     $vddDriverOk = [bool](Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { ($_.Name -match "MttVDD|IddSample|Virtual Display Driver") -and ($_.Name -notmatch "GameViewer") })
 
-    $localSend = Find-RemoteComponent -AppKey "LocalSend" -ExeName "localsend_app.exe" -RegistryDisplayPattern "*LocalSend*" -DirNamePatterns @("*LocalSend*")
-    $dittoExe = Find-RemoteComponent -AppKey "Ditto" -ExeName "Ditto.exe" -RegistryDisplayPattern "*Ditto*" -DirNamePatterns @("*Ditto*")
+    $localSend = Find-RemoteComponent -AppKey "LocalSend" -ExeName "localsend_app.exe" -RegistryDisplayPattern "*LocalSend*" -DirNamePatterns @("*LocalSend*") -UninstallEntries $uninst
+    $dittoExe = Find-RemoteComponent -AppKey "Ditto" -ExeName "Ditto.exe" -RegistryDisplayPattern "*Ditto*" -DirNamePatterns @("*Ditto*") -UninstallEntries $uninst
     $dittoRunning = [bool](Get-Process "Ditto" -ErrorAction SilentlyContinue)
 
     $privacyOk = $false
