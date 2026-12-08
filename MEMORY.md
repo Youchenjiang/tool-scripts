@@ -13,6 +13,7 @@
 
 ## 📋 Current Active Tasks
 - Initial project setup completed with archetype 'script-tool'.
+- pdf-to-pptx (media): output so far checked only by rendering with LibreOffice; baseline placement and font fallback (Windows registry lookup) still need a check in real PowerPoint on Windows.
 - privacy-ctl hardening (remote-desktop-bootstrapper): implemented on branch `fix/privacy-ctl-hardening` (not pushed). Plan: `docs/plans/2026-12-07-privacy-ctl-hardening.md`; decision: `docs/adr/0001-privacy-watchdog-hosting.md`. Independent review fixes (N1-N4, L1, L4) committed. Pending: fast-forward `main` to the branch (repo is direct-push; agents may not merge into main), manual Windows test matrix (plan §6) and `ts pack remote-desktop` parse check.
 
 ---
@@ -32,3 +33,7 @@
 - This repo is direct-push: commit on `main`, no feature branches. Scaffold v6.2.0 made core.md's authorization gate flow-aware (`<!-- flow:... -->` blocks rendered by scaffold_engine), so AGENTS.md now says so; landing a stray branch via `git merge --ff-only` is a Tier 3 action needing explicit authorization.
 - Privacy mode identifies physical monitors by MultiMonitorTool `Monitor ID` (DISPLAYn numbers shift; the VDD gets a new one on every enable). `physMode` = all (default) / only / keep with `physIds`; legacy `physList` names are kept as fallback.
 - PowerShell passes `$null` to .NET string parameters as `''`; use `[System.Management.Automation.Language.NullString]::Value` (e.g. File.Replace backup path).
+- pdf-to-pptx: text boxes are positioned from the PDF baselines assuming an exact-spacing line puts its baseline about 0.2 em above the bottom of its line box (`DESCENT`); calibrated with LibreOffice, not yet confirmed in PowerPoint.
+- pdf-to-pptx: Canva PDFs map common CJK characters to Kangxi / radical-supplement code points and keep some digits only in ActualText; read glyphs from `get_texttrace`, normalise radicals, and fall back to rawdict characters for U+FFFD.
+- pdf-to-pptx: RapidOCR (>= 3) downsizes images to `Global.max_side_len` 2000 before detection; raise it or small text is missed. `cv2.INPAINT_TELEA` brightens large flat holes, so erase text with `INPAINT_NS`.
+- pdf-to-pptx stays a single `.py` file so `ts pack` can bundle it.
