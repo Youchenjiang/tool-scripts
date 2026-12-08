@@ -74,6 +74,19 @@ function Remove-SavedAppPath {
     }
 }
 
+function Get-UninstallEntries {
+    <#
+    .SYNOPSIS
+        Reads the Windows Uninstall registry entries (64-bit, 32-bit WOW6432Node, HKCU) once.
+    #>
+    $roots = @(
+        "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*",
+        "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*",
+        "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*"
+    )
+    return @($roots | ForEach-Object { Get-ItemProperty $_ -ErrorAction SilentlyContinue } | Where-Object { $_.DisplayName })
+}
+
 function Find-InstalledAppPath {
     <#
     .SYNOPSIS
@@ -90,7 +103,12 @@ function Find-InstalledAppPath {
         [string]$ScriptDir = "",
         [string]$RegistryDisplayPattern = "",
         [hashtable[]]$CustomRegistryKeys = @(),
-        [string[]]$DirNamePatterns = @()
+        [string[]]$DirNamePatterns = @(),
+
+        # Uninstall registry entries already read by the caller (Get-UninstallEntries).
+        # Reading the three Uninstall roots takes a while; callers that look up several
+        # apps in a row should read them once and pass them in.
+        [object[]]$UninstallEntries = $null
     )
 
     # 1. Explicit override parameter
@@ -116,22 +134,16 @@ function Find-InstalledAppPath {
 
     # 4. Windows Uninstall Registry (64-bit, 32-bit WOW6432Node, HKCU)
     if ($RegistryDisplayPattern) {
-        $uninstallRoots = @(
-            "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*",
-            "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*",
-            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*"
-        )
-        foreach ($regRoot in $uninstallRoots) {
-            $items = Get-ItemProperty $regRoot -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like $RegistryDisplayPattern }
-            foreach ($item in $items) {
-                if ($item.InstallLocation -and (Test-Path (Join-Path $item.InstallLocation $MarkerFile))) {
-                    return (Resolve-Path $item.InstallLocation).Path
-                }
-                if ($item.DisplayIcon) {
-                    $iconDir = Split-Path -Parent ($item.DisplayIcon.Split(',')[0].Trim('"'))
-                    if ($iconDir -and (Test-Path (Join-Path $iconDir $MarkerFile))) {
-                        return (Resolve-Path $iconDir).Path
-                    }
+        $entries = if ($null -ne $UninstallEntries) { $UninstallEntries } else { Get-UninstallEntries }
+        $items = @($entries | Where-Object { $_.DisplayName -like $RegistryDisplayPattern })
+        foreach ($item in $items) {
+            if ($item.InstallLocation -and (Test-Path (Join-Path $item.InstallLocation $MarkerFile))) {
+                return (Resolve-Path $item.InstallLocation).Path
+            }
+            if ($item.DisplayIcon) {
+                $iconDir = Split-Path -Parent ($item.DisplayIcon.Split(',')[0].Trim('"'))
+                if ($iconDir -and (Test-Path (Join-Path $iconDir $MarkerFile))) {
+                    return (Resolve-Path $iconDir).Path
                 }
             }
         }
