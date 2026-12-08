@@ -101,6 +101,7 @@ tool-scripts/
 │   ├── mhtml-to-pdf/           # MHTML to PDF converter (Google Slides)
 │   ├── pdf-merger/             # PDF file merging utility
 │   ├── pdf-to-markdown/        # PDF text and metadata to Markdown extractor
+│   ├── pdf-to-pptx/            # PDF to editable PowerPoint converter (OCR for flattened pages)
 │   ├── photo-splitter/         # Student photo extraction/splitting tool
 │   ├── ppt-to-pdf/             # PowerPoint to PDF converter
 │   └── pdf-contrast-enhancer/  # Scanned PDF handwriting contrast & signature darkener
@@ -159,6 +160,7 @@ Practical script tools categorized by function:
 - **MHTML to PDF Converter** ([media/mhtml-to-pdf/](media/mhtml-to-pdf/)) - Convert Google Slides MHTML exports into zero-whitespace 16:9 PDFs. Features GUI file picker and offline mode. → [Details](media/mhtml-to-pdf/README.md)
 - **PDF Merger** ([media/pdf-merger/](media/pdf-merger/)) - Simple utility to merge multiple PDF files into a single document with customizable order. → [Details](media/pdf-merger/README.md)
 - **PDF to Markdown Converter** ([media/pdf-to-markdown/](media/pdf-to-markdown/)) - Extract textual content and metadata from PDF files into clean Markdown format. → [Details](media/pdf-to-markdown/README.md)
+- **PDF to Editable PPTX** ([media/pdf-to-pptx/](media/pdf-to-pptx/)) - Rebuild PDF pages as editable PowerPoint slides: text boxes, native shapes and clipped pictures; flattened or scanned pages go through OCR and are split into shape and picture layers. → [Details](media/pdf-to-pptx/README.md)
 - **Image to PDF** ([media/image-to-pdf/](media/image-to-pdf/)) - Convert a directory of images into a single PDF document. → [Details](media/image-to-pdf/README.md)
 - **PPT to PDF** ([media/ppt-to-pdf/](media/ppt-to-pdf/)) - Batch convert PowerPoint presentations (.pptx) to PDF format. → [Details](media/ppt-to-pdf/README.md)
 - **Photo Splitter** ([media/photo-splitter/](media/photo-splitter/)) - Extract individual student portraits from group photos using face detection and roster mapping. → [Details](media/photo-splitter/README.md)
