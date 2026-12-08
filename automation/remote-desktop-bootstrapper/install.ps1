@@ -617,7 +617,13 @@ function Confirm-InstallLocations {
     $dirs = @()
     if ($IncludeAppBase)  { $dirs += $global:AppBaseDir }
     if ($IncludeToolsDir) { $dirs += $global:ToolsDir }
-    $denied = @($dirs | Where-Object { -not (Test-DirWritable $_) })
+    return (Grant-DirWriteAccess $dirs)
+}
+
+# Make sure the current user can write the given directories, creating them if
+# needed. Returns $false (after an error message) when that is not possible.
+function Grant-DirWriteAccess([string[]]$Dirs) {
+    $denied = @($Dirs | Where-Object { -not (Test-DirWritable $_) })
     if ($denied.Count -eq 0) { return $true }
 
     # Like the other privileged steps of this tool, use a single UAC prompt instead of
@@ -1060,6 +1066,8 @@ function Unregister-PrivacyWatchdogTask {
 
 function Set-SunshinePrivacyMode {
     param([bool]$Enable)
+    # Writes scripts and settings into the tools directory.
+    if (-not (Grant-DirWriteAccess @($global:ToolsDir))) { return }
 
     $st = Get-RemoteComponentStates
     if (-not $st.AppsJsonPath -or -not (Test-Path $st.AppsJsonPath)) {
@@ -1432,6 +1440,8 @@ function Write-RightClickAhkScript {
 }
 
 function Set-RemoteRightClickHelper {
+    # Writes scripts and settings into the tools directory.
+    if (-not (Grant-DirWriteAccess @($global:ToolsDir))) { return }
     $ahkScript = Join-Path $global:ToolsDir "right-click-helper.ahk"
     $ahkExe = Get-AutoHotkeyExe
     if (-not $ahkExe) {
@@ -1533,6 +1543,8 @@ function Get-VddScaleSetting {
 }
 
 function Set-VddScaleSetting {
+    # Writes scripts and settings into the tools directory.
+    if (-not (Grant-DirWriteAccess @($global:ToolsDir))) { return }
     $cfgPath = Join-Path $global:ToolsDir "privacy-config.json"
     if (-not (Test-Path $cfgPath)) {
         Write-TuiErr "尚未建立防窺設定檔，請先執行 [1] 啟用防窺模式。"
@@ -1652,6 +1664,7 @@ function Invoke-DisplayAndPrivacyMenu {
                 Write-TuiErr "尚未啟用防窺模式，找不到 privacy-ctl.ps1 或 privacy-config.json。"
                 return
             }
+            if (-not (Grant-DirWriteAccess @($global:ToolsDir))) { return }
             Write-TuiStep "儲存目前的實體螢幕排列（請先在 Windows 設定中排好位置）..."
             & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $ctl -Action save-layout -ConfigPath $ctlCfg | Out-Host
             if ($LASTEXITCODE -eq 0) {
