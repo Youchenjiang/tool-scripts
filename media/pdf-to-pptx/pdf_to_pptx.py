@@ -871,6 +871,58 @@ def _find_punct(img, bg, T, x0, x1, base, size):
 
 
 # ---------------------------------------------------------------- 拆圖層（OCR 頁面的背景）
+def _group_objects(rest, total, side):
+    """把背景上的殘差像素分成物件：
+    1. 先用小間距接起同一個物件的碎片（例如 logo 的筆畫）
+    2. 框在別的物件範圍內的碎片併進那個物件（例如日曆裡的小方格）
+    3. 很小的物件若成群出現（點陣、星星），才用大間距併成一張"""
+    import numpy as np
+    import cv2
+
+    ks = max(3, int(0.006 * side) | 1)
+    joined = cv2.morphologyEx(rest, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (ks, ks)))
+    n, lab, st, _ = cv2.connectedComponentsWithStats(joined, connectivity=8)
+    boxes = [tuple(st[i, :4]) + (int(st[i, 4]),) for i in range(n)]
+    order = sorted(range(1, n), key=lambda i: -boxes[i][4])
+    parent = {}
+    for i in order:  # 大的先，小的若完全在大的框內就併進去
+        x, y, w, h, _ = boxes[i]
+        for j in order:
+            if j == i or boxes[j][4] <= boxes[i][4] or j in parent:
+                continue
+            X, Y, W, H, _ = boxes[j]
+            if X <= x and Y <= y and x + w <= X + W and y + h <= Y + H:
+                parent[i] = j
+                break
+    root = lambda i: root(parent[i]) if i in parent else i
+    groups: dict[int, list[int]] = {}
+    for i in range(1, n):
+        groups.setdefault(root(i), []).append(i)
+    small_thr = 0.0004 * total
+    small = np.zeros_like(rest)
+    out = []
+    for r_, members in groups.items():
+        m = np.isin(lab, members) & (rest > 0)
+        if boxes[r_][4] < small_thr:
+            small |= m.astype(np.uint8)
+            continue
+        out.append(m)
+    # 小物件：彼此靠得近、成群的才合併
+    gk = max(9, int(0.025 * side) | 1)
+    grp = cv2.dilate(small, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (gk, gk)))
+    gn, glab = cv2.connectedComponents(grp, connectivity=8)
+    for i in range(1, gn):
+        out.append((glab == i) & (small > 0))
+    regions = []
+    for m in out:
+        if m.sum() < 30:
+            continue
+        ys, xs = np.where(m)
+        x, y, x1, y1 = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
+        regions.append((x, y, x1 - x, y1 - y, m[y:y1, x:x1]))
+    return regions
+
+
 def segment_layers(img, max_side=2000):
     """把一張扁平的海報圖拆成：背景色、單色色塊（形狀）、其餘部分（照片／圖示／花紋，裁成圖片）。
     回傳 dict(scale, bg, shapes=[(面積, 外框, 洞, 顏色)], regions=[(x, y, w, h, 遮罩)])，座標是縮小後的像素。"""
@@ -1049,20 +1101,6 @@ def segment_layers(img, max_side=2000):
     res = cv2.morphologyEx(res, cv2.MORPH_OPEN, k3)
     regions = []
 
-    def split(mask, x0, y0, gk):
-        grp = cv2.dilate(mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (gk, gk)))
-        n, lab, st = comps(grp)
-        for i in range(1, n):
-            x, y, ww, hh, _ = st[i]
-            sub = ((mask[y:y + hh, x:x + ww] > 0) & (lab[y:y + hh, x:x + ww] == i)).astype(np.uint8)
-            if sub.sum() < 30:
-                continue
-            # 太大的群組（蓋到大半張圖）再用小一點的間距拆開
-            if ww * hh > 0.2 * total and gk > 9:
-                split(sub, x0 + x, y0 + y, max(9, (gk // 2) | 1))
-            else:
-                regions.append((x0 + x, y0 + y, ww, hh, sub > 0))
-
     # 落在色塊上的花紋：每個色塊一張圖（例如深藍色塊上的指紋圖案）
     on_shape = (owner >= 0) & (res > 0)
     inner = cv2.erode((owner >= 0).astype(np.uint8), k3)  # 色塊邊緣的鋸齒不算
@@ -1073,9 +1111,9 @@ def segment_layers(img, max_side=2000):
         ys, xs = np.where(m > 0)
         x, y, x1, y1 = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
         regions.append((x, y, x1 - x, y1 - y, m[y:y1, x:x1] > 0))
-    # 其餘（背景上的照片、圖示、線條）：相近的併成一張
+    # 其餘（背景上的照片、圖示、線條）：每個物件各自一張；只有成群的小點（星星、點陣）才併成一張
     rest = ((res > 0) & ~on_shape).astype(np.uint8)
-    split(rest, 0, 0, max(9, int(0.025 * max(h, w)) | 1))
+    regions.extend(_group_objects(rest, total, max(h, w)))
     return dict(scale=sc, bg=C[bgi], shapes=shapes, regions=regions, rend=rend, sm=sm)
 
 
