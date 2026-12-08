@@ -1139,15 +1139,15 @@ function Set-SunshinePrivacyMode {
         $vddPnp = Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | Where-Object { ($_.FriendlyName -match "MttVDD|Virtual Display Driver") -and ($_.FriendlyName -notmatch "GameViewer") } | Select-Object -First 1
         $vddPnpId = if ($vddPnp) { $vddPnp.InstanceId } else { "" }
 
-        # Running from the repo (install.ps1 as a file with privacy-ctl.ps1 beside it) uses
-        # that sidecar. A single-file release (irm | iex, polyglot .bat, or a lone .ps1)
-        # uses the copy embedded by the bundler (@embed). Checking the sidecar first also
-        # ignores a stale $global:TsEmbeddedFiles left in the session by an earlier release run.
+        # Running from the repo (install.ps1 as a file with privacy-ctl.ps1 beside it) copies
+        # that sidecar. Only a single-file release (irm | iex, polyglot .bat, or a lone .ps1)
+        # defines Write-EmbeddedFile: the bundler (@embed) adds it with privacy-ctl.ps1 as
+        # plain text, so this repo file carries no embedded content at all.
         $privacyCtlSrc = if ($PSScriptRoot) { Join-Path $PSScriptRoot "privacy-ctl.ps1" } else { "" }
         if ($privacyCtlSrc -and (Test-Path $privacyCtlSrc)) {
             Copy-Item $privacyCtlSrc $privacyCtlDst -Force
-        } elseif ($global:TsEmbeddedFiles -and $global:TsEmbeddedFiles['privacy-ctl.ps1']) {
-            [System.IO.File]::WriteAllBytes($privacyCtlDst, [Convert]::FromBase64String($global:TsEmbeddedFiles['privacy-ctl.ps1']))
+        } elseif (Get-Command Write-EmbeddedFile -ErrorAction SilentlyContinue) {
+            Write-EmbeddedFile -Name 'privacy-ctl.ps1' -Path $privacyCtlDst
         } else {
             Write-TuiErr "找不到 privacy-ctl.ps1：腳本旁沒有該檔，此版本也未內嵌。"
             return

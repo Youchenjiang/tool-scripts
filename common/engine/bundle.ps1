@@ -93,8 +93,11 @@ function Invoke-BundlePsTool {
         $usedModules = $Matches[1] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
     }
 
-    # '# @embed: a.ps1, b.json' ships sidecar files (relative to the entry script)
-    # inside the single-file bundle as $global:TsEmbeddedFiles['<leaf name>'] = <base64 of the raw bytes>.
+    # '# @embed: a.ps1, b.json' ships text sidecar files (relative to the entry script)
+    # inside the single-file bundle as plain single-quoted lines, plus a
+    # Write-EmbeddedFile function that writes one back to disk. Plain text rather than
+    # base64: decoding a blob into a script file is a classic dropper pattern that
+    # antivirus heuristics flag.
     $embedFiles = @()
     if ($rawText -match '(?m)^#\s*@embed:\s*(.+)$') {
         $embedFiles = @($Matches[1] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -106,16 +109,23 @@ function Invoke-BundlePsTool {
     if ($embedFiles.Count -gt 0) {
         $entryDir = Split-Path -Parent $EntryScriptPath
         $null = $inlinedBuilder.AppendLine("# --- BEGIN EMBEDDED FILES ($($embedFiles -join ', ')) ---")
-        $null = $inlinedBuilder.AppendLine('$global:TsEmbeddedFiles = @{}')
+        $null = $inlinedBuilder.AppendLine('$script:TsEmbeddedFiles = @{}')
         foreach ($rel in $embedFiles) {
             $embedPath = Join-Path $entryDir $rel
             if (-not (Test-Path $embedPath)) {
                 throw "Embedded file not found for ${toolId}: $embedPath"
             }
-            $b64 = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($embedPath))
             $leaf = Split-Path -Leaf $rel
-            $null = $inlinedBuilder.AppendLine("`$global:TsEmbeddedFiles['$leaf'] = '$b64'")
+            $null = $inlinedBuilder.AppendLine("`$script:TsEmbeddedFiles['$leaf'] = @(")
+            foreach ($line in [System.IO.File]::ReadAllLines($embedPath, [System.Text.Encoding]::UTF8)) {
+                $null = $inlinedBuilder.AppendLine("    '" + $line.Replace("'", "''") + "'")
+            }
+            $null = $inlinedBuilder.AppendLine(")")
         }
+        $null = $inlinedBuilder.AppendLine('function Write-EmbeddedFile([string]$Name, [string]$Path) {')
+        $null = $inlinedBuilder.AppendLine('    $text = ($script:TsEmbeddedFiles[$Name] -join "`r`n") + "`r`n"')
+        $null = $inlinedBuilder.AppendLine('    [System.IO.File]::WriteAllText($Path, $text, (New-Object System.Text.UTF8Encoding($false)))')
+        $null = $inlinedBuilder.AppendLine('}')
         $null = $inlinedBuilder.AppendLine("# --- END EMBEDDED FILES ---")
     }
     $null = $inlinedBuilder.AppendLine("# --- BEGIN INLINED COMMON MICRO-LIBRARIES ($($orderedModules -join ', ')) ---")
