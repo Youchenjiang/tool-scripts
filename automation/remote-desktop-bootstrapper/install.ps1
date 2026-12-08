@@ -179,9 +179,12 @@ function Install-Tailscale {
 
 function Set-SunshineServiceRecovery {
     if (Get-Service "SunshineService" -ErrorAction SilentlyContinue) {
-        & sc.exe failure SunshineService reset= 86400 actions= restart/5000/restart/10000/restart/30000 2>&1 | Out-Null
-        if ($LASTEXITCODE -eq 0) {
+        # Changing a service's failure actions needs administrator rights.
+        $code = Invoke-ElevatedProcess "sc.exe" "failure SunshineService reset= 86400 actions= restart/5000/restart/10000/restart/30000"
+        if ($code -eq 0) {
             Write-TuiInfo "已配置 SunshineService 崩潰自動重啟復原策略 (5s/10s/30s)。"
+        } else {
+            Write-TuiWarn "未能設定 SunshineService 崩潰自動重啟（需要同意 UAC）。"
         }
     }
 }
