@@ -2044,7 +2044,7 @@ def convert_page_ocr(page, slide, fonts: FontResolver, S, ox, oy, opts, warnings
             # 連續的中文字合成一段（中文的 OCR 是一個字一個詞），英數字取最長的詞
             runs, cur = [], []
             for t in sg["toks"]:
-                ok = any(is_cjk(c) for c in t[0]) if cjk else (t[0].isascii() and sum(c.isalnum() for c in t[0]) >= 2)
+                ok = (any(is_cjk(c) for c in t[0]) and not unicodedata.category(t[0].strip()[:1] or "x").startswith("P")) if cjk else (t[0].isascii() and sum(c.isalnum() for c in t[0]) >= 2)
                 if ok and (cjk or not cur):
                     cur.append(t)
                 else:
@@ -2060,7 +2060,14 @@ def convert_page_ocr(page, slide, fonts: FontResolver, S, ox, oy, opts, warnings
             t = run[0]
             tb = sg["bold"] if t[8] is None else t[8]
             target = _ink_target(img, sg["bg"], sg["T"], run[0][1], run[-1][2], t[4], t[3])
-            got = _match_font(target, text, tb, cjk) if target is not None else None
+            if target is None:
+                samples = []
+            elif cjk:
+                # 中文一個字一個字比：字距不同不會拉低分數，自創字形（例如標誌上的字）才比得出來
+                samples = [(g, c) for g, c in zip(_split_glyphs(target, len(text)), text) if g is not None]
+            else:
+                samples = [(target, text)]
+            got = _match_font(samples, tb, cjk) if samples else None
             if got:
                 picked[cjk] = got
         # 這一行唯一的英文字、而且沒有任何字型像它：多半是公司標誌（例如 Deloitte），
@@ -2068,7 +2075,7 @@ def convert_page_ocr(page, slide, fonts: FontResolver, S, ox, oy, opts, warnings
         logo = None
         words = [t for t in sg["toks"] if t[0].isascii() and sum(c.isalnum() for c in t[0]) >= 2]
         if not getattr(opts, "ocr_logo_text", False) and len(words) == 1 \
-                and sum(c.isalpha() for c in words[0][0]) >= 3 and picked.get(False, (0, 0, 0))[2] < 0.45:
+                and sum(c.isalpha() for c in words[0][0]) >= 3 and picked.get(False, (0, 0, 0))[2] < _LOGO_LATIN:
             logo = words[0]
             # 記下標誌本身的筆畫（含邊緣反鋸齒），等擦完字再貼回去；旁邊的字照常擦掉
             lx0, lx1 = max(int(logo[1] - 0.3 * logo[3]), 0), int(min(logo[2] + 0.5 * logo[3], W))
@@ -2269,7 +2276,34 @@ def _font_files():
     return _FONT_FILES
 
 
-def _shape_score(target, text, path, index):
+def _glyph_norm(mask, n=64):
+    import numpy as np
+    import cv2
+
+    h, w = mask.shape
+    s = n / max(h, w)
+    r = cv2.resize(mask.astype(np.uint8) * 255, (max(1, round(w * s)), max(1, round(h * s))),
+                   interpolation=cv2.INTER_AREA)
+    out = np.zeros((n + 16, n + 16), np.float32)
+    y, x = (n + 16 - r.shape[0]) // 2, (n + 16 - r.shape[1]) // 2
+    out[y:y + r.shape[0], x:x + r.shape[1]] = r / 255.0
+    return cv2.GaussianBlur(out, (0, 0), 2)
+
+
+def _split_glyphs(ink, n):
+    """一段中文的筆畫遮罩切成 n 個字：中文字等寬，依整段寬度平均切，比 OCR 給的單字框準"""
+    import numpy as np
+
+    out = []
+    w = ink.shape[1] / n
+    for i in range(n):
+        c = ink[:, int(round(i * w)):int(round((i + 1) * w))]
+        ys, xs = np.where(c)
+        out.append(c[ys.min():ys.max() + 1, xs.min():xs.max() + 1] if len(xs) >= 10 else None)
+    return out
+
+
+def _shape_score(target, text, path, index, glyph=False):
     """把 text 用指定字型畫出來，跟原圖的筆畫遮罩比對：重疊率扣掉長寬比的差距"""
     import numpy as np
     import cv2
@@ -2287,19 +2321,32 @@ def _shape_score(target, text, path, index):
     if len(xs) == 0:
         return -1.0
     m = m[ys.min():ys.max() + 1, xs.min():xs.max() + 1] > 127
+    if glyph:
+        # 單一個字：兩邊都等比縮進同樣大小的方格、模糊後算相關係數，對筆畫粗細與位置的小誤差比較寬容
+        a, b = _glyph_norm(m), _glyph_norm(target)
+        a, b = a - a.mean(), b - b.mean()
+        return float((a * b).sum() / max(np.sqrt((a * a).sum() * (b * b).sum()), 1e-6))
+    # 一整個英文字：縮成同樣高度、模糊後算相關係數，再扣掉長寬比的差距
     th, tw = target.shape
     aspect = abs(math.log((m.shape[1] / m.shape[0]) / (tw / th)))
-    r = cv2.resize(m.astype(np.uint8) * 255, (tw, th), interpolation=cv2.INTER_AREA) > 127
-    k = np.ones((3, 3), np.uint8)
-    a = cv2.dilate(r.astype(np.uint8), k) > 0
-    b = cv2.dilate(target.astype(np.uint8), k) > 0
-    iou = (a & b).sum() / max((a | b).sum(), 1)
-    return float(iou - 0.8 * aspect)
+    size = (max(8, round(tw * 48 / th)), 48)
+
+    def prep(x):
+        x = cv2.GaussianBlur(cv2.resize(x.astype(np.float32), size, interpolation=cv2.INTER_AREA), (0, 0), 1.2)
+        return x - x.mean()
+
+    a, b = prep(m), prep(target)
+    corr = (a * b).sum() / max(np.sqrt((a * a).sum() * (b * b).sum()), 1e-6)
+    return float(corr - 0.8 * aspect)
 
 
-def _match_font(target, text, bold, cjk):
+# 最像的字型分數低於這個值，就當成標誌保留原圖
+_LOGO_LATIN = 0.85
+
+
+def _match_font(samples, bold, cjk):
     """從已安裝的常見字型裡挑跟原圖最像的；粗細沿用已經判斷好的結果，只在同粗細的字型裡挑。
-    回傳 (字型名稱, 粗體, 分數) 或 None"""
+    samples 是 [(筆畫遮罩, 文字), …]，分數取平均。回傳 (字型名稱, 粗體, 分數) 或 None"""
     pool = _CJK_FONTS if cjk else _LATIN_FONTS
     best = None
     for fam, fbold, path, idx in _font_files():
@@ -2310,7 +2357,8 @@ def _match_font(target, text, bold, cjk):
             continue
         if not bold and (fbold or heavy or "semibold" in fam.lower()):
             continue
-        sc = _shape_score(target, text, path, idx)
+        sc = sorted(_shape_score(t, x, path, idx, cjk) for t, x in samples)
+        sc = sc[len(sc) // 2] if cjk else sc[0]  # 中文取中位數，少數幾個字切歪不影響
         if heavy:
             # 粗體和特粗只差一點點時選粗體：特粗字型較少人裝，同一段的各行也才不會一行粗一行特粗
             sc -= 0.06
@@ -2328,13 +2376,17 @@ def _ink_target(img, bg, T, x0, x1, base, size):
 
     H, W = img.shape[:2]
     y0, y1 = base - 1.2 * size, base + 0.35 * size
+    # 框放寬半個字再依筆畫中心挑：OCR 的字框邊界不準，直接裁會切到前後字的一半
+    cx0, cx1 = x0, x1
+    x0, x1 = x0 - 0.5 * size, x1 + 0.5 * size
     x0, x1, y0, y1 = max(int(x0), 0), min(int(x1), W), max(int(y0), 0), min(int(y1), H)
     if x1 - x0 < 4 or y1 - y0 < 4:
         return None
     ink = (np.sqrt(((img[y0:y1, x0:x1].astype(np.int32) - bg) ** 2).sum(axis=2)) > T).astype(np.uint8)
     n, lab, st, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
     b0, b1 = base - 0.6 * size - y0, base - 0.15 * size - y0
-    keep = [i for i in range(1, n) if st[i, 1] <= b1 and st[i, 1] + st[i, 3] >= b0]
+    keep = [i for i in range(1, n) if st[i, 1] <= b1 and st[i, 1] + st[i, 3] >= b0
+            and cx0 <= x0 + st[i, 0] + st[i, 2] / 2 <= cx1]
     ink = np.isin(lab, keep)
     ys, xs = np.where(ink)
     if len(xs) < 10:
