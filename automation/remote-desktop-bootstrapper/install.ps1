@@ -306,12 +306,25 @@ function Install-MultiMonitorTool {
 
 function Install-LocalSend {
     $loc = Join-Path $global:AppBaseDir "LocalSend"
-    Install-ViaWingetOrUrl -DisplayName "LocalSend" -WingetId "LocalSend.LocalSend" -FallbackUrl "" -FallbackFilename "" -Location $loc | Out-Null
+    $ok = Install-ViaWingetOrUrl -DisplayName "LocalSend" -WingetId "LocalSend.LocalSend" -FallbackUrl "" -FallbackFilename "" -Location $loc
+    if (-not $ok) {
+        # GitHub fallback (installer assets are named like LocalSend-1.17.0-windows-x86-64.exe).
+        $installer = Install-GitHubLatestAsset -DisplayName "LocalSend" -Repo "localsend/localsend" -AssetPattern @("LocalSend-*-windows-x86-64.exe", "*windows*x86*64*.exe")
+        if ($installer) { Start-Process $installer -Wait }
+    }
 }
 
 function Install-Ditto {
     $loc = Join-Path $global:AppBaseDir "Ditto"
     $ok = Install-ViaWingetOrUrl -DisplayName "Ditto" -WingetId "Ditto.Ditto" -FallbackUrl "" -FallbackFilename "" -Location $loc
+    if (-not $ok) {
+        # GitHub fallback (setup assets are named like DittoSetup_64bit_3_25_76_0.exe).
+        $installer = Install-GitHubLatestAsset -DisplayName "Ditto" -Repo "sabrogden/Ditto" -AssetPattern @("DittoSetup_64bit*.exe", "*Setup*64*.exe")
+        if ($installer) {
+            Start-Process $installer -Wait
+            $ok = $true
+        }
+    }
     if ($ok) {
         $dittoExe = Find-RemoteComponent -AppKey "Ditto" -ExeName "Ditto.exe" -RegistryDisplayPattern "*Ditto*" -DirNamePatterns @("*Ditto*")
         if ($dittoExe -and -not (Get-Process "Ditto" -ErrorAction SilentlyContinue)) {
