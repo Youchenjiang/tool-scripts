@@ -320,8 +320,9 @@ function Install-Ditto {
     $loc = Join-Path $global:AppBaseDir "Ditto"
     $ok = Install-ViaWingetOrUrl -DisplayName "Ditto" -WingetId "Ditto.Ditto" -FallbackUrl "" -FallbackFilename "" -Location $loc
     if (-not $ok) {
-        # GitHub fallback (setup assets are named like DittoSetup_64bit_3_25_76_0.exe).
-        $installer = Install-GitHubLatestAsset -DisplayName "Ditto" -Repo "sabrogden/Ditto" -AssetPattern @("DittoSetup_64bit*.exe", "*Setup*64*.exe")
+        # GitHub fallback: current releases ship DittoSetup_<ver>.exe (older ones
+        # DittoSetup_64bit_<ver>.exe), next to DittoPortable_*.zip and DittoDebug_*.7z.
+        $installer = Install-GitHubLatestAsset -DisplayName "Ditto" -Repo "sabrogden/Ditto" -AssetPattern @("DittoSetup_64bit*.exe", "DittoSetup_*.exe")
         if ($installer) {
             Start-Process $installer -Wait
             $ok = $true
