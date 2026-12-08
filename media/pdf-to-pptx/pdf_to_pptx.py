@@ -1146,22 +1146,39 @@ def add_split_layers(slide, img, k, S, ox, oy, page, warnings):
         except Exception as e:
             warnings.append(f"有色塊無法轉換：{e}")
     for n, (x, y, w, h, m) in enumerate(r["regions"]):
-        # 回到原解析度裁圖，遮罩稍微外擴再柔化邊緣
         X0, Y0 = int(x / sc), int(y / sc)
         X1, Y1 = min(int((x + w) / sc) + 1, W), min(int((y + h) / sc) + 1, H)
-        pad = int(round(3 / sc))
+        pad = int(round(2 / sc)) + 2
         X0, Y0, X1, Y1 = max(X0 - pad, 0), max(Y0 - pad, 0), min(X1 + pad, W), min(Y1 + pad, H)
-        big = np.zeros((Y1 - Y0, X1 - X0), np.uint8)
-        mm = cv2.resize(m.astype(np.uint8) * 255, (int(round(w / sc)) or 1, int(round(h / sc)) or 1),
+        # 物件輪廓（回到原解析度）
+        sil = np.zeros((Y1 - Y0, X1 - X0), np.uint8)
+        mm = cv2.resize(m.astype(np.uint8) * 255, (max(int(round(w / sc)), 1), max(int(round(h / sc)), 1)),
                         interpolation=cv2.INTER_LINEAR)
         oxp, oyp = int(x / sc) - X0, int(y / sc) - Y0
-        hh, ww = min(mm.shape[0], big.shape[0] - oyp), min(mm.shape[1], big.shape[1] - oxp)
-        big[oyp:oyp + hh, oxp:oxp + ww] = mm[:hh, :ww]
-        big = cv2.dilate((big > 127).astype(np.uint8) * 255, np.ones((2 * pad + 1, 2 * pad + 1), np.uint8))
-        big = cv2.GaussianBlur(big, (0, 0), max(1.0, pad / 3))
-        crop = np.dstack([img[Y0:Y1, X0:X1], big])
+        hh, ww = min(mm.shape[0], sil.shape[0] - oyp), min(mm.shape[1], sil.shape[1] - oxp)
+        sil[oyp:oyp + hh, oxp:oxp + ww] = mm[:hh, :ww] > 127
+        # 底下那一層（背景色＋色塊）長什麼樣子
+        base = cv2.resize(r["rend"][int(Y0 * sc):int(np.ceil(Y1 * sc)) + 1, int(X0 * sc):int(np.ceil(X1 * sc)) + 1],
+                          None, fx=1 / sc, fy=1 / sc, interpolation=cv2.INTER_NEAREST)
+        base = cv2.resize(base, (X1 - X0, Y1 - Y0), interpolation=cv2.INTER_NEAREST).astype(np.float32)
+        crop = img[Y0:Y1, X0:X1].astype(np.float32)
+        diff = np.abs(crop - base).max(axis=2)
+        # 邊緣帶：輪廓內外幾個像素。帶內依「跟底色差多少」決定透明度，並把混進來的底色去掉，避免留下一圈灰邊
+        r_ = pad
+        kk = np.ones((2 * r_ + 1, 2 * r_ + 1), np.uint8)
+        outer = cv2.dilate(sil, kk) > 0
+        core = cv2.erode(sil, kk) > 0
+        band = outer & ~core
+        D = float(np.percentile(diff[core], 90)) if core.any() else float(diff[outer].max() if outer.any() else 1)
+        D = max(D, 30.0)
+        alpha = np.zeros(diff.shape, np.float32)
+        alpha[core] = 1.0
+        alpha[band] = np.clip((diff[band] - 8) / (D - 8), 0, 1)
+        a3 = alpha[:, :, None]
+        fg = np.where(a3 > 0.05, (crop - (1 - a3) * base) / np.maximum(a3, 0.05), crop)
+        rgba = np.dstack([np.clip(fg, 0, 255), alpha * 255]).astype(np.uint8)
         buf = io.BytesIO()
-        Image.fromarray(crop, "RGBA").save(buf, "PNG", optimize=True)
+        Image.fromarray(rgba, "RGBA").save(buf, "PNG", optimize=True)
         pic = slide.shapes.add_picture(io.BytesIO(buf.getvalue()), Emu(int(ox + X0 * k * S)), Emu(int(oy + Y0 * k * S)),
                                        Emu(int((X1 - X0) * k * S)), Emu(int((Y1 - Y0) * k * S)))
         name_shape(pic, f"圖片 {n + 1}")
