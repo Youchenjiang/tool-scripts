@@ -87,6 +87,56 @@ function Get-UninstallEntries {
     return @($roots | ForEach-Object { Get-ItemProperty $_ -ErrorAction SilentlyContinue } | Where-Object { $_.DisplayName })
 }
 
+function Find-ExeFromAppPaths {
+    <#
+    .SYNOPSIS
+        Full path of ExeName as registered under the Windows "App Paths" keys, or $null.
+    #>
+    param([Parameter(Mandatory = $true)][string]$ExeName)
+    $keys = @(
+        "HKCU:\Software\Microsoft\Windows\CurrentVersion\App Paths\$ExeName",
+        "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\$ExeName",
+        "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths\$ExeName"
+    )
+    foreach ($k in $keys) {
+        $item = Get-ItemProperty -Path $k -ErrorAction SilentlyContinue
+        if ($item) {
+            $path = [string]$item.'(default)'
+            $path = [Environment]::ExpandEnvironmentVariables($path.Trim().Trim('"'))
+            if ($path -and (Test-Path $path)) { return $path }
+        }
+    }
+    return $null
+}
+
+function Get-StartMenuExeMap {
+    <#
+    .SYNOPSIS
+        Maps executable file names (lower case) to the full target paths of the Start menu
+        shortcuts (all users and current user) that launch them. Installers almost always
+        create one, so this finds apps wherever they were installed.
+    #>
+    $map = @{}
+    $roots = @(
+        (Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs"),
+        (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs")
+    )
+    try { $shell = New-Object -ComObject WScript.Shell } catch { return $map }
+    foreach ($root in $roots) {
+        if (-not (Test-Path $root)) { continue }
+        foreach ($lnk in @(Get-ChildItem -Path $root -Filter *.lnk -Recurse -ErrorAction SilentlyContinue)) {
+            try {
+                $target = $shell.CreateShortcut($lnk.FullName).TargetPath
+                if ($target -and $target -match '\.exe$' -and (Test-Path $target)) {
+                    $leaf = [System.IO.Path]::GetFileName($target).ToLowerInvariant()
+                    if (-not $map.ContainsKey($leaf)) { $map[$leaf] = $target }
+                }
+            } catch { }
+        }
+    }
+    return $map
+}
+
 function Find-InstalledAppPath {
     <#
     .SYNOPSIS
