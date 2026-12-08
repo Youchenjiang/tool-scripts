@@ -13,6 +13,7 @@ PDF to PPTX (PDF 轉可編輯 PowerPoint)
   python pdf_to_pptx.py 海報.pdf
   python pdf_to_pptx.py 海報.pdf -o 輸出.pptx --pages 1-3
   python pdf_to_pptx.py 海報.pdf --font "Microsoft JhengHei"      # 全部改用指定字型
+  python pdf_to_pptx.py 海報.pdf --mode text                       # 背景轉成一張圖，只有文字可編輯
 """
 from __future__ import annotations
 
@@ -761,128 +762,147 @@ def image_bytes_with_clip(doc, xref, bbox, clip_geom):
 def convert_page(doc, page, slide, fonts: FontResolver, S, ox, oy, opts, warnings):
     pr = tuple(page.rect)
     items: list[tuple[int, int, object]] = []  # (seqno, 次序, callable)
+    text_mode = opts.mode == "text"
 
-    # ---- 向量圖形與裁切
-    drawings = page.get_drawings(extended=True)
-    stack: list = []
-    last_seq = -1
-    snapshots: dict[int, list] = {}  # last_seq -> 最深的裁切堆疊（給圖片用）
-    page_box = box(*pr)
-    for dr in drawings:
-        t = dr["type"]
-        if t == "clip":
+    if text_mode:
+        tmp = fitz.open()
+        tmp.insert_pdf(doc, from_page=page.number, to_page=page.number)
+        tp = tmp[0]
+        for b in tp.get_text("dict")["blocks"]:
+            if b["type"] == 0:
+                tp.add_redact_annot(b["bbox"])
+        try:
+            tp.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE,
+                                graphics=getattr(fitz, "PDF_REDACT_LINE_ART_NONE", 0),
+                                text=getattr(fitz, "PDF_REDACT_TEXT_REMOVE", 0))
+        except TypeError:
+            tp.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE)
+        png = tp.get_pixmap(dpi=opts.dpi).tobytes("png")
+        pic = slide.shapes.add_picture(io.BytesIO(png), Emu(int(ox)), Emu(int(oy)),
+                                       Emu(int(page.rect.width * S)), Emu(int(page.rect.height * S)))
+        name_shape(pic, "背景")
+    else:
+        # ---- 向量圖形與裁切
+        drawings = page.get_drawings(extended=True)
+        stack: list = []
+        last_seq = -1
+        snapshots: dict[int, list] = {}  # last_seq -> 最深的裁切堆疊（給圖片用）
+        page_box = box(*pr)
+        for dr in drawings:
+            t = dr["type"]
+            if t == "clip":
+                lvl = dr.get("level", 0)
+                g = contours_to_geom(path_to_contours(dr.get("items", [])), dr.get("even_odd", False))
+                stack = stack[:lvl] + [g]
+                prev = snapshots.get(last_seq)
+                if prev is None or len(stack) >= len(prev):
+                    snapshots[last_seq] = list(stack)
+                continue
+            if t == "group":
+                continue
+            seq = dr.get("seqno", last_seq + 1)
+            last_seq = seq
             lvl = dr.get("level", 0)
-            g = contours_to_geom(path_to_contours(dr.get("items", [])), dr.get("even_odd", False))
-            stack = stack[:lvl] + [g]
-            prev = snapshots.get(last_seq)
-            if prev is None or len(stack) >= len(prev):
-                snapshots[last_seq] = list(stack)
-            continue
-        if t == "group":
-            continue
-        seq = dr.get("seqno", last_seq + 1)
-        last_seq = seq
-        lvl = dr.get("level", 0)
-        active = [g for g in stack[:lvl] if g is not None]
-        fill = to_rgb(dr.get("fill")) if "f" in t else None
-        fop = dr.get("fill_opacity", 1.0) if fill is not None else None
-        stroke = to_rgb(dr.get("color")) if "s" in t else None
-        sop = dr.get("stroke_opacity", 1.0) if stroke is not None else None
-        if fill is not None and (fop or 0) <= 0.001:
-            fill = None
-        if stroke is not None and (sop or 0) <= 0.001:
-            stroke = None
-        if fill is None and stroke is None:
-            continue
-        contours = path_to_contours(dr["items"])
-        if not contours:
-            continue
-        name = str(seq)
-        if fill is not None:
-            g = contours_to_geom(contours, dr.get("even_odd", False))
-            if g is None:
+            active = [g for g in stack[:lvl] if g is not None]
+            fill = to_rgb(dr.get("fill")) if "f" in t else None
+            fop = dr.get("fill_opacity", 1.0) if fill is not None else None
+            stroke = to_rgb(dr.get("color")) if "s" in t else None
+            sop = dr.get("stroke_opacity", 1.0) if stroke is not None else None
+            if fill is not None and (fop or 0) <= 0.001:
+                fill = None
+            if stroke is not None and (sop or 0) <= 0.001:
+                stroke = None
+            if fill is None and stroke is None:
                 continue
-            g_ext = g
-            for c in active:
-                if _is_rect(c):  # 矩形裁切：只取頁內效果，形狀可延伸到頁外
-                    g = g.intersection(page_neutral(c, pr))
-                else:
-                    g = g.intersection(c)
-                g_ext = g_ext.intersection(page_neutral(c, pr))
-            if g.is_empty or g.area < 0.05:
+            contours = path_to_contours(dr["items"])
+            if not contours:
                 continue
-            if not g.intersects(page_box):
-                continue
-            if isinstance(g, MultiPolygon) is False and not isinstance(g, Polygon):
-                g = unary_union([p for p in getattr(g, "geoms", []) if isinstance(p, (Polygon, MultiPolygon))])
-                if g.is_empty:
+            name = str(seq)
+            if fill is not None:
+                g = contours_to_geom(contours, dr.get("even_odd", False))
+                if g is None:
                     continue
-            lw = dr.get("width") if stroke is not None else None
-            items.append((seq, 0, lambda g=g, ge=g_ext, fill=fill, fop=fop, stroke=stroke, lw=lw, sop=sop, name=name:
-                          add_geom_shape(slide, g, fill, fop, stroke, lw, sop, S, ox, oy, name, pr, ge)))
-        else:
-            closed = bool(dr.get("closePath")) or (len(contours) == 1 and len(contours[0]) > 2 and
-                                                   math.dist(contours[0][0], contours[0][-1]) < 0.01)
-            if closed and len(contours) == 1:
-                g = contours_to_geom(contours, False)
-                if g is not None and recognize(g):
-                    items.append((seq, 0, lambda g=g, stroke=stroke, w=dr.get("width") or 1, sop=sop, name=name:
-                                  add_geom_shape(slide, g, None, None, stroke, w, sop, S, ox, oy, name)))
+                g_ext = g
+                for c in active:
+                    if _is_rect(c):  # 矩形裁切：只取頁內效果，形狀可延伸到頁外
+                        g = g.intersection(page_neutral(c, pr))
+                    else:
+                        g = g.intersection(c)
+                    g_ext = g_ext.intersection(page_neutral(c, pr))
+                if g.is_empty or g.area < 0.05:
                     continue
-            items.append((seq, 0, lambda c=contours, cl=closed, stroke=stroke, w=dr.get("width") or 1, sop=sop, name=name:
-                          add_stroke_path(slide, c, cl, stroke, w, sop, S, ox, oy, name)))
+                if not g.intersects(page_box):
+                    continue
+                if isinstance(g, MultiPolygon) is False and not isinstance(g, Polygon):
+                    g = unary_union([p for p in getattr(g, "geoms", []) if isinstance(p, (Polygon, MultiPolygon))])
+                    if g.is_empty:
+                        continue
+                lw = dr.get("width") if stroke is not None else None
+                items.append((seq, 0, lambda g=g, ge=g_ext, fill=fill, fop=fop, stroke=stroke, lw=lw, sop=sop, name=name:
+                              add_geom_shape(slide, g, fill, fop, stroke, lw, sop, S, ox, oy, name, pr, ge)))
+            else:
+                closed = bool(dr.get("closePath")) or (len(contours) == 1 and len(contours[0]) > 2 and
+                                                       math.dist(contours[0][0], contours[0][-1]) < 0.01)
+                if closed and len(contours) == 1:
+                    g = contours_to_geom(contours, False)
+                    if g is not None and recognize(g):
+                        items.append((seq, 0, lambda g=g, stroke=stroke, w=dr.get("width") or 1, sop=sop, name=name:
+                                      add_geom_shape(slide, g, None, None, stroke, w, sop, S, ox, oy, name)))
+                        continue
+                items.append((seq, 0, lambda c=contours, cl=closed, stroke=stroke, w=dr.get("width") or 1, sop=sop, name=name:
+                              add_stroke_path(slide, c, cl, stroke, w, sop, S, ox, oy, name)))
 
-    # ---- 圖片
-    log = page.get_bboxlog()
-    img_seqs = [i for i, (kind, _) in enumerate(log) if kind == "fill-image"]
-    infos = page.get_image_info(xrefs=True)
-    for n, info in enumerate(infos):
-        xref = info.get("xref", 0)
-        bb = info["bbox"]
-        seq = img_seqs[n] if n < len(img_seqs) else 10**6 + n
-        if not xref:
-            warnings.append(f"第 {page.number + 1} 頁有內嵌圖片無法取出，略過")
-            continue
-        tr = info.get("transform", (1, 0, 0, 1, 0, 0))
-        if abs(tr[1]) > 1e-3 or abs(tr[2]) > 1e-3:
-            warnings.append(f"第 {page.number + 1} 頁有旋轉的圖片，已放成未旋轉")
-        prior = [s for s in snapshots if s < seq]
-        clip = None
-        if prior:
-            st = [g for g in snapshots[max(prior)] if g is not None]
-            for c in st:
-                c = page_neutral(c, pr)
-                clip = c if clip is None else clip.intersection(c)
-            if clip is not None:
-                full = box(*bb)
-                vis = full.intersection(clip)
-                if vis.is_empty or vis.area / full.area > 0.995:
-                    clip = None
-                else:
-                    clip = vis
-        flip_h, flip_v = tr[0] < 0, tr[3] < 0
+        # ---- 圖片
+        log = page.get_bboxlog()
+        img_seqs = [i for i, (kind, _) in enumerate(log) if kind == "fill-image"]
+        infos = page.get_image_info(xrefs=True)
+        for n, info in enumerate(infos):
+            xref = info.get("xref", 0)
+            bb = info["bbox"]
+            seq = img_seqs[n] if n < len(img_seqs) else 10**6 + n
+            if not xref:
+                warnings.append(f"第 {page.number + 1} 頁有內嵌圖片無法取出，略過")
+                continue
+            tr = info.get("transform", (1, 0, 0, 1, 0, 0))
+            if abs(tr[1]) > 1e-3 or abs(tr[2]) > 1e-3:
+                warnings.append(f"第 {page.number + 1} 頁有旋轉的圖片，已放成未旋轉")
+            prior = [s for s in snapshots if s < seq]
+            clip = None
+            if prior:
+                st = [g for g in snapshots[max(prior)] if g is not None]
+                for c in st:
+                    c = page_neutral(c, pr)
+                    clip = c if clip is None else clip.intersection(c)
+                if clip is not None:
+                    full = box(*bb)
+                    vis = full.intersection(clip)
+                    if vis.is_empty or vis.area / full.area > 0.995:
+                        clip = None
+                    else:
+                        clip = vis
+            flip_h, flip_v = tr[0] < 0, tr[3] < 0
 
-        def add_img(xref=xref, bb=bb, clip=clip, fh=flip_h, fv=flip_v, n=n):
-            data, _ = image_bytes_with_clip(doc, xref, bb, clip)
-            if fh or fv:
-                im = Image.open(io.BytesIO(data))
-                if fh:
-                    im = im.transpose(Image.FLIP_LEFT_RIGHT)
-                if fv:
-                    im = im.transpose(Image.FLIP_TOP_BOTTOM)
-                b = io.BytesIO()
-                im.save(b, "PNG")
-                data = b.getvalue()
-            pic = slide.shapes.add_picture(io.BytesIO(data), Emu(int(ox + bb[0] * S)), Emu(int(oy + bb[1] * S)),
-                                           Emu(int((bb[2] - bb[0]) * S)), Emu(int((bb[3] - bb[1]) * S)))
-            name_shape(pic, f"圖片 {n + 1}")
-        items.append((seq, 1, add_img))
+            def add_img(xref=xref, bb=bb, clip=clip, fh=flip_h, fv=flip_v, n=n):
+                data, _ = image_bytes_with_clip(doc, xref, bb, clip)
+                if fh or fv:
+                    im = Image.open(io.BytesIO(data))
+                    if fh:
+                        im = im.transpose(Image.FLIP_LEFT_RIGHT)
+                    if fv:
+                        im = im.transpose(Image.FLIP_TOP_BOTTOM)
+                    b = io.BytesIO()
+                    im.save(b, "PNG")
+                    data = b.getvalue()
+                pic = slide.shapes.add_picture(io.BytesIO(data), Emu(int(ox + bb[0] * S)), Emu(int(oy + bb[1] * S)),
+                                               Emu(int((bb[2] - bb[0]) * S)), Emu(int((bb[3] - bb[1]) * S)))
+                name_shape(pic, f"圖片 {n + 1}")
+            items.append((seq, 1, add_img))
 
     # ---- 文字
     lines = extract_lines(page)
     for blk in group_blocks(lines):
         seq = min(l.seq for l in blk.lines)
-        items.append((seq, 2,
+        items.append((seq if not text_mode else 10**7 + seq, 2,
                       lambda blk=blk: add_text_block(slide, blk, fonts.resolve, S, ox, oy)))
 
     items.sort(key=lambda t: (t[0], t[1]))
@@ -912,12 +932,15 @@ def main(argv=None):
     ap.add_argument("pdf", help="輸入的 PDF 檔")
     ap.add_argument("-o", "--output", help="輸出 .pptx（預設：同資料夾、檔名加 _可編輯）")
     ap.add_argument("--pages", help="要轉的頁數，例如 1-3,5（預設全部）")
+    ap.add_argument("--mode", choices=["full", "text"], default="full",
+                    help="full：形狀、圖片、文字全部可編輯（預設）；text：背景轉成圖片，只有文字可編輯")
     ap.add_argument("--font", help="所有文字強制使用這個字型")
     ap.add_argument("--map", action="append", default=[], metavar="原字型=新字型",
                     help="指定字型替換，可重複，例如 --map \"Noto Sans TC=微軟正黑體\"")
     ap.add_argument("--cjk-fallback", default="Microsoft JhengHei",
                     help="中日韓文字的備用字型（原字型沒安裝時使用，預設 Microsoft JhengHei）")
     ap.add_argument("--latin-fallback", default="Arial", help="英文字的備用字型（預設 Arial）")
+    ap.add_argument("--dpi", type=int, default=200, help="text 模式背景圖解析度（預設 200）")
     a = ap.parse_args(argv)
 
     if not os.path.isfile(a.pdf):
