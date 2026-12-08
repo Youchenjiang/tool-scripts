@@ -130,13 +130,39 @@ function Install-ViaWingetOrUrl {
     return $false
 }
 
+# Pick the Windows installer among a release's assets without relying on exact file
+# names, which upstream projects keep changing: an .exe/.msi that is not a debug,
+# portable, source or updater build, not for the other CPU architecture, preferring
+# "setup"/"installer" names and an explicit match for this architecture.
+function Select-WindowsInstallerAsset([object[]]$Assets) {
+    $isArm = $env:PROCESSOR_ARCHITECTURE -eq 'ARM64'
+    $mine  = if ($isArm) { '(?i)arm64|aarch64' } else { '(?i)x64|amd64|x86[_-]64|win64|64bit' }
+    $other = if ($isArm) { '(?i)x64|amd64|x86[_-]64|win64' } else { '(?i)arm64|aarch64|arm32' }
+    $best = $null
+    $bestScore = 0
+    foreach ($a in $Assets) {
+        $n = [string]$a.name
+        if ($n -notmatch '(?i)\.(exe|msi)$') { continue }
+        if ($n -match '(?i)debug|symbol|portable|src|source|update|patch') { continue }
+        if ($n -match $other -and $n -notmatch $mine) { continue }
+        $score = 1
+        if ($n -match '(?i)setup|install') { $score += 4 }
+        if ($n -match $mine) { $score += 2 }
+        if ($n -match '(?i)\.msi$') { $score += 1 }
+        if ($score -gt $bestScore) { $best = $a; $bestScore = $score }
+    }
+    return $best
+}
+
 function Install-GitHubLatestAsset {
     param(
         [string]$DisplayName,
         [string]$Repo,
         # Ordered preferences: the first pattern that matches an asset wins.
         [string[]]$AssetPattern,
-        [string]$DestDir = ""
+        [string]$DestDir = "",
+        # When no pattern matches, fall back to Select-WindowsInstallerAsset.
+        [switch]$AutoInstaller
     )
 
     Write-TuiStep "正在查詢 $Repo 最新版本 ($DisplayName)..."
@@ -147,6 +173,10 @@ function Install-GitHubLatestAsset {
         foreach ($pattern in $AssetPattern) {
             $asset = $release.assets | Where-Object { $_.name -like $pattern } | Select-Object -First 1
             if ($asset) { break }
+        }
+        if (-not $asset -and $AutoInstaller) {
+            $asset = Select-WindowsInstallerAsset @($release.assets)
+            if ($asset) { Write-TuiInfo "檔名格式已變更，自動選用安裝檔：$($asset.name)" }
         }
         if (-not $asset) {
             Write-TuiErr "找不到符合 $($AssetPattern -join ' / ') 的資產（$($release.tag_name)）。"
