@@ -2287,6 +2287,9 @@ def _match_font(target, text, bold, cjk):
         if not bold and (fbold or heavy or "semibold" in fam.lower()):
             continue
         sc = _shape_score(target, text, path, idx)
+        if heavy:
+            # 粗體和特粗只差一點點時選粗體：特粗字型較少人裝，同一段的各行也才不會一行粗一行特粗
+            sc -= 0.06
         if best is None or sc > best[0]:
             best = (sc, fam, fbold)
     if best is None or best[0] < 0.2:
