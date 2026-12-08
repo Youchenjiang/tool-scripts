@@ -664,16 +664,31 @@ function Set-SunshineFirewallAndNetwork {
     }
 }
 
+# Full setup only installs what is missing; updating installed components is the
+# job of the "version update" menu item.
+function Invoke-IfMissing([bool]$Installed, [string]$Name, [scriptblock]$Install) {
+    if ($Installed) {
+        Write-TuiInfo "$Name 已安裝，略過（需要更新請用「版本更新」）。"
+    } else {
+        & $Install
+    }
+}
+
 function Invoke-HostFullSetup {
     Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $true
     Write-TuiStep "開始被控端 (Host) 完整配置：Tailscale + Sunshine + 虛擬螢幕 + MultiMonitorTool"
-    Install-Tailscale
-    Install-Sunshine
-    Install-MultiMonitorTool
-    if (Read-TuiConfirm -Prompt "是否一併安裝 Virtual Display Driver (連線自動關實體螢幕防窺用)？" -Default $true) {
+    $st = Get-RemoteComponentStates
+    Invoke-IfMissing $st.TailscaleOk "Tailscale" { Install-Tailscale }
+    Invoke-IfMissing $st.SunshineOk "Sunshine" { Install-Sunshine }
+    Invoke-IfMissing $st.MmToolOk "MultiMonitorTool" { Install-MultiMonitorTool }
+    if ($st.VddPkgOk -or $st.VddOk) {
+        Write-TuiInfo "Virtual Display Driver 已安裝，略過。"
+    } elseif (Read-TuiConfirm -Prompt "是否一併安裝 Virtual Display Driver (連線自動關實體螢幕防窺用)？" -Default $true) {
         Install-VirtualDisplayDriver
     }
-    if (Read-TuiConfirm -Prompt "是否一併安裝 Ditto (支援跨 Tailscale 自動同步 Ctrl+C / Ctrl+V)？" -Default $true) {
+    if ($st.DittoOk) {
+        Write-TuiInfo "Ditto 已安裝，略過。"
+    } elseif (Read-TuiConfirm -Prompt "是否一併安裝 Ditto (支援跨 Tailscale 自動同步 Ctrl+C / Ctrl+V)？" -Default $true) {
         Install-Ditto
     }
     Set-SunshineFirewallAndNetwork
@@ -683,12 +698,17 @@ function Invoke-HostFullSetup {
 function Invoke-ClientFullSetup {
     Confirm-InstallLocations -IncludeAppBase $true -IncludeToolsDir $false
     Write-TuiStep "開始主控端 (Client) 完整配置：Tailscale + Moonlight"
-    Install-Tailscale
-    Install-Moonlight
-    if (Read-TuiConfirm -Prompt "是否一併安裝 Ditto (支援跨 Tailscale 自動同步 Ctrl+C / Ctrl+V)？" -Default $true) {
+    $st = Get-RemoteComponentStates
+    Invoke-IfMissing $st.TailscaleOk "Tailscale" { Install-Tailscale }
+    Invoke-IfMissing $st.MoonlightOk "Moonlight" { Install-Moonlight }
+    if ($st.DittoOk) {
+        Write-TuiInfo "Ditto 已安裝，略過。"
+    } elseif (Read-TuiConfirm -Prompt "是否一併安裝 Ditto (支援跨 Tailscale 自動同步 Ctrl+C / Ctrl+V)？" -Default $true) {
         Install-Ditto
     }
-    if (Read-TuiConfirm -Prompt "是否一併安裝 LocalSend (跨設備手動傳檔/傳字用)？" -Default $false) {
+    if ($st.LocalSendOk) {
+        Write-TuiInfo "LocalSend 已安裝，略過。"
+    } elseif (Read-TuiConfirm -Prompt "是否一併安裝 LocalSend (跨設備手動傳檔/傳字用)？" -Default $false) {
         Install-LocalSend
     }
     Write-TuiInfo "主控端組件部署完成！登入同一個 Tailscale 帳號後，在 Moonlight 輸入被控端 100.x.y.z 即可配對。"
