@@ -450,6 +450,41 @@ function Remove-MultiMonitorTool {
     Write-TuiInfo "已自使用者 PATH 移除 $global:ToolsDir"
 }
 
+# Runs a native executable with a hard time limit. A tool that hangs
+# (blocked by antivirus, waiting on a service) must not freeze the menu.
+function Invoke-NativeWithTimeout {
+    param(
+        [Parameter(Mandatory)][string]$FilePath,
+        [string]$Arguments = "",
+        [int]$TimeoutMs = 5000
+    )
+    $result = [pscustomobject]@{ TimedOut = $false; ExitCode = $null; Output = "" }
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $FilePath
+    $psi.Arguments = $Arguments
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $p = $null
+    try {
+        $p = [System.Diagnostics.Process]::Start($psi)
+        $outTask = $p.StandardOutput.ReadToEndAsync()
+        $null = $p.StandardError.ReadToEndAsync()
+        if (-not $p.WaitForExit($TimeoutMs)) {
+            try { $p.Kill() } catch { }
+            $result.TimedOut = $true
+            return $result
+        }
+        $result.ExitCode = $p.ExitCode
+        if ($outTask.Wait(1000)) { $result.Output = $outTask.Result }
+    } catch {
+    } finally {
+        if ($p) { $p.Dispose() }
+    }
+    return $result
+}
+
 function Get-RemoteComponentStates {
     $act = "掃描核心狀態"
     Write-Progress -Activity $act -Status "讀取已安裝程式清單" -PercentComplete 0
@@ -903,8 +938,8 @@ function Get-FriendlyMonitorList {
     if (Test-Path $mmExe) {
         $tmpCsv = Join-Path $env:TEMP "ts_monitors_$PID.csv"
         try {
-            & $mmExe /scomma $tmpCsv
-            Start-Sleep -Milliseconds 300
+            $mmRun = Invoke-NativeWithTimeout -FilePath $mmExe -Arguments "/scomma `"$tmpCsv`"" -TimeoutMs 5000
+            if ($mmRun.TimedOut) { Write-TuiWarn "MultiMonitorTool 查詢逾時，改用系統螢幕資訊" }
             if (Test-Path $tmpCsv) {
                 $rows = Import-Csv $tmpCsv -Encoding Default
                 foreach ($r in $rows) {
