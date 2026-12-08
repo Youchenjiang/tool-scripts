@@ -10,6 +10,7 @@ PDF to PPTX (PDF 轉可編輯 PowerPoint)
 用法：
   python pdf_to_pptx.py 海報.pdf
   python pdf_to_pptx.py 海報.pdf -o 輸出.pptx --pages 1-3
+  python pdf_to_pptx.py 海報.pdf --font "Microsoft JhengHei"      # 全部改用指定字型
 """
 from __future__ import annotations
 
@@ -84,6 +85,12 @@ def is_bad_char(c: str) -> bool:
     return o == 0xFFFD or 0xE000 <= o <= 0xF8FF or (o < 32 and c not in "\t")
 
 # ---------------------------------------------------------------- 字型
+def is_cjk(c: str) -> bool:
+    o = ord(c)
+    return (0x2E80 <= o <= 0x9FFF or 0xAC00 <= o <= 0xD7AF or 0xF900 <= o <= 0xFAFF
+            or 0xFF00 <= o <= 0xFFEF or 0x20000 <= o <= 0x3FFFF)
+
+
 def family_from_psname(ps: str) -> tuple[str, bool, bool]:
     """'AAAAAA+NotoSansTC-Bold' -> ('Noto Sans TC', bold, italic)"""
     name = ps.split("+", 1)[-1]
@@ -100,6 +107,64 @@ def family_from_psname(ps: str) -> tuple[str, bool, bool]:
         base = m.group(1) + m.group(2).upper()
     fam = re.sub(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", base).strip()
     return fam or name, bold, italic
+
+
+def installed_font_families() -> set[str] | None:
+    """Windows：從登錄檔讀已安裝字型名稱。其他系統回傳 None（不檢查）。"""
+    if os.name != "nt":
+        return None
+    try:
+        import winreg
+    except ImportError:
+        return None
+    names: set[str] = set()
+    key_path = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts"
+    for root in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        try:
+            with winreg.OpenKey(root, key_path) as k:
+                i = 0
+                while True:
+                    try:
+                        n, _, _ = winreg.EnumValue(k, i)
+                    except OSError:
+                        break
+                    i += 1
+                    n = re.sub(r"\s*\((TrueType|OpenType|All res)\)\s*$", "", n)
+                    for part in n.split("&"):
+                        names.add(part.strip().lower())
+        except OSError:
+            pass
+    return names
+
+
+class FontResolver:
+    def __init__(self, force: str | None, cjk_fallback: str, latin_fallback: str,
+                 mapping: dict[str, str]):
+        self.force = force
+        self.cjk_fallback = cjk_fallback
+        self.latin_fallback = latin_fallback
+        self.mapping = {k.lower(): v for k, v in mapping.items()}
+        self.installed = installed_font_families()
+        self.report: dict[str, str] = {}
+
+    def _is_installed(self, fam: str) -> bool:
+        if self.installed is None:
+            return True
+        f = fam.lower()
+        return any(n == f or n.startswith(f + " ") for n in self.installed)
+
+    def resolve(self, fam: str, text: str) -> str:
+        if self.force:
+            out = self.force
+        elif fam.lower() in self.mapping:
+            out = self.mapping[fam.lower()]
+        elif self._is_installed(fam):
+            out = fam
+        else:
+            out = self.cjk_fallback if any(is_cjk(c) for c in text) else self.latin_fallback
+        if out != fam:
+            self.report.setdefault(fam, out)
+        return out
 
 
 # ---------------------------------------------------------------- 顏色 / XML 小工具
@@ -378,7 +443,7 @@ def add_text_block(slide, blk: Block, resolve_font, S, ox, oy):
 
 
 # ---------------------------------------------------------------- 主流程
-def convert_page(doc, page, slide, resolve_font, S, ox, oy, opts, warnings):
+def convert_page(doc, page, slide, fonts: FontResolver, S, ox, oy, opts, warnings):
     items: list[tuple[int, int, object]] = []  # (seqno, 次序, callable)
 
     # ---- 文字
@@ -386,7 +451,7 @@ def convert_page(doc, page, slide, resolve_font, S, ox, oy, opts, warnings):
     for blk in group_blocks(lines):
         seq = min(l.seq for l in blk.lines)
         items.append((seq, 2,
-                      lambda blk=blk: add_text_block(slide, blk, resolve_font, S, ox, oy)))
+                      lambda blk=blk: add_text_block(slide, blk, fonts.resolve, S, ox, oy)))
 
     items.sort(key=lambda t: (t[0], t[1]))
     for _, _, fn in items:
@@ -415,6 +480,12 @@ def main(argv=None):
     ap.add_argument("pdf", help="輸入的 PDF 檔")
     ap.add_argument("-o", "--output", help="輸出 .pptx（預設：同資料夾、檔名加 _可編輯）")
     ap.add_argument("--pages", help="要轉的頁數，例如 1-3,5（預設全部）")
+    ap.add_argument("--font", help="所有文字強制使用這個字型")
+    ap.add_argument("--map", action="append", default=[], metavar="原字型=新字型",
+                    help="指定字型替換，可重複，例如 --map \"Noto Sans TC=微軟正黑體\"")
+    ap.add_argument("--cjk-fallback", default="Microsoft JhengHei",
+                    help="中日韓文字的備用字型（原字型沒安裝時使用，預設 Microsoft JhengHei）")
+    ap.add_argument("--latin-fallback", default="Arial", help="英文字的備用字型（預設 Arial）")
     a = ap.parse_args(argv)
 
     if not os.path.isfile(a.pdf):
@@ -427,8 +498,12 @@ def main(argv=None):
         sys.exit("沒有要轉換的頁面。")
     out = a.output or os.path.splitext(a.pdf)[0] + "_可編輯.pptx"
 
-    def fonts(fam, text):  # 先沿用 PDF 裡的字型名稱
-        return fam
+    mapping = {}
+    for m in a.map:
+        if "=" in m:
+            k, v = m.split("=", 1)
+            mapping[k.strip()] = v.strip()
+    fonts = FontResolver(a.font, a.cjk_fallback, a.latin_fallback, mapping)
 
     first = doc[pages[0]].rect
     S = EMU_PER_PT
@@ -452,6 +527,10 @@ def main(argv=None):
 
     prs.save(out)
     print(f"已輸出：{out}")
+    if fonts.report:
+        print("字型替換（原字型電腦上沒有，或你指定了替換）：")
+        for k, v in fonts.report.items():
+            print(f"  {k} → {v}")
     for w in dict.fromkeys(warnings):
         print("注意：" + w)
 
