@@ -63,16 +63,33 @@ function Find-RemoteComponent {
         [string]$ExeName,
         [string]$RegistryDisplayPattern,
         [string[]]$DirNamePatterns,
-        [object[]]$UninstallEntries = $null
+        [object[]]$UninstallEntries = $null,
+        # Start menu shortcut map from Get-StartMenuExeMap; read once per status scan.
+        [hashtable]$StartMenuMap = $null
     )
 
     $cmd = Get-Command $ExeName -ErrorAction SilentlyContinue
     if ($cmd) { return $cmd.Source }
 
+    # Look the executable up from what the system recorded at install time, which
+    # works wherever it was installed: the App Paths registration, then the Start
+    # menu shortcut its installer created.
+    $found = Find-ExeFromAppPaths -ExeName $ExeName
+    if (-not $found) {
+        $map = if ($null -ne $StartMenuMap) { $StartMenuMap } else { Get-StartMenuExeMap }
+        $found = $map[$ExeName.ToLowerInvariant()]
+    }
+    if ($found) {
+        Set-SavedAppPath -AppName $AppKey -Path (Split-Path -Parent $found) | Out-Null
+        return $found
+    }
+
     # The tool installs Sunshine / Moonlight / Ditto / LocalSend into the configured
-    # application and tools directories (winget --location), which the generic scan
-    # below does not cover when they are custom paths such as Program Files (x86)\My App.
-    foreach ($base in @($global:AppBaseDir, $global:ToolsDir)) {
+    # application and tools directories (winget --location); check those and their
+    # parent folders, since an earlier run may have used a different directory.
+    $bases = @($global:AppBaseDir, $global:ToolsDir) | Where-Object { $_ }
+    $bases += @($bases | ForEach-Object { Split-Path -Parent $_ } | Where-Object { $_ })
+    foreach ($base in @($bases | Select-Object -Unique)) {
         if (-not $base -or -not (Test-Path $base)) { continue }
         if (Test-Path (Join-Path $base $ExeName)) { return (Join-Path $base $ExeName) }
         foreach ($pattern in $DirNamePatterns) {
@@ -438,17 +455,18 @@ function Get-RemoteComponentStates {
     Write-Progress -Activity $act -Status "讀取已安裝程式清單" -PercentComplete 0
     # The Uninstall registry is read once here instead of once per component.
     $uninst = @(Get-UninstallEntries)
+    $startMenu = Get-StartMenuExeMap
     Write-Progress -Activity $act -Status "Tailscale" -PercentComplete 15
-    $tsExe = Find-RemoteComponent -AppKey "Tailscale" -ExeName "tailscale.exe" -RegistryDisplayPattern "*Tailscale*" -DirNamePatterns @("*Tailscale*") -UninstallEntries $uninst
+    $tsExe = Find-RemoteComponent -AppKey "Tailscale" -ExeName "tailscale.exe" -RegistryDisplayPattern "*Tailscale*" -DirNamePatterns @("*Tailscale*") -UninstallEntries $uninst -StartMenuMap $startMenu
     $tsIp = ""
     if ($tsExe) {
         try { $tsIp = ((& $tsExe ip -4 2>$null) | Select-Object -First 1) } catch { }
     }
     Write-Progress -Activity $act -Status "Sunshine" -PercentComplete 30
-    $sunshineExe = Find-RemoteComponent -AppKey "Sunshine" -ExeName "sunshine.exe" -RegistryDisplayPattern "*Sunshine*" -DirNamePatterns @("*Sunshine*") -UninstallEntries $uninst
+    $sunshineExe = Find-RemoteComponent -AppKey "Sunshine" -ExeName "sunshine.exe" -RegistryDisplayPattern "*Sunshine*" -DirNamePatterns @("*Sunshine*") -UninstallEntries $uninst -StartMenuMap $startMenu
     $sunshineSvc = Get-Service "SunshineService" -ErrorAction SilentlyContinue
     Write-Progress -Activity $act -Status "Moonlight" -PercentComplete 45
-    $moonlightExe = Find-RemoteComponent -AppKey "Moonlight" -ExeName "Moonlight.exe" -RegistryDisplayPattern "*Moonlight*" -DirNamePatterns @("*Moonlight*") -UninstallEntries $uninst
+    $moonlightExe = Find-RemoteComponent -AppKey "Moonlight" -ExeName "Moonlight.exe" -RegistryDisplayPattern "*Moonlight*" -DirNamePatterns @("*Moonlight*") -UninstallEntries $uninst -StartMenuMap $startMenu
     $mmTool = Test-Path (Join-Path $global:ToolsDir "MultiMonitorTool.exe")
 
     Write-Progress -Activity $act -Status "Virtual Display Driver" -PercentComplete 55
@@ -456,9 +474,9 @@ function Get-RemoteComponentStates {
     $vddDriverOk = [bool](Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { ($_.Name -match "MttVDD|IddSample|Virtual Display Driver") -and ($_.Name -notmatch "GameViewer") })
 
     Write-Progress -Activity $act -Status "LocalSend" -PercentComplete 70
-    $localSend = Find-RemoteComponent -AppKey "LocalSend" -ExeName "localsend_app.exe" -RegistryDisplayPattern "*LocalSend*" -DirNamePatterns @("*LocalSend*") -UninstallEntries $uninst
+    $localSend = Find-RemoteComponent -AppKey "LocalSend" -ExeName "localsend_app.exe" -RegistryDisplayPattern "*LocalSend*" -DirNamePatterns @("*LocalSend*") -UninstallEntries $uninst -StartMenuMap $startMenu
     Write-Progress -Activity $act -Status "Ditto" -PercentComplete 85
-    $dittoExe = Find-RemoteComponent -AppKey "Ditto" -ExeName "Ditto.exe" -RegistryDisplayPattern "*Ditto*" -DirNamePatterns @("*Ditto*") -UninstallEntries $uninst
+    $dittoExe = Find-RemoteComponent -AppKey "Ditto" -ExeName "Ditto.exe" -RegistryDisplayPattern "*Ditto*" -DirNamePatterns @("*Ditto*") -UninstallEntries $uninst -StartMenuMap $startMenu
     $dittoRunning = [bool](Get-Process "Ditto" -ErrorAction SilentlyContinue)
 
     $privacyOk = $false
