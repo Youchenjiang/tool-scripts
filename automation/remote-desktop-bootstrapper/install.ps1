@@ -91,6 +91,9 @@ function Install-ViaWingetOrUrl {
     )
 
     $winget = Get-Command "winget.exe" -ErrorAction SilentlyContinue
+    if (-not $winget -and $WingetId) {
+        Write-TuiWarn "找不到 winget，無法透過 winget 安裝 $DisplayName（可從 Microsoft Store 安裝「應用程式安裝程式」取得 winget）。"
+    }
     if ($winget -and $WingetId) {
         Write-TuiStep "正在透過 winget 安裝 $DisplayName ($WingetId)..."
         $wingetArgs = @("install", "--id", $WingetId, "-e", "--accept-source-agreements", "--accept-package-agreements")
