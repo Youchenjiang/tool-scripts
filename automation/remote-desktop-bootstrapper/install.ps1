@@ -504,12 +504,12 @@ function Invoke-NativeWithTimeout {
 
 function Get-RemoteComponentStates {
     $act = "掃描核心狀態"
-    Write-Progress -Activity $act -Status "讀取已安裝程式清單" -PercentComplete 0
+    Write-TuiScanStatus -Activity $act -Status "讀取已安裝程式清單"
     # The Uninstall registry is read once here instead of once per component.
     $uninst = @(Get-UninstallEntries)
-    Write-Progress -Activity $act -Status "讀取開始功能表捷徑" -PercentComplete 8
+    Write-TuiScanStatus -Activity $act -Status "讀取開始功能表捷徑"
     $startMenu = Get-StartMenuExeMap
-    Write-Progress -Activity $act -Status "Tailscale" -PercentComplete 15
+    Write-TuiScanStatus -Activity $act -Status "Tailscale"
     $tsExe = Find-RemoteComponent -AppKey "Tailscale" -ExeName "tailscale.exe" -RegistryDisplayPattern "*Tailscale*" -DirNamePatterns @("*Tailscale*") -UninstallEntries $uninst -StartMenuMap $startMenu
     $tsIp = ""
     if ($tsExe) {
@@ -519,22 +519,22 @@ function Get-RemoteComponentStates {
             if ($tsIp) { $tsIp = $tsIp.Trim() }
         }
     }
-    Write-Progress -Activity $act -Status "Sunshine" -PercentComplete 30
+    Write-TuiScanStatus -Activity $act -Status "Sunshine"
     $sunshineExe = Find-RemoteComponent -AppKey "Sunshine" -ExeName "sunshine.exe" -RegistryDisplayPattern "*Sunshine*" -DirNamePatterns @("*Sunshine*") -UninstallEntries $uninst -StartMenuMap $startMenu
     $sunshineSvc = Get-Service "SunshineService" -ErrorAction SilentlyContinue
-    Write-Progress -Activity $act -Status "Moonlight" -PercentComplete 45
+    Write-TuiScanStatus -Activity $act -Status "Moonlight"
     $moonlightExe = Find-RemoteComponent -AppKey "Moonlight" -ExeName "Moonlight.exe" -RegistryDisplayPattern "*Moonlight*" -DirNamePatterns @("*Moonlight*") -UninstallEntries $uninst -StartMenuMap $startMenu
     $mmTool = Test-Path (Join-Path $global:ToolsDir "MultiMonitorTool.exe")
 
-    Write-Progress -Activity $act -Status "Virtual Display Driver" -PercentComplete 55
+    Write-TuiScanStatus -Activity $act -Status "Virtual Display Driver"
     $vddPkgOk = [bool]($uninst | Where-Object { $_.DisplayName -like "*Virtual Display Driver*" })
     $vddAdapter = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { ($_.Name -match "MttVDD|IddSample|Virtual Display Driver") -and ($_.Name -notmatch "GameViewer") } | Select-Object -First 1
     $vddDriverOk = [bool]$vddAdapter
     $vddErrCode = if ($vddAdapter) { [int]$vddAdapter.ConfigManagerErrorCode } else { $null }
 
-    Write-Progress -Activity $act -Status "LocalSend" -PercentComplete 70
+    Write-TuiScanStatus -Activity $act -Status "LocalSend"
     $localSend = Find-RemoteComponent -AppKey "LocalSend" -ExeName "localsend_app.exe" -RegistryDisplayPattern "*LocalSend*" -DirNamePatterns @("*LocalSend*") -UninstallEntries $uninst -StartMenuMap $startMenu
-    Write-Progress -Activity $act -Status "Ditto" -PercentComplete 85
+    Write-TuiScanStatus -Activity $act -Status "Ditto"
     $dittoExe = Find-RemoteComponent -AppKey "Ditto" -ExeName "Ditto.exe" -RegistryDisplayPattern "*Ditto*" -DirNamePatterns @("*Ditto*") -UninstallEntries $uninst -StartMenuMap $startMenu
     $dittoRunning = [bool](Get-Process "Ditto" -ErrorAction SilentlyContinue)
 
@@ -554,7 +554,7 @@ function Get-RemoteComponentStates {
         }
     }
 
-    Write-Progress -Activity $act -Completed
+    Write-TuiScanStatus -Activity $act -Completed
     return @{
         TailscaleExe = $tsExe
         TailscaleIp  = $tsIp
@@ -1785,7 +1785,7 @@ function Invoke-DisplayAndPrivacyMenu {
     Invoke-TuiMenuLoop -Title "螢幕與防窺 (防窺模式 / 平板 3:2 / 右鍵熱鍵)" -SectionTitle "顯示器與防窺狀態" -ExitLabel "返回主選單" -PausePrompt "按 Enter 返回選單" -GetStatusItems {
         $st = Get-RemoteComponentStates
         $dact = "讀取顯示器狀態"
-        Write-Progress -Activity $dact -Status "查詢顯示器 (MultiMonitorTool)" -PercentComplete 0
+        Write-TuiScanStatus -Activity $dact -Status "查詢顯示器 (MultiMonitorTool)"
         $mons = @(Get-FriendlyMonitorList)
         $vCount = @($mons | Where-Object { $_.IsVirtual }).Count
         $pCount = @($mons | Where-Object { -not $_.IsVirtual }).Count
@@ -1798,7 +1798,7 @@ function Invoke-DisplayAndPrivacyMenu {
         } else { "無法取得" }
         $monColor = if ($vCount -ge 1 -and $pCount -eq 0) { "Yellow" } elseif ($mons.Count -gt 0) { "Green" } else { "Gray" }
 
-        Write-Progress -Activity $dact -Status "讀取 Sunshine apps.json" -PercentComplete 40
+        Write-TuiScanStatus -Activity $dact -Status "讀取 Sunshine apps.json"
         $tabletOk = $false
         if ($st.AppsJsonPath -and (Test-Path $st.AppsJsonPath)) {
             try {
@@ -1807,7 +1807,7 @@ function Invoke-DisplayAndPrivacyMenu {
             } catch { }
         }
 
-        Write-Progress -Activity $dact -Status "尋找 AutoHotkey" -PercentComplete 60
+        Write-TuiScanStatus -Activity $dact -Status "尋找 AutoHotkey"
         $ahkExe = Get-AutoHotkeyExe
         $ahkRule = "未設定"
         $ahkColor = "Gray"
@@ -1825,10 +1825,10 @@ function Invoke-DisplayAndPrivacyMenu {
             }
         }
 
-        Write-Progress -Activity $dact -Status "讀取虛擬螢幕縮放" -PercentComplete 85
+        Write-TuiScanStatus -Activity $dact -Status "讀取虛擬螢幕縮放"
         $curScale = Get-VddScaleSetting
         $scaleVal = if ($curScale) { "${curScale}%" } else { "未設定" }
-        Write-Progress -Activity $dact -Completed
+        Write-TuiScanStatus -Activity $dact -Completed
 
         @(
             @{ Label = "作用中螢幕";   Value = $monSummary; Color = $monColor },
