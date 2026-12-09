@@ -327,7 +327,24 @@ function Install-VirtualDisplayDriver {
     # Check if virtual display adapter is already loaded in Windows (exclude UU GameViewer)
     $activeVdd = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { ($_.Name -match "MttVDD|IddSample|Virtual Display Driver") -and ($_.Name -notmatch "GameViewer") }
     if ($activeVdd) {
-        Write-TuiInfo "虛擬螢幕驅動已在系統中啟用：$($activeVdd.Name)"
+        $vdd = @($activeVdd)[0]
+        $code = [int]$vdd.ConfigManagerErrorCode
+        if ($code -eq 0) {
+            Write-TuiInfo "虛擬螢幕驅動已在系統中啟用：$($vdd.Name)"
+            return
+        }
+        if ($code -eq 22) {
+            Write-TuiStep "虛擬螢幕驅動已安裝但被停用，正在啟用：$($vdd.Name)"
+            $enExit = Invoke-ElevatedProcess "pnputil.exe" "/enable-device `"$($vdd.PNPDeviceID)`""
+            if ($enExit -eq 0 -or $enExit -eq 3010) {
+                Write-TuiInfo "已啟用虛擬螢幕驅動。"
+            } else {
+                Write-TuiErr "啟用失敗 (結束碼 $enExit)，請到裝置管理員 > 顯示卡手動啟用「$($vdd.Name)」。"
+            }
+            return
+        }
+        Write-TuiErr "虛擬螢幕驅動有錯誤 (裝置管理員錯誤碼 $code)：$($vdd.Name)"
+        Write-TuiWarn "請到裝置管理員查看該裝置的錯誤訊息，必要時移除後重新安裝。"
         return
     }
 
