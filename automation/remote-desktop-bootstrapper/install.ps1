@@ -305,7 +305,35 @@ function Install-Moonlight {
     }
 }
 
+# Removes a VDD device that Windows refuses to enable (pnputil reports
+# 1167 "device is not connected") and installs it again. The driver
+# package and C:\VirtualDisplayDriver\vdd_settings.xml are kept.
+function Repair-VddDevice([string]$InstanceId) {
+    Write-TuiWarn "這個虛擬螢幕裝置 ($InstanceId) 無法啟用，可以刪除後重新建立 (驅動與 vdd_settings.xml 會保留)。"
+    if (-not (Read-TuiConfirm -Prompt "是否刪除並重建虛擬螢幕裝置？" -Default $true)) { return $false }
+    $rmExit = Invoke-ElevatedProcess "pnputil.exe" "/remove-device `"$InstanceId`""
+    if ($rmExit -ne 0 -and $rmExit -ne 3010) {
+        Write-TuiErr "刪除裝置失敗 (pnputil 結束碼 $rmExit)。"
+        return $false
+    }
+    Write-TuiInfo "已刪除舊的虛擬螢幕裝置，正在重新建立..."
+    Install-VirtualDisplayDriver -NoRepair | Out-Null
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    do {
+        Start-Sleep -Milliseconds 500
+        $okDev = Get-PnpDevice -Class Display -PresentOnly -ErrorAction SilentlyContinue |
+            Where-Object { ($_.FriendlyName -match "MttVDD|Virtual Display Driver") -and ($_.FriendlyName -notmatch "GameViewer") -and ($_.Status -eq "OK") }
+    } while (-not $okDev -and $sw.ElapsedMilliseconds -lt 8000)
+    if ($okDev) {
+        Write-TuiInfo "虛擬螢幕裝置已重建並啟用。"
+        return $true
+    }
+    Write-TuiErr "重建後虛擬螢幕裝置仍未啟用，請重新開機後再試。"
+    return $false
+}
+
 function Install-VirtualDisplayDriver {
+    param([switch]$NoRepair)
     $ok = Install-ViaWingetOrUrl -DisplayName "Virtual Display Driver" -WingetId "VirtualDrivers.Virtual-Display-Driver" -FallbackUrl "" -FallbackFilename ""
     if (-not $ok) {
         # Releases from 26.x ship VirtualDisplayDriver-<arch>.Driver.Only.zip (driver
@@ -338,6 +366,8 @@ function Install-VirtualDisplayDriver {
             $enExit = Invoke-ElevatedProcess "pnputil.exe" "/enable-device `"$($vdd.PNPDeviceID)`""
             if ($enExit -eq 0 -or $enExit -eq 3010) {
                 Write-TuiInfo "已啟用虛擬螢幕驅動。"
+            } elseif ($enExit -ne -1 -and -not $NoRepair) {
+                Repair-VddDevice $vdd.PNPDeviceID | Out-Null
             } else {
                 Write-TuiErr "啟用失敗 (結束碼 $enExit)，請到裝置管理員 > 顯示卡手動啟用「$($vdd.Name)」。"
             }
@@ -1316,8 +1346,10 @@ function Set-SunshinePrivacyMode {
                 } while (($vddNow.Status -ne "OK") -and $sw.ElapsedMilliseconds -lt 8000)
                 if ($vddNow.Status -ne "OK") {
                     Write-TuiErr "虛擬螢幕裝置仍未啟用 (pnputil 結束碼 $enExit，狀態 $($vddNow.Status))。"
-                    Write-TuiWarn "請到裝置管理員 > 顯示卡，確認「$($disabledVdd.FriendlyName)」的狀態後再試。"
-                    return
+                    if (-not (Repair-VddDevice $tempEnabledVddId)) {
+                        Write-TuiWarn "請到裝置管理員 > 顯示卡，確認「$($disabledVdd.FriendlyName)」的狀態後再試。"
+                        return
+                    }
                 }
                 Start-Sleep -Seconds 2
                 # Prevent Windows from keeping VDD as the only/primary display during setup
