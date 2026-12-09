@@ -188,9 +188,11 @@ function Invoke-TuiMenuLoop {
     )
 
     while ($true) {
+        # Collect status before clearing: progress bars drawn while scanning
+        # can leave fragments over CJK text, and Clear-Host wipes them.
+        $items = & $GetStatusItems
         if ($ClearScreenEachTurn) { Clear-Host }
         Write-TuiBanner -Title $Title
-        $items = & $GetStatusItems
         if ($items) {
             Show-TuiDashboard -SectionTitle $SectionTitle -Items $items
         }
