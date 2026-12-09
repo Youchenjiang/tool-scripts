@@ -1282,12 +1282,22 @@ function Set-SunshinePrivacyMode {
             if ($disabledVdd) {
                 $tempEnabledVddId = $disabledVdd.InstanceId
                 Write-TuiStep "偵測到虛擬螢幕裝置目前處於停用狀態，正在暫時啟用以進行配對..."
-                if (Test-IsAdministrator) {
-                    & pnputil /enable-device "$tempEnabledVddId" | Out-Null
-                } else {
-                    try {
-                        Start-Process "pnputil.exe" -ArgumentList "/enable-device `"$tempEnabledVddId`"" -Verb RunAs -WindowStyle Hidden -Wait | Out-Null
-                    } catch { }
+                $enExit = Invoke-ElevatedProcess "pnputil.exe" "/enable-device `"$tempEnabledVddId`""
+                if ($enExit -eq -1) {
+                    Write-TuiErr "啟用虛擬螢幕裝置失敗：系統管理員權限 (UAC) 被取消或無法取得。"
+                    Write-TuiWarn "請重新執行並在 UAC 視窗按「是」，或到裝置管理員手動啟用「$($disabledVdd.FriendlyName)」。"
+                    return
+                }
+                # The driver needs a moment to publish its monitor after the device starts.
+                $sw = [System.Diagnostics.Stopwatch]::StartNew()
+                do {
+                    Start-Sleep -Milliseconds 500
+                    $vddNow = Get-PnpDevice -InstanceId $tempEnabledVddId -ErrorAction SilentlyContinue
+                } while (($vddNow.Status -ne "OK") -and $sw.ElapsedMilliseconds -lt 8000)
+                if ($vddNow.Status -ne "OK") {
+                    Write-TuiErr "虛擬螢幕裝置仍未啟用 (pnputil 結束碼 $enExit，狀態 $($vddNow.Status))。"
+                    Write-TuiWarn "請到裝置管理員 > 顯示卡，確認「$($disabledVdd.FriendlyName)」的狀態後再試。"
+                    return
                 }
                 Start-Sleep -Seconds 2
                 # Prevent Windows from keeping VDD as the only/primary display during setup
