@@ -5,6 +5,21 @@
 
 $script:TuiLogFile = $null
 
+# One-line scan status drawn in place. Write-Progress is not used for this:
+# PowerShell 7 mis-measures CJK text when it erases its progress pane and
+# corrupts the lines around it.
+function Write-TuiScanStatus {
+    param([string]$Activity, [string]$Status, [switch]$Completed)
+    $width = 78
+    try { $width = [Math]::Max(20, [Console]::WindowWidth - 1) } catch { }
+    $blank = "`r" + (' ' * $width) + "`r"
+    if ($Completed) {
+        Write-Host $blank -NoNewline
+        return
+    }
+    Write-Host ($blank + "  ... ${Activity}: $Status") -NoNewline -ForegroundColor DarkGray
+}
+
 function Disable-TuiQuickEdit {
     <#
     .SYNOPSIS
