@@ -127,9 +127,15 @@ function Read-TuiConfirm {
     )
 
     $hint = if ($Default) { "Y/n" } else { "y/N" }
-    $ans = Read-Host "$Prompt [$hint]"
-    if ([string]::IsNullOrWhiteSpace($ans)) { return $Default }
-    return ($ans.Trim() -match '^[Yy]')
+    while ($true) {
+        $ans = Read-Host "$Prompt [$hint]"
+        if ([string]::IsNullOrWhiteSpace($ans)) { return $Default }
+        $a = $ans.Trim()
+        if ($a -match '^(?i)(y|yes)$') { return $true }
+        if ($a -match '^(?i)(n|no)$') { return $false }
+        # A stray key (e.g. "\" next to Enter) must not count as "No".
+        Write-Host "  請輸入 Y 或 N (直接按 Enter = $(if ($Default) { 'Y' } else { 'N' }))" -ForegroundColor Yellow
+    }
 }
 
 function Read-TuiInput {
