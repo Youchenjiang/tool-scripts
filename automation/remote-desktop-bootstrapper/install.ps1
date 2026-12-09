@@ -528,7 +528,9 @@ function Get-RemoteComponentStates {
 
     Write-Progress -Activity $act -Status "Virtual Display Driver" -PercentComplete 55
     $vddPkgOk = [bool]($uninst | Where-Object { $_.DisplayName -like "*Virtual Display Driver*" })
-    $vddDriverOk = [bool](Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { ($_.Name -match "MttVDD|IddSample|Virtual Display Driver") -and ($_.Name -notmatch "GameViewer") })
+    $vddAdapter = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { ($_.Name -match "MttVDD|IddSample|Virtual Display Driver") -and ($_.Name -notmatch "GameViewer") } | Select-Object -First 1
+    $vddDriverOk = [bool]$vddAdapter
+    $vddErrCode = if ($vddAdapter) { [int]$vddAdapter.ConfigManagerErrorCode } else { $null }
 
     Write-Progress -Activity $act -Status "LocalSend" -PercentComplete 70
     $localSend = Find-RemoteComponent -AppKey "LocalSend" -ExeName "localsend_app.exe" -RegistryDisplayPattern "*LocalSend*" -DirNamePatterns @("*LocalSend*") -UninstallEntries $uninst -StartMenuMap $startMenu
@@ -566,6 +568,7 @@ function Get-RemoteComponentStates {
         MoonlightOk  = [bool]$moonlightExe
         VddPkgOk          = $vddPkgOk
         VddOk             = $vddDriverOk
+        VddErrorCode      = $vddErrCode
         MmToolOk          = $mmTool
         LocalSendOk       = [bool]$localSend
         DittoExe          = $dittoExe
@@ -1829,7 +1832,7 @@ function Invoke-DisplayAndPrivacyMenu {
 
         @(
             @{ Label = "作用中螢幕";   Value = $monSummary; Color = $monColor },
-            @{ Label = "VDD 驅動";     Value = $(if ($st.VddOk) { "[已掛載] 就緒" } else { "[未掛載] 請先於 [安裝與更新] 補裝" }); Color = $(if ($st.VddOk) { "Green" } else { "Yellow" }) },
+            @{ Label = "VDD 驅動";     Value = $(if (-not $st.VddOk) { "[未掛載] 請先於 [安裝與更新] 補裝" } elseif ($st.VddErrorCode -eq 22) { "[已安裝但停用] 選 1 會自動啟用" } elseif ($st.VddErrorCode) { "[錯誤碼 $($st.VddErrorCode)] 請查看裝置管理員" } else { "[已掛載] 就緒" }); Color = $(if ($st.VddOk -and -not $st.VddErrorCode) { "Green" } else { "Yellow" }) },
             @{ Label = "防窺模式";     Value = $(if ($st.PrivacyOk) { "[已啟用] prep-cmd 已寫入" } else { "[未啟用]" }); Color = $(if ($st.PrivacyOk) { "Green" } else { "Yellow" }) },
             @{ Label = "虛擬螢幕縮放"; Value = $scaleVal; Color = $(if ($curScale) { "Cyan" } else { "Gray" }) },
             @{ Label = "平板 3:2 卡片"; Value = $(if ($tabletOk) { "[已建立] Desktop (Tablet)" } else { "[未建立]" }); Color = $(if ($tabletOk) { "Green" } else { "Gray" }) },
