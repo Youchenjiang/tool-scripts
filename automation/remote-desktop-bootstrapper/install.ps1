@@ -1321,6 +1321,12 @@ function Set-SunshinePrivacyMode {
             }
         }
 
+        if ($virtualMons.Count -eq 0) {
+            Write-TuiErr "仍偵測不到虛擬螢幕，無法設定防窺模式。"
+            Write-TuiWarn "請到裝置管理員 > 顯示卡，確認「Virtual Display Driver」已啟用且沒有錯誤，再重新執行。"
+            return
+        }
+
         if ($mons.Count -lt 2) {
             Write-TuiErr "至少需要 1 顆實體螢幕與 1 顆虛擬螢幕才能切換防窺模式（目前僅偵測到 $($mons.Count) 顆）。"
             return
