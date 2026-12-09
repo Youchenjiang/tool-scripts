@@ -1565,16 +1565,12 @@ function Set-SunshinePrivacyMode {
         Register-MonitorRestoreHotkey -RestoreBatPath $privacyRestoreBat
         Register-PrivacyWatchdogTask -CtlPath $privacyCtlDst -ConfigPath $privacyCfgDst
         if ($tempEnabledVddId) {
-            Write-TuiStep "正在將暫時啟用的虛擬螢幕恢復為待機停用狀態..."
-            if (Test-IsAdministrator) {
-                & pnputil /disable-device "$tempEnabledVddId" | Out-Null
-            } else {
-                try {
-                    Start-Process "pnputil.exe" -ArgumentList "/disable-device `"$tempEnabledVddId`"" -Verb RunAs -WindowStyle Hidden -Wait | Out-Null
-                } catch { }
-            }
-            Start-Sleep -Seconds 2
-            & DisplaySwitch.exe /extend | Out-Null
+            # Keep the device enabled and only detach its monitor from the
+            # desktop; privacy-ctl attaches it again on connect (vddOff=detach).
+            Write-TuiStep "正在將虛擬螢幕從桌面卸離 (裝置保持啟用)..."
+            $vKey = if ($virtualMons[0].MonitorId) { $virtualMons[0].MonitorId } else { $virtualMons[0].Device }
+            & $mmExe /disable $vKey | Out-Null
+            Start-Sleep -Seconds 1
         }
         Write-TuiInfo "已生成防窺腳本 (虛擬螢幕 ${vWidth}x${vHeight} + LoadConfig 精準還原) 並寫入 $($st.AppsJsonPath)"
         Write-TuiWarn "提示：Ctrl+Alt+Shift+Q 只會中斷串流（app 仍在主機上執行）；要立即還原螢幕，請在 Moonlight 的 Desktop 卡片選「結束 / Quit」。只中斷的話，watchdog 會在寬限期後自動還原。"
