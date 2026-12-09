@@ -1298,7 +1298,7 @@ function Set-SunshinePrivacyMode {
 
         $tempEnabledVddId = ""
         if ($virtualMons.Count -eq 0) {
-            $disabledVdd = Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | Where-Object { ($_.FriendlyName -match "MttVDD|Virtual Display Driver") -and ($_.FriendlyName -notmatch "GameViewer") -and ($_.Status -ne "OK") } | Select-Object -First 1
+            $disabledVdd = Get-PnpDevice -Class Display -PresentOnly -ErrorAction SilentlyContinue | Where-Object { ($_.FriendlyName -match "MttVDD|Virtual Display Driver") -and ($_.FriendlyName -notmatch "GameViewer") -and ($_.Status -ne "OK") } | Select-Object -First 1
             if ($disabledVdd) {
                 $tempEnabledVddId = $disabledVdd.InstanceId
                 Write-TuiStep "偵測到虛擬螢幕裝置目前處於停用狀態，正在暫時啟用以進行配對..."
@@ -1480,7 +1480,7 @@ function Set-SunshinePrivacyMode {
             }
         }
 
-        $vddPnp = Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | Where-Object { ($_.FriendlyName -match "MttVDD|Virtual Display Driver") -and ($_.FriendlyName -notmatch "GameViewer") } | Select-Object -First 1
+        $vddPnp = Get-PnpDevice -Class Display -PresentOnly -ErrorAction SilentlyContinue | Where-Object { ($_.FriendlyName -match "MttVDD|Virtual Display Driver") -and ($_.FriendlyName -notmatch "GameViewer") } | Select-Object -First 1
         $vddPnpId = if ($vddPnp) { $vddPnp.InstanceId } else { "" }
 
         # Running from the repo (install.ps1 as a file with privacy-ctl.ps1 beside it) copies
@@ -1854,7 +1854,7 @@ function Invoke-DisplayAndPrivacyMenu {
                     Start-Process -FilePath "cmd.exe" -ArgumentList "/c `"$offBat`"" -Verb RunAs -WindowStyle Hidden -Wait
                 }
             } else {
-                $vddPnp = Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | Where-Object { ($_.FriendlyName -match "MttVDD|Virtual Display Driver") -and ($_.FriendlyName -notmatch "GameViewer") -and ($_.Status -eq "OK") }
+                $vddPnp = Get-PnpDevice -Class Display -PresentOnly -ErrorAction SilentlyContinue | Where-Object { ($_.FriendlyName -match "MttVDD|Virtual Display Driver") -and ($_.FriendlyName -notmatch "GameViewer") -and ($_.Status -eq "OK") }
                 foreach ($v in $vddPnp) {
                     if (Test-IsAdministrator) {
                         & pnputil /disable-device "$($v.InstanceId)" | Out-Null
