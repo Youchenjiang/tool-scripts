@@ -113,6 +113,20 @@ function Write-TuiErr {
     Write-TuiLogLine "[X] $Message"
 }
 
+# Inside a menu action, typing "q" at any prompt cancels the action and
+# returns to the menu. Invoke-TuiMenuLoop turns this on only while an
+# action runs, so standalone scripts never see the exception.
+$global:TuiCancelEnabled = $false
+function Test-TuiCancel([string]$Answer) {
+    if ($global:TuiCancelEnabled -and $Answer -and $Answer.Trim() -match '^(?i)q$') {
+        throw [System.OperationCanceledException]::new("TuiCancel")
+    }
+}
+function Get-TuiCancelHint {
+    if ($global:TuiCancelEnabled) { return " (q 取消)" }
+    return ""
+}
+
 function Read-TuiConfirm {
     <#
     .SYNOPSIS
@@ -128,7 +142,8 @@ function Read-TuiConfirm {
 
     $hint = if ($Default) { "Y/n" } else { "y/N" }
     while ($true) {
-        $ans = Read-Host "$Prompt [$hint]"
+        $ans = Read-Host "$Prompt [$hint]$(Get-TuiCancelHint)"
+        Test-TuiCancel $ans
         if ([string]::IsNullOrWhiteSpace($ans)) { return $Default }
         $a = $ans.Trim()
         if ($a -match '^(?i)(y|yes)$') { return $true }
@@ -154,7 +169,8 @@ function Read-TuiInput {
     )
 
     $label = if ($Default) { "$Prompt [預設: $Default]" } else { $Prompt }
-    $ans = Read-Host $label
+    $ans = Read-Host "$label$(Get-TuiCancelHint)"
+    Test-TuiCancel $ans
     if ([string]::IsNullOrWhiteSpace($ans)) { return $Default }
     $val = $ans.Trim()
     if ($TrimQuotes) { $val = $val.Trim('"').Trim("'") }
@@ -237,8 +253,14 @@ function Invoke-TuiMenuLoop {
 
             $matched = $Options | Where-Object { $_.Key -eq $choice } | Select-Object -First 1
             if ($matched -and $matched.Action) {
+                $prevCancel = $global:TuiCancelEnabled
+                $global:TuiCancelEnabled = $true
                 try {
                     & $matched.Action
+                } catch [System.OperationCanceledException] {
+                    Write-TuiWarn "已取消「$($matched.Label)」，返回選單。"
+                    Start-Sleep -Milliseconds 800
+                    break
                 } catch {
                     # A failing action must not end the whole tool: run from a disposable
                     # console, that closes the window before the error can be read.
@@ -248,6 +270,8 @@ function Invoke-TuiMenuLoop {
                     }
                     $null = Read-Host "`n按 Enter 返回選單"
                     break
+                } finally {
+                    $global:TuiCancelEnabled = $prevCancel
                 }
                 if (-not $matched.NoPause) {
                     if ($ClearScreenEachTurn) {
