@@ -68,8 +68,8 @@ function Find-RemoteComponent {
         [hashtable]$StartMenuMap = $null
     )
 
-    $cmd = Get-Command $ExeName -ErrorAction SilentlyContinue
-    if ($cmd) { return $cmd.Source }
+    $onPath = Find-ExeOnPath -ExeName $ExeName
+    if ($onPath) { return $onPath }
 
     # Look the executable up from what the system recorded at install time, which
     # works wherever it was installed: the App Paths registration, then the Start
@@ -1648,11 +1648,26 @@ function Set-SunshinePrivacyMode {
 }
 
 function Get-AutoHotkeyExe {
-    $cmd = Get-Command AutoHotkey64.exe, AutoHotkey.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($cmd) { return $cmd.Source }
-    $found = Get-ChildItem 'C:\Program Files\AutoHotkey', "$env:LOCALAPPDATA\Programs\AutoHotkey" -Filter 'AutoHotkey*.exe' -Recurse -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -match '^AutoHotkey(64|32)?\.exe$' } | Sort-Object Name -Descending | Select-Object -First 1
-    if ($found) { return $found.FullName }
+    # The display menu calls this on every refresh; reuse a hit for the session.
+    if ($script:AhkExeCache -and (Test-Path -LiteralPath $script:AhkExeCache)) { return $script:AhkExeCache }
+    $hit = $null
+    foreach ($name in @("AutoHotkey64.exe", "AutoHotkey.exe")) {
+        $hit = Find-ExeOnPath -ExeName $name
+        if (-not $hit) { $hit = Find-ExeFromAppPaths -ExeName $name }
+        if ($hit) { break }
+    }
+    if (-not $hit) {
+        $roots = @((Join-Path $env:ProgramFiles "AutoHotkey"), "$env:LOCALAPPDATA\Programs\AutoHotkey") | Where-Object { Test-Path $_ }
+        foreach ($root in $roots) {
+            $f = Get-ChildItem $root -Filter 'AutoHotkey*.exe' -Recurse -Depth 2 -ErrorAction SilentlyContinue |
+                Where-Object { $_.Name -match '^AutoHotkey(64|32)?\.exe$' } | Sort-Object Name -Descending | Select-Object -First 1
+            if ($f) { $hit = $f.FullName; break }
+        }
+    }
+    if ($hit) {
+        $script:AhkExeCache = $hit
+        return $hit
+    }
     return ""
 }
 
