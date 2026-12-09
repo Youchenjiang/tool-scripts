@@ -109,6 +109,27 @@ function Find-ExeFromAppPaths {
     return $null
 }
 
+function Find-ExeOnPath {
+    <#
+    .SYNOPSIS
+        Finds an executable in the PATH folders without Get-Command. A Get-Command
+        miss also searches every module on PSModulePath, which can take many
+        seconds; PATH entries on network shares or removable drives are skipped
+        because Test-Path on them can block.
+    #>
+    param([Parameter(Mandatory)][string]$ExeName)
+    $fixed = @([System.IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' } |
+        ForEach-Object { $_.Name.ToUpperInvariant() })
+    $dirs = @("$env:Path".Split(';') | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_.Trim().Trim('"')) } |
+        Where-Object { $_ -and $_.Length -ge 3 })
+    foreach ($dir in $dirs) {
+        if ($fixed -notcontains $dir.Substring(0, 3).ToUpperInvariant()) { continue }
+        $candidate = Join-Path $dir $ExeName
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
+    }
+    return $null
+}
+
 function Get-StartMenuExeMap {
     <#
     .SYNOPSIS
