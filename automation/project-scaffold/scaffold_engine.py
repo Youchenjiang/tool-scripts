@@ -358,6 +358,12 @@ def deploy_workflows(ctx: ScaffoldContext, templates_dir: Path) -> None:
             cron_block = f"# /* CRON_PLACEHOLDER_START */\n    - cron: '{assigned}'\n    # /* CRON_PLACEHOLDER_END */"
             content = re.sub(r"#\s*/\*\s*CRON_PLACEHOLDER_START\s*\*/[\s\S]*?#\s*/\*\s*CRON_PLACEHOLDER_END\s*\*/", cron_block, content)
 
+        if wf == "policy.yml":
+            # The PR-body steps run tools/pr_preflight.py from the base branch; repos
+            # generated without the PR tools (direct-push flow) must not carry them.
+            has_pr_tools = (ctx.target_dir / "tools" / "pr_preflight.py").is_file()
+            block = r"[ \t]*#\s*/\*\s*PR_BODY_CONTRACT_START\s*\*/\r?\n([\s\S]*?)[ \t]*#\s*/\*\s*PR_BODY_CONTRACT_END\s*\*/\r?\n"
+            content = re.sub(block, r"\1" if has_pr_tools else "", content)
         bot_marker = "github.event_name == 'pull_request' # /* BOT_PR_EXEMPT_PLACEHOLDER */"
         if bot_marker in content:
             rep = "github.event_name == 'pull_request' && github.event.pull_request.user.type != 'Bot'" if "bot-pr-exempt" in ctx.features else "github.event_name == 'pull_request'"

@@ -37,6 +37,7 @@ jobs:
     name: PR and Commit Policy Validation
     runs-on: ubuntu-latest
     steps:
+      # /* PR_BODY_CONTRACT_START */
       - name: Check out the base branch PR contract
         if: github.event_name == 'pull_request' # /* BOT_PR_EXEMPT_PLACEHOLDER */
         uses: actions/checkout@v4
@@ -52,6 +53,7 @@ jobs:
         run: |
           printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr_body.md"
           python3 base/tools/pr_preflight.py --check-body "$RUNNER_TEMP/pr_body.md"
+      # /* PR_BODY_CONTRACT_END */
       - name: Validate PR Title, Commits & Metadata
         uses: actions/github-script@v8
         with:
