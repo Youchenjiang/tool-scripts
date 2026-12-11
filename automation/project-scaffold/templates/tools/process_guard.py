@@ -79,6 +79,6 @@ def invoke(argv, *, capture=True, env=None, timeout=30):
     _validate_argv(argv)
     if env is not None and not isinstance(env, dict):
         raise ValueError("invalid environment")
-    return subprocess.run([executable(argv[0]), *argv[1:]], text=True,
+    return subprocess.run([executable(argv[0]), *argv[1:]], text=True, encoding="utf-8", errors="replace",
                           capture_output=capture, env=env, timeout=timeout,
                           check=False, shell=False)

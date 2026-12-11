@@ -15,7 +15,7 @@ def remote_head(branch):
         raise ValueError("invalid remote branch")
     result = subprocess.run(
         [executable("git"), "ls-remote", "origin", f"refs/heads/{branch}"],
-        capture_output=True, text=True, check=False, shell=False, timeout=30)
+        capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, shell=False, timeout=30)
     fields = result.stdout.split()
     if result.returncode or len(fields) != 2 or fields[1] != f"refs/heads/{branch}" or not SHA.fullmatch(fields[0]):
         raise RuntimeError("remote branch SHA cannot be verified")

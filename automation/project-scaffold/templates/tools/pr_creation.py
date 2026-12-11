@@ -27,7 +27,7 @@ def _metadata(repo, label, milestone, assignee):
         result = subprocess.run(
             [executable("gh"), "api", f"repos/{repo}/{kind}?per_page=100",
              "--paginate", "--slurp"],
-            shell=False, check=False, capture_output=True, text=True, timeout=30)
+            shell=False, check=False, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
         if result.returncode:
             raise RuntimeError(f"cannot verify repository {kind}; no PR created")
         pages = json.loads(result.stdout)
@@ -41,7 +41,7 @@ def _metadata(repo, label, milestone, assignee):
         raise ValueError(f"GitHub milestone does not exist: {milestone}")
     if assignee:
         result = subprocess.run([executable("gh"), "api", f"repos/{repo}/assignees/{assignee}"],
-                                shell=False, check=False, capture_output=True, text=True, timeout=30)
+                                shell=False, check=False, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
         if result.returncode:
             raise ValueError("GitHub assignee is not eligible")
 
@@ -137,7 +137,7 @@ def create(repo, branch, *, title, body_file, label, milestone=None, assignee=No
     if assignee:
         args.extend(["--assignee", assignee])
     try:
-        result = runner(args, shell=False, check=False, capture_output=True, text=True, timeout=60)
+        result = runner(args, shell=False, check=False, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise RuntimeError("PR create outcome unknown; inspect PR list before any retry") from exc
     if result.returncode:
