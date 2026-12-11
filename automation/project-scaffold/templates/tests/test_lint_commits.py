@@ -84,5 +84,35 @@ class TestValidateCommit(unittest.TestCase):
         self.assertEqual(errors, [])
 
 
+class TestValidateMessage(unittest.TestCase):
+    """The commit-msg hook delegates to validate_message."""
+
+    GOOD = "feat: add a thing\n\n1. Explain what changed.\n"
+
+    def test_valid_message_passes(self):
+        self.assertEqual([], lint_commits.validate_message(self.GOOD))
+
+    def test_crlf_message_passes(self):
+        self.assertEqual([], lint_commits.validate_message(self.GOOD.replace("\n", "\r\n")))
+
+    def test_bad_subject_is_rejected(self):
+        self.assertTrue(lint_commits.validate_message("Update stuff\n\n1. x\n"))
+
+    def test_trailing_period_is_rejected(self):
+        self.assertTrue(lint_commits.validate_message("feat: add a thing.\n\n1. x\n"))
+
+    def test_subject_over_72_chars_is_rejected(self):
+        self.assertTrue(lint_commits.validate_message("feat: " + "a" * 70 + "\n\n1. x\n"))
+
+    def test_missing_numbered_list_is_rejected(self):
+        self.assertTrue(lint_commits.validate_message("feat: add a thing\n\njust prose\n"))
+
+    def test_numbered_list_only_in_comment_is_rejected(self):
+        self.assertTrue(lint_commits.validate_message("feat: add a thing\n\n# 1. comment\n"))
+
+    def test_merge_and_fixup_are_exempt(self):
+        for subject in ("Merge branch 'x'", "Revert \"feat: x\"", "fixup! feat: x", "squash! feat: x"):
+            self.assertEqual([], lint_commits.validate_message(subject + "\n"))
+
 if __name__ == '__main__':
     unittest.main()
