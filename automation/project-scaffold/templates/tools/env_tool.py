@@ -224,7 +224,7 @@ def detect_gpu_info() -> Dict[str, Optional[str]]:
             [smi, "--query-gpu=name,driver_version,memory.total,memory.free", "--format=csv,noheader,nounits"],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             timeout=5,
             check=False,
         )
@@ -242,7 +242,7 @@ def detect_gpu_info() -> Dict[str, Optional[str]]:
             [smi],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             timeout=5,
             check=False,
         )
@@ -611,7 +611,7 @@ def main() -> int:
             [conda_bin, "env", "export", "--no-builds"],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             check=False,
         )
         if proc.returncode != 0:
