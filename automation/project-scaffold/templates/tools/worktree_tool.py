@@ -28,7 +28,7 @@ def run_git(*args, cwd=None, check=True):
         [str(Path(executable).resolve()), *args],
         cwd=cwd,
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         timeout=30,
         check=False,
     )
@@ -48,7 +48,7 @@ def run_gh(*args):
     proc = subprocess.run(
         [str(Path(executable).resolve()), *args],
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         timeout=30,
         check=False,
     )
