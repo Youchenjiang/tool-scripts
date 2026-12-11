@@ -6,7 +6,7 @@
  * Runs automatically via `npm run prepare` on `npm install`.
  */
 
-import { chmodSync, copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -29,7 +29,8 @@ if (existsSync(sourceHooksDir)) {
     const source = join(sourceHooksDir, name);
     const target = join(hooksDir, name);
     if (existsSync(source)) {
-      copyFileSync(source, target);
+      // A CRLF checkout (core.autocrlf) would break the sh shebang line, so write LF.
+      writeFileSync(target, readFileSync(source, "utf8").replace(/\r\n/g, "\n"));
       try {
         chmodSync(target, 0o755);
       } catch {

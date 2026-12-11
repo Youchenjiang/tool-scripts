@@ -1,50 +1,63 @@
-#!/usr/bin/env bash
-# Git commit-msg hook enforcing Conventional Commits and subject format
+#!/bin/sh
+# Git commit-msg hook enforcing the Conventional Commits policy.
+# The rules live in tools/lint_commits.py (the same ones CI applies), so there is one
+# copy of them. This file is only a POSIX sh launcher that works on Windows and Linux.
 
-COMMIT_MSG_FILE="$1"
-# Strip trailing carriage returns (\r) to guarantee compatibility across Windows CRLF and Linux LF
-FIRST_LINE=$(head -n 1 "$COMMIT_MSG_FILE" | tr -d '\r')
+set -e
 
-# Allow merge commits, reverts, or git internal fixup commits
-if [[ "$FIRST_LINE" =~ ^(Merge|Revert|fixup!|squash!) ]]; then
-  exit 0
-fi
+# --- BEGIN python-launcher (identical in commit-msg and pre-push; keep in sync) ---
+# Hooks run under the POSIX sh that Git ships, so they work the same on Windows and
+# Linux. The checks themselves live in Python, which must be found explicitly: on
+# Windows "python" is often the Microsoft Store stub (exit 49, runs nothing).
+# Lookup order: $HOOK_PYTHON, `git config hooks.python`, python3, python, "py -3".
+# A missing interpreter fails the hook; it never skips the check.
+PYTHON=""
+python_works() {
+  "$@" -c "import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)" >/dev/null 2>&1
+}
+find_python() {
+  if [ -n "$PYTHON" ]; then
+    return 0
+  fi
+  if [ -n "${HOOK_PYTHON:-}" ] && python_works "$HOOK_PYTHON"; then
+    PYTHON="$HOOK_PYTHON"
+    return 0
+  fi
+  configured=$(git config --get hooks.python 2>/dev/null || true)
+  if [ -n "$configured" ] && python_works "$configured"; then
+    PYTHON="$configured"
+    return 0
+  fi
+  for candidate in python3 python; do
+    if python_works "$candidate"; then
+      PYTHON="$candidate"
+      return 0
+    fi
+  done
+  if python_works py -3; then
+    PYTHON="py"
+    PYTHON_ARG="-3"
+    return 0
+  fi
+  echo "[hook] ERROR: no working Python 3.8+ interpreter was found, so the checks cannot run." >&2
+  echo "[hook] The Windows Store 'python' stub does not count. Install Python, or point the hooks at one:" >&2
+  echo "[hook]   git config hooks.python \"C:/path/to/python.exe\"   (or set HOOK_PYTHON)" >&2
+  exit 1
+}
+run_py() {
+  find_python
+  "$PYTHON" ${PYTHON_ARG:-} "$@"
+}
+# --- END python-launcher ---
 
-# Allowed types and scopes
-TYPES="feat|fix|refactor|docs|test|chore|style|perf|security"
-PATTERN="^($TYPES)(\([a-zA-Z0-9_-]+\))?: [a-zA-Z0-9].*$"
-
-if ! [[ "$FIRST_LINE" =~ $PATTERN ]]; then
-  echo -e "\033[31m[ERROR] Invalid commit header format!\033[0m"
-  echo "Expected format: <type>(<scope>): <subject> or <type>: <subject>"
-  echo "Allowed types: feat, fix, refactor, docs, test, chore, style, perf, security"
-  echo "Actual commit header: '$FIRST_LINE'"
+LINT_SCRIPT=""
+if [ -f "tools/lint_commits.py" ]; then
+  LINT_SCRIPT="tools/lint_commits.py"
+elif [ -f "scripts/lint_commits.py" ]; then
+  LINT_SCRIPT="scripts/lint_commits.py"
+else
+  echo "[commit-msg] ERROR: tools/lint_commits.py is missing, so the commit message cannot be checked." >&2
   exit 1
 fi
 
-if [[ "$FIRST_LINE" =~ \.$ ]]; then
-  echo -e "\033[31m[ERROR] Commit header must not end with a trailing period ('.').\033[0m"
-  echo "Actual commit header: '$FIRST_LINE'"
-  exit 1
-fi
-
-if [ ${#FIRST_LINE} -gt 72 ]; then
-  echo -e "\033[31m[ERROR] Commit header is too long (${#FIRST_LINE} chars). Maximum is 72 chars.\033[0m"
-  echo "Actual commit header: '$FIRST_LINE'"
-  exit 1
-fi
-
-# NCUIM-inspired Commit Body Validation:
-# Strip comments (lines starting with #) and check if body contains a numbered list starting with "1. " or "1) "
-BODY=$(grep -v '^#' "$COMMIT_MSG_FILE" | tr -d '\r' | tail -n +2)
-
-# Check if non-empty body exists and contains numbered list (e.g. 1. or 1) )
-if ! echo "$BODY" | grep -Eq '^[[:space:]]*1[.)][[:space:]]+'; then
-  echo -e "\033[31m[ERROR] Commit body must contain a numbered list starting with '1. ' or '1) '!\033[0m"
-  echo "Example:"
-  echo "  1. Explain what changed and the technical rationale."
-  echo "  2. Additional details if needed."
-  exit 1
-fi
-
-exit 0
+run_py "$LINT_SCRIPT" --message-file "$1"

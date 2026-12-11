@@ -79,9 +79,16 @@ class TestPublish(unittest.TestCase):
         git(self.target, "config", "user.name", "Test")
         git(self.target, "config", "user.email", "test@example.local")
         self.env = {k: os.environ.pop(k) for k in ("ALLOW_DIRECT_PUSH", "PR_BODY_FILE") if k in os.environ}
+        # the installed hooks need a real interpreter; python on PATH may be the Store stub
+        self.hook_python = os.environ.get("HOOK_PYTHON")
+        os.environ["HOOK_PYTHON"] = sys.executable
 
     def tearDown(self) -> None:
         os.environ.update(self.env)
+        if self.hook_python is None:
+            os.environ.pop("HOOK_PYTHON", None)
+        else:
+            os.environ["HOOK_PYTHON"] = self.hook_python
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_publish_commits_and_bootstraps_an_empty_remote(self) -> None:
