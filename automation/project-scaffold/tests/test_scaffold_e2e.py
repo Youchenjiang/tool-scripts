@@ -156,7 +156,7 @@ class TestScaffoldEngineE2E(unittest.TestCase):
         git_dir.mkdir(parents=True, exist_ok=True)
 
         script_path = self.target_path / "scripts" / "install-hooks.py"
-        res = subprocess.run([sys.executable, str(script_path)], cwd=self.target_path, capture_output=True, text=True)
+        res = subprocess.run([sys.executable, str(script_path)], cwd=self.target_path, capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertEqual(res.returncode, 0, f"install-hooks.py failed: {res.stderr}")
         self.assertTrue((git_dir / "hooks" / "commit-msg").exists())
         self.assertTrue((git_dir / "hooks" / "pre-push").exists())
@@ -173,7 +173,7 @@ class TestScaffoldEngineE2E(unittest.TestCase):
             [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"],
             cwd=self.target_path,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
         )
         self.assertEqual(res.returncode, 0, f"Scaffolded project test discovery failed:\n{res.stderr}\n{res.stdout}")
 
