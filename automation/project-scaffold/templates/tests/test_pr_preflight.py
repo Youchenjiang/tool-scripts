@@ -269,7 +269,7 @@ class PrePushHookRefTests(unittest.TestCase):
         else:
             hook = Path(__file__).resolve().parents[1] / "git" / "hooks" / "pre-push"
         return subprocess.run([shell, str(hook), "origin", "https://example.invalid/repo.git"],
-                              input=updates, capture_output=True, text=True, check=False,
+                              input=updates, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
                               cwd=hook.parents[2], timeout=15)
 
     def test_destination_main_master_and_ref_remapping_rejected(self):
