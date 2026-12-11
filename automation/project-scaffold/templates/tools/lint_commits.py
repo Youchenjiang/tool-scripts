@@ -231,12 +231,53 @@ def audit_commit_batch(commits, strict=False):
     return total_errors, total_warnings
 
 
+NUMBERED_LIST_REGEX = re.compile(r"^\s*1[.)]\s+", re.MULTILINE)
+SKIPPED_SUBJECT_REGEX = re.compile(r"^(Merge|Revert|fixup!|squash!)")
+
+
+def validate_message(text):
+    """Validate one commit message the way the commit-msg hook does.
+
+    Returns the list of error strings (empty when the message is acceptable).
+    Merge, revert and fixup/squash commits are exempt. The subject must pass the
+    same rules as ``validate_commit`` and the body must carry a numbered list.
+    """
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    subject = lines[0].strip() if lines else ""
+    if SKIPPED_SUBJECT_REGEX.match(subject):
+        return []
+    errors, _warnings = validate_commit("", subject, [])
+    body = "\n".join(line for line in lines[1:] if not line.startswith("#"))
+    if not NUMBERED_LIST_REGEX.search(body):
+        errors.append("提交內文必須包含英文編號清單，例如 `1. Explain what changed.`")
+    return errors
+
+
+def check_message_file(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            text = handle.read()
+    except OSError as exc:
+        print(f"❌ 無法讀取 commit 訊息檔 {path}: {exc}")
+        return 1
+    errors = validate_message(text)
+    if not errors:
+        return 0
+    print("❌ Commit 訊息不符合專案政策：")
+    print(f"   標題: '{text.splitlines()[0].strip() if text.strip() else ''}'")
+    for err in errors:
+        print(f"   🔴 {err}")
+    return 1
+
 def main():
     parser = argparse.ArgumentParser(description="專案 Commit 規範與職責分離驗證工具")
     parser.add_argument("--base", help="基準分支或 Commit (預設自動偵測 origin/main 或 main)")
     parser.add_argument("--range", help="指定 Git 修訂範圍 (例如 main..HEAD 或 HEAD~5..HEAD)")
     parser.add_argument("--strict", action="store_true", help="啟用嚴格模式（將職責分離警告視為失敗錯誤）")
+    parser.add_argument("--message-file", help="只檢驗單一 commit 訊息檔（供 commit-msg hook 使用）")
     args = parser.parse_args()
+    if args.message_file:
+        sys.exit(check_message_file(args.message_file))
 
     print("=" * 75)
     print("🔍 開始執行【專案 Commit 規範與職責分離審核 (Commit Linter)】...")
