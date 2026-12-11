@@ -42,6 +42,12 @@
 
 ## 🔖 詳細變更日誌 (Detailed Version Changelog)
 
+### [v6.2.1] - 2026-12-12：Windows 可用的 Git Hook 與 policy.yml 修正
+
+- **`policy.yml`**：direct-push 流程不會產生 `tools/pr_preflight.py`，但 workflow 仍會執行它，所以每個 PR 都失敗（不是 `actions/github-script` v9 的問題）。現在沒有該工具時，產生器會移除「PR body 契約」兩個步驟。
+- **Git hook**：`commit-msg` 與 `pre-push` 改為 POSIX `sh`（Windows 的 Git 自帶，不再誤用 WSL 的 bash）。檢查規則只留在 `tools/lint_commits.py`（新增 `--message-file`）。
+- **找 Python**：依序嘗試 `HOOK_PYTHON`、`git config hooks.python`、`python3`、`python`、`py -3`，會略過 Microsoft Store 假檔；找不到就明確報錯並擋下，不會跳過檢查。
+- **已產生的 repo**：重新執行 `scripts/install-hooks.py`（或 `npm install`）前，需先把新版 `scripts/hooks/commit-msg`、`scripts/hooks/pre-push`、`tools/lint_commits.py` 複製進去；direct-push repo 另需刪除 `policy.yml` 中兩個 PR body 步驟。
 ### [v6.2.0] - 2026-12-07：授權分級依流程產生
 > **核心痛點**：`core.md` 的授權分級每種流程都會放進去，但 Tier 3／Tier 4 是照 PR 流程寫的（「在 feature branch 上 commit」、「agent 不可 merge 進 main」）。direct-push 專案同時拿到 `direct-trunk.md` 的「直接在 main 工作」，兩份規則互相矛盾：agent 照 Tier 3 開了分支，又被 Tier 4 擋住不能併回 main。
 
