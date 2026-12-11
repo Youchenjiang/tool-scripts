@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """automation/project-scaffold/tests/test_scaffold_e2e.py
 
 End-to-end integration tests for Youchen project scaffolding engine.
@@ -160,6 +160,23 @@ class TestScaffoldEngineE2E(unittest.TestCase):
         self.assertEqual(res.returncode, 0, f"install-hooks.py failed: {res.stderr}")
         self.assertTrue((git_dir / "hooks" / "commit-msg").exists())
         self.assertTrue((git_dir / "hooks" / "pre-push").exists())
+
+    def test_policy_workflow_only_runs_pr_body_check_when_tool_is_deployed(self) -> None:
+        """policy.yml must not call tools/pr_preflight.py in a repo that does not ship it."""
+        direct = self.target_path / "direct"
+        scaffold(target_dir=direct, archetype="script-tool", project_name="DirectRepo", flow="direct-push", no_features=True)
+        policy = (direct / ".github" / "workflows" / "policy.yml").read_text(encoding="utf-8")
+        self.assertFalse((direct / "tools" / "pr_preflight.py").exists())
+        self.assertNotIn("pr_preflight.py --check-body", policy)
+        self.assertNotIn("PR_BODY_CONTRACT", policy)
+        self.assertIn("actions/github-script", policy)
+
+        pr_flow = self.target_path / "pr"
+        scaffold(target_dir=pr_flow, archetype="backend-python", project_name="PrRepo", flow="pr", no_features=True)
+        policy = (pr_flow / ".github" / "workflows" / "policy.yml").read_text(encoding="utf-8")
+        self.assertTrue((pr_flow / "tools" / "pr_preflight.py").exists())
+        self.assertIn("pr_preflight.py --check-body", policy)
+        self.assertNotIn("PR_BODY_CONTRACT", policy)
 
     def test_scaffolded_project_tests_pass(self) -> None:
         """Generated project tests must pass 100% when executed in the scaffolded project."""
