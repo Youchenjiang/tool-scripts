@@ -11,6 +11,50 @@ set -e
 # directory, which is the worktree root.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR
 
+# --- BEGIN python-launcher (identical in commit-msg and pre-push; keep in sync) ---
+# Hooks run under the POSIX sh that Git ships, so they work the same on Windows and
+# Linux. The checks themselves live in Python, which must be found explicitly: on
+# Windows "python" is often the Microsoft Store stub (exit 49, runs nothing).
+# Lookup order: $HOOK_PYTHON, `git config hooks.python`, python3, python, "py -3".
+# A missing interpreter fails the hook; it never skips the check.
+PYTHON=""
+python_works() {
+  "$@" -c "import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)" >/dev/null 2>&1
+}
+find_python() {
+  if [ -n "$PYTHON" ]; then
+    return 0
+  fi
+  if [ -n "${HOOK_PYTHON:-}" ] && python_works "$HOOK_PYTHON"; then
+    PYTHON="$HOOK_PYTHON"
+    return 0
+  fi
+  configured=$(git config --get hooks.python 2>/dev/null || true)
+  if [ -n "$configured" ] && python_works "$configured"; then
+    PYTHON="$configured"
+    return 0
+  fi
+  for candidate in python3 python; do
+    if python_works "$candidate"; then
+      PYTHON="$candidate"
+      return 0
+    fi
+  done
+  if python_works py -3; then
+    PYTHON="py"
+    PYTHON_ARG="-3"
+    return 0
+  fi
+  echo "[hook] ERROR: no working Python 3.8+ interpreter was found, so the checks cannot run." >&2
+  echo "[hook] The Windows Store 'python' stub does not count. Install Python, or point the hooks at one:" >&2
+  echo "[hook]   git config hooks.python \"C:/path/to/python.exe\"   (or set HOOK_PYTHON)" >&2
+  exit 1
+}
+run_py() {
+  find_python
+  "$PYTHON" ${PYTHON_ARG:-} "$@"
+}
+# --- END python-launcher ---
 echo "[pre-push] Checking latest remote main, branch ancestry and commit policy..."
 if [ "$#" -ge 2 ]; then
   push_updates=$(cat)
@@ -96,7 +140,7 @@ EOF
     if [ -n "$RELEASE_CHECKER" ]; then
       echo "[pre-push] Running release verification for pushed tags..."
       for tag in $tag_list; do
-        python "$RELEASE_CHECKER" --tag "$tag"
+        run_py "$RELEASE_CHECKER" --tag "$tag"
       done
     fi
     exit 0
@@ -131,9 +175,9 @@ elif [ "$is_direct_push" != "true" ] && [ "${ALLOW_DIRECT_PUSH:-false}" != "true
   if [ -n "$PREFLIGHT_SCRIPT" ]; then
     if [ -n "$push_args" ]; then
       set -- $push_args
-      python "$PREFLIGHT_SCRIPT" --check --body-file "$BODY_FILE" --push-ref "$1" --push-oid "$2" $initial_push_flag
+      run_py "$PREFLIGHT_SCRIPT" --check --body-file "$BODY_FILE" --push-ref "$1" --push-oid "$2" $initial_push_flag
     else
-      python "$PREFLIGHT_SCRIPT" --check --body-file "$BODY_FILE"
+      run_py "$PREFLIGHT_SCRIPT" --check --body-file "$BODY_FILE"
     fi
   fi
 else
@@ -152,9 +196,9 @@ if [ -n "$LINT_SCRIPT" ]; then
   if [ "$bootstrap_push" = "true" ]; then
     # No remote base exists yet, so lint every commit reachable from the pushed object.
     set -- $push_args
-    python "$LINT_SCRIPT" --range "$2"
+    run_py "$LINT_SCRIPT" --range "$2"
   else
-    python "$LINT_SCRIPT"
+    run_py "$LINT_SCRIPT"
   fi
 fi
 
@@ -167,7 +211,7 @@ elif [ -f "scripts/build_runner.py" ]; then
 fi
 if [ -n "$BUILD_RUNNER" ]; then
   echo "[pre-push] Running project tests and build verification..."
-  python "$BUILD_RUNNER"
+  run_py "$BUILD_RUNNER"
 fi
 
 echo "[pre-push] All pre-push checks passed."

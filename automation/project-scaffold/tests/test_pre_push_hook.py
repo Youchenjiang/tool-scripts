@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -26,6 +27,8 @@ def git(cwd: Path, *args: str, check: bool = True) -> subprocess.CompletedProces
                 "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
                 "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR"):
         env.pop(key, None)
+    # the hook looks for a real interpreter itself; python on PATH may be a stub
+    env.setdefault("HOOK_PYTHON", sys.executable)
     return subprocess.run(
         ["git", "-c", "user.name=Test", "-c", "user.email=test@example.local",
          "-c", "init.defaultBranch=main", *args],
