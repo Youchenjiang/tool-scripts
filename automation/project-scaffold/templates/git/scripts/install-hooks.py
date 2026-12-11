@@ -63,7 +63,9 @@ def install_hooks() -> int:
             source = source_hooks_dir / name
             if source.exists() and source.is_file():
                 target = target_hooks_dir / name
-                shutil.copy2(source, target)
+                # A CRLF checkout (core.autocrlf) would break the sh shebang line, so write LF.
+                target.write_bytes(source.read_bytes().replace(b"\r\n", b"\n"))
+                shutil.copystat(source, target)
                 try:
                     # Grant execute permissions on POSIX systems
                     target.chmod(target.stat().st_mode | 0o755)
