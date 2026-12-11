@@ -38,3 +38,4 @@
 - pdf-to-pptx: Canva PDFs map common CJK characters to Kangxi / radical-supplement code points and keep some digits only in ActualText; read glyphs from `get_texttrace`, normalise radicals, and fall back to rawdict characters for U+FFFD.
 - pdf-to-pptx: RapidOCR (>= 3) downsizes images to `Global.max_side_len` 2000 before detection; raise it or small text is missed. `cv2.INPAINT_TELEA` brightens large flat holes, so erase text with `INPAINT_NS`.
 - pdf-to-pptx stays a single `.py` file so `ts pack` can bundle it.
+- Scaffold git hooks (v6.2.1): commit-msg/pre-push are POSIX sh launchers (Git for Windows has no usable bash; `bash` resolves to the WSL relay). Rules live only in tools/lint_commits.py (--message-file). The launcher tries HOOK_PYTHON, `git config hooks.python`, python3, python, py -3 and fails loudly; Windows `python` is the Store stub (exit 49). policy.yml drops the PR-body steps when tools/pr_preflight.py is not shipped (direct-push repos).
