@@ -150,8 +150,10 @@ EOF
     exit 1
   fi
 elif [ "$#" -ge 2 ]; then
-  echo "[pre-push] ERROR: Git provided no pushed ref updates; cannot verify destination." >&2
-  exit 1
+  # Git still runs this hook when nothing needs pushing ("Everything up-to-date") and then
+  # sends no ref updates on stdin. That is a harmless no-op, not a failed push.
+  echo "[pre-push] No ref updates to push; nothing to check."
+  exit 0
 fi
 
 # Step 1: PR Preflight check (if in PR workflow)
