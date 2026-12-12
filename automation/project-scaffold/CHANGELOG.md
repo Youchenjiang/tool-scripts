@@ -42,6 +42,14 @@
 
 ## 🔖 詳細變更日誌 (Detailed Version Changelog)
 
+### [v6.2.2] - 2026-12-12：沒有東西可推時 pre-push 不再報錯
+
+- **`pre-push`**：沒有新東西可推時（`Everything up-to-date`、`git push --tags` 沒有新 tag），Git 仍會執行 hook，但 stdin 是空的。舊版把這當成錯誤並印出 `Git provided no pushed ref updates`，看起來像推送失敗。現在改為印一行 `No ref updates to push; nothing to check.` 並以 0 結束；有實際 ref 更新時的檢查完全不變（刪除分支／tag 仍被擋）。
+- **測試**：`tests/test_pre_push_hook.py` 新增空推送、沒有新 tag 的 `--tags`、刪除分支仍被擋、空推送之後的真推送仍會被 lint 四個案例。
+- **結尾提示的首個 commit** (`scaffold_engine.py`)：舊提示只印標題，照著做會被新的 `commit-msg` 擋下（沒有英文編號內文）。現在分成兩步印出：`git add -A`，以及完整可執行的 `git commit -m "標題" -m "1. …" -m "2. …"`（不用 `&&`，Windows PowerShell 5.1 無法解析；訊息不含 `"`、`$`、反引號，各 shell 的雙引號都安全），與 `--publish` 使用同一份訊息；`tests/test_publish.py` 新增測試，確認每種 archetype 的提示訊息都能通過 `lint_commits.validate_message`。
+- **`chained-prs.md`**：驗證指令原本以 `&&` 串接，改為逐行列出。
+- **已產生的 repo**：把新版 `scripts/hooks/pre-push` 複製進去，再重新執行 `scripts/install-hooks.py`。
+
 ### [v6.2.1] - 2026-12-12：Windows 可用的 Git Hook 與 policy.yml 修正
 
 - **`policy.yml`**：direct-push 流程不會產生 `tools/pr_preflight.py`，但 workflow 仍會執行它，所以每個 PR 都失敗（不是 `actions/github-script` v9 的問題）。現在沒有該工具時，產生器會移除「PR body 契約」兩個步驟。
