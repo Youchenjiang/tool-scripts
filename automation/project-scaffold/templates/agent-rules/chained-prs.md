@@ -21,8 +21,11 @@ main ──▶ merge PR #1 ──▶ merge PR #2 ──▶ merge PR #N
    git rebase origin/main feature/<next-name>
    ```
 3. **本地全體驗證**：
+   依序執行，任一步失敗就停止（不用 `&&`，Windows PowerShell 5.1 無法解析）：
    ```bash
-   npm run typecheck && npm run test:policy && npm test
+   npm run typecheck
+   npm run test:policy
+   npm test
    ```
 4. **推播判斷準則（避免不必要的 Force Push）**：
    - **純追加 Commit**（如在已開啟但尚未合併的 PR 補上一筆修正）：這是 Fast-forward，**一律使用一般 push**：

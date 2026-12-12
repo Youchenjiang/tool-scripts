@@ -447,11 +447,23 @@ def initial_commit_message(ctx: ScaffoldContext) -> str:
     )
 
 
+def initial_commit_command(ctx: ScaffoldContext) -> str:
+    """`git commit` line that passes the commit-msg hook: the subject, then each body line as its own -m.
+
+    No `&&`: Windows PowerShell 5.1 cannot parse it, so `git add -A` is a separate step. The parts are
+    double-quoted, which is safe in every shell only while they hold no `"`, `$` or backtick
+    (a test checks that).
+    """
+    subject, _blank, *body = initial_commit_message(ctx).strip().splitlines()
+    return "git commit " + " ".join(f'-m "{part}"' for part in [subject, *[l for l in body if l]])
+
+
 def next_steps(ctx: ScaffoldContext, published: bool = False) -> List[str]:
     steps: List[str] = []
     if not published:
         steps += [
-            "git add -A && git commit   # use: " + initial_commit_message(ctx).splitlines()[0],
+            "git add -A",
+            initial_commit_command(ctx),
             f"gh repo create {ctx.project_name} --private --source . --remote origin",
             "git push -u origin main:main   # first push to an empty remote is allowed by the pre-push hook",
         ]

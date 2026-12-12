@@ -18,7 +18,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent.parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from scaffold_engine import initial_commit_message, next_steps, publish, scaffold  # noqa: E402
+from scaffold_engine import initial_commit_command, initial_commit_message, next_steps, publish, scaffold  # noqa: E402
 
 HEADER = re.compile(r"^chore\(setup\): [a-z].{0,60}[^.]$")
 
@@ -46,6 +46,36 @@ class TestInitialCommitMessage(unittest.TestCase):
                     self.assertLessEqual(len(lines[0]), 72)
                     self.assertEqual("", lines[1])
                     self.assertTrue(all(re.match(r"^\d+\. ", line) for line in lines[2:]))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+class TestHintedCommitPassesTheHook(unittest.TestCase):
+    """The commit the generator tells people to make must satisfy the commit-msg hook it installs."""
+
+    def test_hinted_command_message_passes_lint_for_every_archetype(self) -> None:
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("lint_commits", SCRIPT_DIR / "templates" / "tools" / "lint_commits.py")
+        lint = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(lint)
+        presets = json.loads((SCRIPT_DIR / "presets.json").read_text(encoding="utf-8"))
+        tmp = Path(tempfile.mkdtemp(prefix="test_hint_lint_"))
+        try:
+            for key in presets["archetypes"]:
+                with self.subTest(archetype=key):
+                    ctx = scaffold(target_dir=tmp / key, archetype=key, no_features=True)
+                    steps = next_steps(ctx)
+                    self.assertEqual("git add -A", steps[0])
+                    hint = [s for s in steps if s.startswith("git commit")]
+                    self.assertEqual([initial_commit_command(ctx)], hint)
+                    # PowerShell 5.1 cannot parse && and mangles " $ ` inside double quotes
+                    self.assertFalse(any("&&" in s for s in steps))
+                    for part in re.findall(r'-m "([^"]*)"', hint[0]):
+                        self.assertNotRegex(part, r"[`$]")
+                    # git joins repeated -m options with blank lines
+                    message = "\n\n".join(re.findall(r'-m "([^"]*)"', hint[0]))
+                    self.assertEqual([], lint.validate_message(message))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
