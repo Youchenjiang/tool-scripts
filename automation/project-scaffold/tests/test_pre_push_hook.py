@@ -99,6 +99,38 @@ class TestPrePushBootstrap(unittest.TestCase):
         self.assertNotEqual(0, res.returncode)
         self.assertIn("prohibited", res.stderr)
 
+    def test_push_with_nothing_new_is_a_quiet_success(self) -> None:
+        self.commit("chore(setup): scaffold project from the minimal template")
+        self.assertEqual(0, self.push().returncode)
+        res = self.push()  # Git runs the hook again, with empty stdin
+        self.assertEqual(0, res.returncode, res.stderr)
+        self.assertNotIn("ERROR", res.stderr)
+        self.assertIn("up-to-date", res.stdout + res.stderr)
+
+    def test_push_tags_with_no_new_tags_is_a_quiet_success(self) -> None:
+        self.commit("chore(setup): scaffold project from the minimal template")
+        self.assertEqual(0, self.push().returncode)
+        res = git(self.work, "push", "--tags", "origin", check=False)
+        self.assertEqual(0, res.returncode, res.stderr)
+        self.assertNotIn("ERROR", res.stderr)
+
+    def test_branch_deletion_is_still_blocked(self) -> None:
+        self.commit("chore(setup): scaffold project from the minimal template")
+        self.seed_remote_branch("feat/old")
+        res = git(self.work, "push", "origin", ":refs/heads/feat/old", check=False)
+        self.assertNotEqual(0, res.returncode)
+        self.assertIn("[pre-push] ERROR", res.stderr)
+
+    def test_real_push_after_a_noop_push_is_still_linted(self) -> None:
+        self.commit("chore(setup): scaffold project from the minimal template")
+        self.assertEqual(0, self.push().returncode)
+        self.assertEqual(0, self.push().returncode)
+        git(self.work, "config", "repo.directPush", "true")
+        self.commit("Update stuff")
+        res = self.push()
+        self.assertNotEqual(0, res.returncode, res.stdout + res.stderr)
+        self.assertIn("Linting commits", res.stdout + res.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
