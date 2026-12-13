@@ -5,7 +5,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet("on", "off", "off-restore", "restore", "watchdog", "save-layout")]
+    [ValidateSet("on", "off", "off-restore", "restore", "restore-hotkey", "watchdog", "save-layout")]
     [string]$Action,
 
     [int]$Width = 0,
@@ -70,6 +70,10 @@ $vddOff = if ($cfg.vddOff -eq 'device') { 'device' } else { 'detach' }
 # One machine-wide lock so on/off/watchdog restores never interleave
 # (e.g. Sunshine undo racing the watchdog, or two restore hotkey paths at once).
 $lockName = 'Global\RemoteDesktopPrivacyCtl'
+# Held by a running watchdog. The Start-menu shortcut hotkey (restore-hotkey)
+# defers to it, because shortcut hotkeys also fire on keys a remote client
+# injects, while the watchdog only accepts a physical keyboard.
+$watchdogMutexName = 'Global\RemoteDesktopPrivacyWatchdog'
 $script:privacyLock = $null
 
 function Enter-PrivacyLock {
@@ -1069,6 +1073,8 @@ public static class RestoreHotkey {
     $carry = ""
     $pendingSince = $null
 
+    $watchdogMutex = $null
+    try { $watchdogMutex = New-Object System.Threading.Mutex($true, $watchdogMutexName) } catch { }
     Write-PrivacyLog "Watchdog started for session $sessionId (grace ${graceSec}s, sunshine pid $sunPid, log $logPath)"
     # The hotkey is checked every 100 ms (the Raw Input thread latches a press;
     # the polling fallback only sees keys held at that moment); session state
@@ -1141,7 +1147,18 @@ public static class RestoreHotkey {
             break
         }
     }
+    if ($watchdogMutex) { try { $watchdogMutex.ReleaseMutex() } catch { }; $watchdogMutex.Dispose() }
     Write-PrivacyLog "Watchdog exited"
+}
+
+function Test-WatchdogRunning {
+    $m = $null
+    try {
+        if ([System.Threading.Mutex]::TryOpenExisting($watchdogMutexName, [ref]$m)) { return $true }
+    } catch [System.UnauthorizedAccessException] {
+        return $true   # exists, owned by another account
+    } catch { } finally { if ($m) { $m.Dispose() } }
+    return $false
 }
 
 try {
@@ -1154,6 +1171,10 @@ try {
         "off"         { Invoke-WithPrivacyLock { Invoke-PrivacyUndo } }
         "off-restore" { Invoke-WithPrivacyLock { Invoke-PrivacyUndoRestore } }
         "restore"     { Invoke-ManualRestore 'manual' }
+        "restore-hotkey" {
+            if (Test-WatchdogRunning) { Write-PrivacyLog "Shortcut hotkey: watchdog is running and handles the hotkey; skipped" }
+            else { Invoke-ManualRestore 'shortcut-hotkey' }
+        }
         "watchdog"    { Invoke-PrivacyWatchdog }
         "save-layout" {
             $ok = $false
