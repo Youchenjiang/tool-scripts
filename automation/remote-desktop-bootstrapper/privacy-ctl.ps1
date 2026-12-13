@@ -945,19 +945,117 @@ function Invoke-PrivacyWatchdog {
     $sunStart  = [string]$state.sunshineStartUtc
     $sunMisses = 0
 
-    Add-Type -TypeDefinition @'
+    # Only a physical keyboard may trigger the restore hotkey. Keys a Moonlight
+    # client sends arrive through Sunshine as injected input (SendInput), which
+    # GetAsyncKeyState cannot tell apart; Raw Input reports them with no device
+    # handle. A hidden window on a background thread receives the raw keyboard
+    # input (RIDEV_INPUTSINK: even when another window has focus).
+    $hotkeySource = @'
 using System;
 using System.Runtime.InteropServices;
-public class RestoreHotkey {
-    [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vKey);
-    public static bool IsPressed() {
-        return ((GetAsyncKeyState(0x11) & 0x8000) != 0) &&
-               ((GetAsyncKeyState(0x12) & 0x8000) != 0) &&
-               ((GetAsyncKeyState(0x10) & 0x8000) != 0) &&
-               ((GetAsyncKeyState(0x52) & 0x8000) != 0);
+using System.Threading;
+using System.Windows.Forms;
+public static class RestoreHotkey {
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vKey);
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern bool RegisterRawInputDevices(RAWINPUTDEVICE[] devices, uint count, uint size);
+    [DllImport("user32.dll")]
+    static extern uint GetRawInputData(IntPtr hRawInput, uint command, IntPtr data, ref uint size, uint headerSize);
+    [StructLayout(LayoutKind.Sequential)]
+    struct RAWINPUTDEVICE { public ushort UsagePage; public ushort Usage; public uint Flags; public IntPtr Target; }
+
+    const int WM_INPUT = 0x00FF;
+    const uint RID_INPUT = 0x10000003;
+    const uint RIDEV_INPUTSINK = 0x00000100;
+    const int VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_MENU = 0x12, VK_R = 0x52;
+
+    static volatile bool pressed;
+    static volatile bool injectedSeen;
+    static bool ctrl, alt, shift;
+    public static volatile bool Started;
+    public static string Error = "";
+
+    class SinkWindow : NativeWindow {
+        public SinkWindow() { CreateHandle(new CreateParams()); }
+        protected override void WndProc(ref Message m) {
+            if (m.Msg == WM_INPUT) { try { OnInput(m.LParam); } catch { } }
+            base.WndProc(ref m);
+        }
     }
+
+    public static void Start() {
+        var ready = new ManualResetEvent(false);
+        var t = new Thread(() => {
+            try {
+                var w = new SinkWindow();
+                var dev = new RAWINPUTDEVICE[] { new RAWINPUTDEVICE { UsagePage = 1, Usage = 6, Flags = RIDEV_INPUTSINK, Target = w.Handle } };
+                if (!RegisterRawInputDevices(dev, 1, (uint)Marshal.SizeOf(typeof(RAWINPUTDEVICE))))
+                    throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                Started = true;
+                ready.Set();
+                Application.Run();
+            } catch (Exception e) { Error = e.Message; ready.Set(); }
+        });
+        t.IsBackground = true;
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        ready.WaitOne(3000);
+    }
+
+    static bool Down(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
+    static bool ChordHeld() { return Down(VK_CONTROL) && Down(VK_MENU) && Down(VK_SHIFT); }
+
+    static void OnInput(IntPtr hRaw) {
+        uint header = (uint)(8 + 2 * IntPtr.Size);
+        uint size = 0;
+        GetRawInputData(hRaw, RID_INPUT, IntPtr.Zero, ref size, header);
+        if (size < header + 8) return;
+        IntPtr buf = Marshal.AllocHGlobal((int)size);
+        try {
+            if (GetRawInputData(hRaw, RID_INPUT, buf, ref size, header) != size) return;
+            if (Marshal.ReadInt32(buf, 0) != 1) return;              // RIM_TYPEKEYBOARD
+            IntPtr device = Marshal.ReadIntPtr(buf, 8);
+            int flags = Marshal.ReadInt16(buf, (int)header + 2) & 0xFFFF;
+            int vkey = Marshal.ReadInt16(buf, (int)header + 6) & 0xFFFF;
+            bool down = (flags & 1) == 0;                            // RI_KEY_BREAK = key up
+            if (device == IntPtr.Zero) {
+                if (down && vkey == VK_R && ChordHeld()) injectedSeen = true;
+                return;
+            }
+            if (vkey == VK_CONTROL) ctrl = down;
+            else if (vkey == VK_MENU) alt = down;
+            else if (vkey == VK_SHIFT) shift = down;
+            // The modifiers must be held on a physical keyboard too; the async
+            // check guards against a key-up that was missed.
+            else if (vkey == VK_R && down && ctrl && alt && shift && ChordHeld()) pressed = true;
+        } finally { Marshal.FreeHGlobal(buf); }
+    }
+
+    public static bool PollPressed() { return ChordHeld() && Down(VK_R); }
+    public static bool TakePressed() { if (!pressed) return false; pressed = false; return true; }
+    public static bool TakeInjected() { if (!injectedSeen) return false; injectedSeen = false; return true; }
+}
+'@
+    $rawHotkey = $false
+    try {
+        Add-Type -TypeDefinition $hotkeySource -ReferencedAssemblies System.Windows.Forms -ErrorAction Stop
+        [RestoreHotkey]::Start()
+        $rawHotkey = [RestoreHotkey]::Started
+        if (-not $rawHotkey) { Write-PrivacyLog "Raw Input hotkey unavailable ($([RestoreHotkey]::Error)); polling the keyboard state, remote keys will also trigger it" 'WARN' }
+    } catch {
+        Write-PrivacyLog "Hotkey helper failed to load: $($_.Exception.Message)" 'WARN'
+    }
+    if (-not ('RestoreHotkey' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class RestoreHotkey {
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vKey);
+    static bool Down(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
+    public static bool PollPressed() { return Down(0x11) && Down(0x12) && Down(0x10) && Down(0x52); }
 }
 '@ -ErrorAction SilentlyContinue
+    }
 
     $logPath = $cfg.sunshineLog
     $graceSec = if ($cfg.graceSeconds -gt 0) { [int]$cfg.graceSeconds } else { 10 }
@@ -972,14 +1070,19 @@ public class RestoreHotkey {
     $pendingSince = $null
 
     Write-PrivacyLog "Watchdog started for session $sessionId (grace ${graceSec}s, sunshine pid $sunPid, log $logPath)"
-    # The hotkey is sampled every 100 ms (GetAsyncKeyState only reports keys held
-    # at that moment); session state every 200 ms; the Sunshine log every second.
+    # The hotkey is checked every 100 ms (the Raw Input thread latches a press;
+    # the polling fallback only sees keys held at that moment); session state
+    # every 200 ms; the Sunshine log every second.
     $tick = 0
     while ($true) {
         Start-Sleep -Milliseconds 100
         $tick++
         if ((($tick % 2) -eq 0) -and (Test-SessionClosed $sessionId)) { break }
-        if ([RestoreHotkey]::IsPressed()) {
+        if ($rawHotkey -and [RestoreHotkey]::TakeInjected()) {
+            Write-PrivacyLog "Restore hotkey from remote (injected) input ignored"
+        }
+        $hotkeyHit = if ($rawHotkey) { [RestoreHotkey]::TakePressed() } else { [RestoreHotkey]::PollPressed() }
+        if ($hotkeyHit) {
             Write-PrivacyLog "Restore hotkey pressed"
             Invoke-ManualRestore 'hotkey'
             break
