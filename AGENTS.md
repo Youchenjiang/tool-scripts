@@ -101,6 +101,7 @@ Every agent session must maintain continuity across sessions via `MEMORY.md`:
 - Read `MEMORY.md` in the workspace root at the beginning of the session.
 - Absorb recorded user preferences, active tasks, project architectural context, and prior decisions.
 - Do not ask the user to re-explain background details already documented in `MEMORY.md`.
+- Verify local Git hooks are active before committing: check `git config --get core.hooksPath`; if it is not `scripts/hooks`, run `git config core.hooksPath scripts/hooks`.
 
 ### 2. End of Session
 - Update `MEMORY.md` before ending:
@@ -141,6 +142,7 @@ or
 ```
 
 - **Allowed Types**: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `style`, `perf`, `security`
+- **Allowed Scopes**: `core`, `common`, `automation`, `data`, `media`, `text`, `security`, `ai`, `cli`, `test`, `deps`, `docs`, `ci`, `setup`, `catalog`, `agent`, `chore`
 - **Rules**:
   - Header length: Maximum 72 characters.
   - No trailing period (`.`) at the end of the subject.
