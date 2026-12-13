@@ -1567,10 +1567,12 @@ function Set-SunshinePrivacyMode {
             "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$privacyCtlDst`" -Action off"
         ) -join "`r`n"
 
-        # Manual restore (hotkey / logon / menu): also restarts Sunshine if a session is still active.
+        # Shortcut hotkey and logon restore. Shortcut hotkeys also fire on keys a remote
+        # client injects, so restore-hotkey leaves the hotkey to a running watchdog
+        # (which accepts only a physical keyboard) and restores only when none runs.
         $restoreLines = @(
             '@echo off',
-            "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$privacyCtlDst`" -Action restore"
+            "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$privacyCtlDst`" -Action restore-hotkey"
         ) -join "`r`n"
 
         Set-Content -Path $privacyOnBat -Value $onLines -Encoding ASCII
