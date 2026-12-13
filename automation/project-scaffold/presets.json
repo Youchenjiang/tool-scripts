@@ -92,7 +92,8 @@
       ],
       "recommendedFeatures": [
         "strict-linting",
-        "chained-prs"
+        "chained-prs",
+        "bot-pr-exempt"
       ]
     },
     "backend-python": {
@@ -136,7 +137,8 @@
         "dependabot.yml"
       ],
       "recommendedFeatures": [
-        "conda-env"
+        "conda-env",
+        "bot-pr-exempt"
       ]
     },
     "backend-node": {
@@ -182,7 +184,8 @@
         "dependabot.yml"
       ],
       "recommendedFeatures": [
-        "strict-linting"
+        "strict-linting",
+        "bot-pr-exempt"
       ]
     },
     "desktop-app": {
@@ -231,7 +234,8 @@
       "recommendedFeatures": [
         "chained-prs",
         "msix-packaging",
-        "architecture-guard"
+        "architecture-guard",
+        "bot-pr-exempt"
       ]
     },
     "sec-research": {
@@ -277,7 +281,8 @@
         "sbom.yml"
       ],
       "recommendedFeatures": [
-        "conda-env"
+        "conda-env",
+        "bot-pr-exempt"
       ]
     },
     "minimal": {
@@ -356,7 +361,8 @@
         "dependabot.yml"
       ],
       "recommendedFeatures": [
-        "direct-push"
+        "direct-push",
+        "bot-pr-exempt"
       ]
     }
   },

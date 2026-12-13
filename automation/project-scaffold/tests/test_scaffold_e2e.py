@@ -194,6 +194,18 @@ class TestScaffoldEngineE2E(unittest.TestCase):
         )
         self.assertEqual(res.returncode, 0, f"Scaffolded project test discovery failed:\n{res.stderr}\n{res.stdout}")
 
+    def test_script_tool_bot_pr_exempt_policy(self) -> None:
+        """script-tool archetype enables bot-pr-exempt and guards missing pr_preflight.py."""
+        scaffold(
+            target_dir=self.target_path,
+            archetype="script-tool",
+            project_name="ScriptToolBotCheck",
+        )
+        policy = (self.target_path / ".github" / "workflows" / "policy.yml").read_text(encoding="utf-8")
+        self.assertIn("if [ -f base/tools/pr_preflight.py ]", policy)
+        self.assertIn("github.event.pull_request.user.type != 'Bot'", policy)
+        self.assertIn("const exemptBotPr = true;", policy)
+
 
 if __name__ == "__main__":
     unittest.main()
