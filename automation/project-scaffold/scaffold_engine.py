@@ -369,6 +369,11 @@ def deploy_workflows(ctx: ScaffoldContext, templates_dir: Path) -> None:
             rep = "github.event_name == 'pull_request' && github.event.pull_request.user.type != 'Bot'" if "bot-pr-exempt" in ctx.features else "github.event_name == 'pull_request'"
             content = content.replace(bot_marker, rep)
 
+        bot_js_marker = "const exemptBotPr = false; // /* BOT_PR_EXEMPT_JS_PLACEHOLDER */"
+        if bot_js_marker in content:
+            rep_js = "const exemptBotPr = true;" if "bot-pr-exempt" in ctx.features else "const exemptBotPr = false;"
+            content = content.replace(bot_js_marker, rep_js)
+
         if wf == "ci.yml":
             runs_on = "windows-latest" if ctx.ecosystem == "dotnet" else "ubuntu-latest"
             content = re.sub(r"/\*\s*RUNS_ON_PLACEHOLDER\s*\*/[\s\S]*?/\*\s*RUNS_ON_PLACEHOLDER_END\s*\*/", runs_on, content)
