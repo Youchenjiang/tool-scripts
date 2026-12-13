@@ -1893,7 +1893,21 @@ function Invoke-DisplayAndPrivacyMenu {
         @{ Key = "5"; Label = "立即還原實體螢幕 (強制停用虛擬螢幕)"; Color = "Green"; Action = {
             $offBat = Join-Path $global:ToolsDir "privacy-restore.bat"
             if (-not (Test-Path $offBat)) { $offBat = Join-Path $global:ToolsDir "privacy-off.bat" }
-            if (Test-Path $offBat) {
+            $ctlPs1 = Join-Path $global:ToolsDir "privacy-ctl.ps1"
+            if (Test-Path $ctlPs1) {
+                # Run the restore action directly: privacy-restore.bat is the hotkey and
+                # logon entry, which defers to a running watchdog; this menu item always restores.
+                $psArgs = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$ctlPs1`" -Action restore"
+                Write-TuiStep "正在執行還原：$ctlPs1 -Action restore"
+                if (Test-IsAdministrator) {
+                    Start-Process -FilePath "powershell.exe" -ArgumentList $psArgs -WindowStyle Hidden -Wait
+                } else {
+                    try { Start-Process -FilePath "powershell.exe" -ArgumentList $psArgs -Verb RunAs -WindowStyle Hidden -Wait } catch {
+                        Write-TuiErr "需要系統管理員權限 (UAC) 才能結束串流並還原。"
+                        return
+                    }
+                }
+            } elseif (Test-Path $offBat) {
                 Write-TuiStep "正在執行還原腳本：$offBat"
                 if (Test-IsAdministrator) {
                     Start-Process -FilePath "cmd.exe" -ArgumentList "/c `"$offBat`"" -Wait -NoNewWindow
