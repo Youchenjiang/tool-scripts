@@ -30,11 +30,15 @@ $OutputEncoding = [System.Text.Encoding]::UTF8
 
 $RepoRoot = if ($PSScriptRoot) { $PSScriptRoot } elseif ($env:TS_POLYGLOT_DIR) { $env:TS_POLYGLOT_DIR.TrimEnd('\') } else { (Get-Location).Path }
 
-# Auto-wire core.hooksPath to scripts/hooks when running inside a local git checkout
+# Auto-wire core.hooksPath and repo.directPush when running inside a local git checkout
 if ((Test-Path (Join-Path $RepoRoot ".git")) -and (Test-Path (Join-Path $RepoRoot "scripts\hooks")) -and (Get-Command git -ErrorAction SilentlyContinue)) {
     $currentHooksPath = (& git -C $RepoRoot config --get core.hooksPath 2>$null)
     if ($currentHooksPath -ne "scripts/hooks") {
         & git -C $RepoRoot config core.hooksPath scripts/hooks 2>$null | Out-Null
+    }
+    $currentDirectPush = (& git -C $RepoRoot config --bool --get repo.directPush 2>$null)
+    if ($currentDirectPush -ne "true") {
+        & git -C $RepoRoot config repo.directPush true 2>$null | Out-Null
     }
 }
 
