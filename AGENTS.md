@@ -101,7 +101,7 @@ Every agent session must maintain continuity across sessions via `MEMORY.md`:
 - Read `MEMORY.md` in the workspace root at the beginning of the session.
 - Absorb recorded user preferences, active tasks, project architectural context, and prior decisions.
 - Do not ask the user to re-explain background details already documented in `MEMORY.md`.
-- Verify local Git hooks are active before committing: check `git config --get core.hooksPath`; if it is not `scripts/hooks`, run `git config core.hooksPath scripts/hooks`.
+- Verify local Git hooks are active before committing: check `git config --get core.hooksPath` (set to `scripts/hooks` if not) and `git config --bool --get repo.directPush` (set to `true` if not).
 
 ### 2. End of Session
 - Update `MEMORY.md` before ending:
