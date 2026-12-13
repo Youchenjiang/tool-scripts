@@ -87,7 +87,8 @@ tool-scripts/
 │   ├── bannerlord-mod-checker/ # Mount & Blade II Bannerlord localization checker
 │   ├── project-scaffold/       # Project scaffolding and engineering standard initializer
 │   ├── slide-deck-auditor/     # Presentation layout & semantic linter (dead space, letterbox, color semantics)
-│   └── direct-pdf-printer/     # Low-level Windows CLI direct print tool (bypasses browser OOM)
+│   ├── direct-pdf-printer/     # Low-level Windows CLI direct print tool (bypasses browser OOM)
+│   └── fix-explorer-hang/      # Windows File Explorer freeze/deadlock one-click recovery tool
 ├── data/                       # Data verification & extraction
 │   ├── exam-seating-planner/   # Exam seat arrangement & projection seating chart generator
 │   ├── grade-auto-recorder/    # Student grading, suffix conflict resolver & Excel exporter
@@ -119,7 +120,8 @@ tool-scripts/
 │   ├── ghidra-bootstrapper/    # Ghidra 12.2 + OpenJDK 25 LTS zero-console bootstrapper
 │   ├── ida-pro-bootstrapper/   # IDA Pro 9.1 .conda + idapyswitch + idalib & patch bootstrapper
 │   ├── windows-endpoint-triage/ # Windows native endpoint emergency forensic triage & threat hunting tool
-│   └── ctf-workspace-installer/ # One-click WSL2 + Kali Linux + HexStrike AI + Docker + Claude Code CTF environment installer
+│   ├── ctf-workspace-installer/ # One-click WSL2 + Kali Linux + HexStrike AI + Docker + Claude Code CTF environment installer
+│   └── sqlmap-installer/       # Automated native Windows sqlmap installer & PATH configurator
 └── text/                       # Text transformation & encoding
     ├── md-to-ieee-docx/        # Markdown to IEEE two-column academic Word (.docx) builder
     ├── markdown-toolkit/       # Markdown conversion, formatting, code extraction & TOC toolkit
@@ -146,6 +148,7 @@ Practical script tools categorized by function:
 - **Project Scaffolding System** ([automation/project-scaffold/](automation/project-scaffold/)) - Automated engineering standards, git hooks, and three-stage security CI covering PR gates, post-merge validation, SBOM, DefectDojo, Dependency-Track, Greenbone, Faraday, and Wazuh. → [Details](automation/project-scaffold/README.md) · [Security CI](automation/project-scaffold/SECURITY-CI.md)
 - **Slide Deck Auditor** ([automation/slide-deck-auditor/](automation/slide-deck-auditor/)) - Automated static analysis tool for presentations and cards, eliminating dead-space voids, letterbox borders, inverted defense colors, and AI fluff. → [Details](automation/slide-deck-auditor/README.md)
 - **Direct PDF Printer** ([automation/direct-pdf-printer/](automation/direct-pdf-printer/)) - Low-level Windows .NET sequential direct print tool that bypasses Chromium print preview memory crashes and spooler OOM. → [Details](automation/direct-pdf-printer/README.md)
+- **Fix Explorer Hang** ([automation/fix-explorer-hang/](automation/fix-explorer-hang/)) - One-click Windows 10/11 File Explorer (`explorer.exe`) freeze and deadlock recovery tool (resets Home/Quick Access, clears destination caches, and restarts Explorer). → [Details](automation/fix-explorer-hang/README.md)
 
 ### 📊 Data & Verification
 - **Exam Seating Planner** ([data/exam-seating-planner/](data/exam-seating-planner/)) - Arranges exam seats in real room layouts (grid rooms or irregular rooms read from a PowerPoint drawing), with exact seat spacing, required rooms and consecutive-ID separation, then generates projection-ready seating chart slides. → [Details](data/exam-seating-planner/README.md)
@@ -181,6 +184,7 @@ Practical script tools categorized by function:
 - **IDA Pro 9.1 Bootstrapper** ([security/ida-pro-bootstrapper/](security/ida-pro-bootstrapper/)) - Automated IDA Pro 9.1 setup with registry/multi-drive discovery, isolated `.conda` Python 3.11, `idapyswitch`, `idalib`, and dual shortcuts. → [Details](security/ida-pro-bootstrapper/README.md)
 - **Windows Endpoint Forensic Triage** ([security/windows-endpoint-triage/](security/windows-endpoint-triage/)) - Native Windows PowerShell incident response triage suite covering live triage, automated watcher daemon with incident snapshots, retrospective historical forensics, and native 3-pillar autostart item management. → [Details](security/windows-endpoint-triage/README.md)
 - **CTF Workspace Installer** ([security/ctf-workspace-installer/](security/ctf-workspace-installer/)) - One-click Windows bootstrapper for a full CTF solving environment: WSL2 + Kali Linux, CTF toolchains, HexStrike AI, Ghidra, Docker images, VS Code + Claude Code, and pre-configured skills/subagents/templates. → [Details](security/ctf-workspace-installer/README.md)
+- **sqlmap Installer (Windows)** ([security/sqlmap-installer/](security/sqlmap-installer/)) - Automated native Windows installer for sqlmap with UAC elevation, smart Python 3 detection, Git/ZIP fallback, wrapper generation, and system `PATH` registration. → [Details](security/sqlmap-installer/README.md)
 
 ### 📝 Text & Encoding
 - **MD to IEEE DOCX** ([text/md-to-ieee-docx/](text/md-to-ieee-docx/)) - Convert Markdown documents into IEEE two-column academic paper Word (`.docx`) files with `DFKai-SB` + `Times New Roman` typography and three-line tables. → [Details](text/md-to-ieee-docx/README.md)
