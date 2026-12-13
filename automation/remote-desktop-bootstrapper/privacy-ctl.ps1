@@ -828,11 +828,54 @@ function Invoke-PrivacyOff {
     Write-PrivacyLog "Privacy off finished"
 }
 
+function Stop-SunshineService {
+    $svc = Get-Service 'SunshineService' -ErrorAction SilentlyContinue
+    if (-not $svc) { return }
+    Write-PrivacyLog "Stopping SunshineService to end the live stream"
+    try {
+        Stop-Service 'SunshineService' -Force -NoWait -ErrorAction Stop
+    } catch {
+        # e.g. run without elevation: restore the displays anyway.
+        Write-PrivacyLog "Could not stop SunshineService: $($_.Exception.Message)" 'WARN'
+        return
+    }
+    for ($i = 0; $i -lt 30; $i++) {
+        Start-Sleep -Milliseconds 500
+        $svc.Refresh()
+        if ($svc.Status -eq 'Stopped') {
+            Write-PrivacyLog "SunshineService stopped"
+            return
+        }
+    }
+    Write-PrivacyLog "SunshineService is $($svc.Status) 15s after stop; restoring anyway" 'WARN'
+}
+
 # Manual restore (hotkey, Start-menu shortcut, logon task, installer menu).
-# Unlike Sunshine's undo, a manual restore during a live session must also
-# restart Sunshine so the paused session is dropped and the next connection
-# runs privacy-on again. If another trigger already closed the session, only
-# the (idempotent) display restore runs.
+# During a live stream, Sunshine keeps capturing the VDD and Windows keeps it
+# attached: restoring first left the VDD active and primary, with the windows
+# on a screen nobody can see. So end the stream first by stopping Sunshine,
+# restore, then start Sunshine again for the next connection. Sunshine is
+# stopped outside the lock because its undo command (privacy-off) waits for it;
+# the session is closed first so that undo skips itself.
+function Invoke-ManualRestore([string]$Trigger = 'manual') {
+    $script:manualStopSunshine = $false
+    Invoke-WithPrivacyLock {
+        $prev = Read-PrivacyState
+        $wasActive = (-not $prev) -or [bool]$prev.active
+        $svc = Get-Service 'SunshineService' -ErrorAction SilentlyContinue
+        if ($wasActive -and $svc -and $svc.Status -eq 'Running') {
+            $script:manualStopSunshine = $true
+            Close-PrivacySession $Trigger | Out-Null
+        }
+    }
+    if ($script:manualStopSunshine) { Stop-SunshineService }
+    Invoke-WithPrivacyLock { Invoke-PrivacyRestore -Trigger $Trigger }
+    if ($script:manualStopSunshine) { Invoke-SunshineRestart }
+}
+
+# Display restore for a manual trigger. If another trigger already closed the
+# session (including Invoke-ManualRestore above), only the (idempotent) display
+# restore runs; a still-active session also gets Sunshine restarted afterwards.
 function Invoke-PrivacyRestore {
     param([string]$Trigger = 'manual')
     $prev = Read-PrivacyState
@@ -936,7 +979,7 @@ public class RestoreHotkey {
         if ((($tick % 2) -eq 0) -and (Test-SessionClosed $sessionId)) { break }
         if ([RestoreHotkey]::IsPressed()) {
             Write-PrivacyLog "Restore hotkey pressed"
-            Invoke-WithPrivacyLock { Invoke-PrivacyRestore -Trigger 'hotkey' }
+            Invoke-ManualRestore 'hotkey'
             break
         }
         if (($tick % 10) -ne 0) { continue }
@@ -1005,7 +1048,7 @@ try {
         }
         "off"         { Invoke-WithPrivacyLock { Invoke-PrivacyUndo } }
         "off-restore" { Invoke-WithPrivacyLock { Invoke-PrivacyUndoRestore } }
-        "restore"     { Invoke-WithPrivacyLock { Invoke-PrivacyRestore } }
+        "restore"     { Invoke-ManualRestore 'manual' }
         "watchdog"    { Invoke-PrivacyWatchdog }
         "save-layout" {
             $ok = $false
