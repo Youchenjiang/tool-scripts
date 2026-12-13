@@ -30,6 +30,14 @@ $OutputEncoding = [System.Text.Encoding]::UTF8
 
 $RepoRoot = if ($PSScriptRoot) { $PSScriptRoot } elseif ($env:TS_POLYGLOT_DIR) { $env:TS_POLYGLOT_DIR.TrimEnd('\') } else { (Get-Location).Path }
 
+# Auto-wire core.hooksPath to scripts/hooks when running inside a local git checkout
+if ((Test-Path (Join-Path $RepoRoot ".git")) -and (Test-Path (Join-Path $RepoRoot "scripts\hooks")) -and (Get-Command git -ErrorAction SilentlyContinue)) {
+    $currentHooksPath = (& git -C $RepoRoot config --get core.hooksPath 2>$null)
+    if ($currentHooksPath -ne "scripts/hooks") {
+        & git -C $RepoRoot config core.hooksPath scripts/hooks 2>$null | Out-Null
+    }
+}
+
 #region CommonLibLoader
 foreach ($mod in @("Downloader", "JavaEnv", "CondaEnv", "Shortcut", "Tui")) {
     $p = Join-Path $RepoRoot "common\lib\ps\$mod.ps1"
