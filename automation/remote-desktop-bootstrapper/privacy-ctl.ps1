@@ -724,6 +724,8 @@ function Invoke-DisplayRestore {
     if ($targets.Count -gt 0) { Invoke-Safely "enable physical monitors" { & $mmExe /enable @targets | Out-Null } }
     Invoke-Safely "DisplaySwitch /extend" { & DisplaySwitch.exe /extend | Out-Null }
     Set-PhysicalPrimary @(Wait-PhysicalActive 3000)
+    # /extend attaches every connected display, the VDD included: detach it again.
+    Disable-Vdd
     $ok = Wait-DisplayRestored 3000 $required
     Write-PrivacyLog "Fallback restore result: $ok" $(if ($ok) { 'INFO' } else { 'ERROR' })
     return $ok
