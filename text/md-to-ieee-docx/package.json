@@ -1,0 +1,24 @@
+{
+  "name": "md-to-ieee-docx",
+  "version": "1.0.0",
+  "description": "Convert Markdown documents into IEEE two-column academic paper Word (.docx) files with DFKai-SB + Times New Roman typography and three-line tables",
+  "main": "src/builder.js",
+  "bin": {
+    "md2ieee": "./cli.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "markdown",
+    "docx",
+    "ieee",
+    "academic-paper",
+    "two-column"
+  ],
+  "author": "Youchen Jiang",
+  "license": "MIT",
+  "dependencies": {
+    "docx": "^9.0.0"
+  }
+}
