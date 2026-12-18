@@ -1,0 +1,18 @@
+{
+  "env": {
+    "MCP_TIMEOUT": "120000",
+    "MCP_TOOL_TIMEOUT": "600000"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(./start.sh*)",
+      "Bash(./new.sh*)",
+      "Bash(./flag.sh*)"
+    ],
+    "deny": [
+      "WebFetch(domain:eof.ais3.org)",
+      "Bash(*eof.ais3.org*)",
+      "Bash(*portfwd*off*&&*)"
+    ]
+  }
+}
