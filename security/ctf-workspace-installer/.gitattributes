@@ -1,0 +1,8 @@
+# shell, python and everything inside the workspace must stay LF (bash breaks on CRLF)
+*.sh text eol=lf
+*.py text eol=lf
+kali/*.txt text eol=lf
+workspace/** text eol=lf
+workspace.tar.gz binary
+*.ps1 text eol=crlf
+*.bat text eol=crlf
