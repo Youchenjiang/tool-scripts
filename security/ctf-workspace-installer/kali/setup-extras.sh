@@ -1,95 +1,36 @@
 #!/bin/bash
-# CTF 工作區 — Kali 端安裝腳本（以 root 執行；由 install.ps1 呼叫，也可單獨重跑）
-#   用法: setup-kali.sh <Kali使用者> <工作區名稱> <安裝包在WSL內的路徑> [Windows端portfwd.ps1路徑] [WSL發行版名稱] [1=不拉Docker映像檔]
-# 每一步各自獨立：失敗只記錄、不中斷；已完成的步驟重跑時會跳過（刪掉 /var/lib/ctf-install/<步驟>.done 可強制重做）。
-U="${1:?需要 Kali 使用者名稱}"
+# CTF workspace - Kali side, OPTIONAL tier (run as root; called by install.ps1 -ExtrasOnly, can be re-run any time).
+#   setup-extras.sh <kali-user> <workspace-name> <package-dir-inside-wsl> <1 = skip docker images>
+# Full apt list, extra Ruby/pipx/Go tools, HexStrike, Ghidra, .NET + ilspycmd, source-built tools, Docker images.
+# Each item is its own step: one failure never undoes the core and never stops the other items.
+U="${1:?kali user needed}"
 WS_NAME="${2:-workspace}"
-PKG="${3:?需要安裝包路徑}"
-WIN_PORTFWD="${4:-}"
-DISTRO="${5:-kali-linux}"
-SKIP_DOCKER="${6:-0}"
-[ "$(id -u)" = 0 ] || { echo "請以 root 執行"; exit 1; }
-id "$U" >/dev/null 2>&1 || { echo "使用者 $U 不存在"; exit 1; }
+PKG="${3:?package dir needed}"
+SKIP_DOCKER="${4:-0}"
+[ "$(id -u)" = 0 ] || { echo "run as root"; exit 1; }
+id "$U" >/dev/null 2>&1 || { echo "user $U does not exist"; exit 1; }
 H=$(getent passwd "$U" | cut -d: -f6)
 WS="$H/ctf/$WS_NAME"
 K="$PKG/kali"
-STATE=/var/lib/ctf-install; mkdir -p "$STATE"
 LOG=/var/log/ctf-install.log
-export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
-export PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin
+. "$K/lib.sh" || { echo "cannot read $K/lib.sh"; exit 1; }
 exec > >(tee -a "$LOG") 2>&1
-echo "################ setup-kali 開始 $(date '+%F %T')  user=$U ws=$WS"
+echo "################ setup-extras start $(date '+%F %T')  user=$U ws=$WS"
+PY313=$(command -v python3.13 || command -v python3)   # Kali rolling may no longer ship 3.13; any python3 will do
 
-OKS=0; FAILS=""
-step() {   # step <名稱> <函式或指令...>
-  local name=$1; shift
-  if [ -e "$STATE/$name.done" ]; then echo "[SKIP] $name（已完成）"; return 0; fi
-  echo "[....] $name"
-  if "$@" >"/tmp/ctf-step-$name.log" 2>&1; then
-    touch "$STATE/$name.done"; OKS=$((OKS+1)); echo "[ OK ] $name"
-  else
-    FAILS="$FAILS $name"; echo "[FAIL] $name :: $(tail -3 "/tmp/ctf-step-$name.log" | tr '\n' ' ' | cut -c1-300)"
-  fi
-}
-as_user() { sudo -H -u "$U" env PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$H/go/bin:$H/.local/bin" "$@"; }
-fetch() { curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 "$@"; }
-gh_asset() {  # gh_asset <owner/repo> <python 條件式，變數 n 是檔名>：印出最新版中符合條件的下載網址
-  local repo=$1 cond=$2 url tag
-  url=$(fetch "https://api.github.com/repos/$repo/releases/latest" 2>/dev/null | python3 -c "
-import sys, json
-try:
-    assets = json.load(sys.stdin)['assets']
-except Exception:
-    sys.exit(1)
-for a in assets:
-    n = a['name']
-    if $cond:
-        print(a['browser_download_url']); break
-else:
-    sys.exit(1)" 2>/dev/null)
-  if [ -n "$url" ]; then echo "$url"; return 0; fi
-  # GitHub API 的匿名額度（每小時 60 次）用完時：改由網頁轉址找出最新版標籤，再讀該版的檔案清單
-  tag=$(curl -fsSL --retry 3 -o /dev/null -w '%{url_effective}' "https://github.com/$repo/releases/latest" | sed -n 's#.*/releases/tag/##p')
-  [ -n "$tag" ] || return 1
-  fetch "https://github.com/$repo/releases/expanded_assets/$tag" | python3 -c "
-import sys, re
-for href in re.findall(r'href=\"(/[^\"]+/releases/download/[^\"]+)\"', sys.stdin.read()):
-    n = href.rsplit('/', 1)[-1]
-    if $cond:
-        print('https://github.com' + href); break
-else:
-    sys.exit(1)"
-}
-PY313=$(command -v python3.13 || true)
-
-# ---------------------------------------------------------------- 1. apt
-inst_apt_update() { apt-get update; }
+# ---------------------------------------------------------------- 1. full apt list
 inst_apt_batch() {
-  local want avail=""
-  want=$(grep -vE '^\s*(#|$)' "$K/apt-packages.txt")
-  for p in $want; do
-    if apt-cache show "$p" >/dev/null 2>&1; then avail="$avail $p"; else echo "套件庫沒有 $p，略過"; fi
-  done
-  # 先整批裝；整批失敗（單一套件衝突）就逐一裝，壞的那個不影響其他
-  if ! apt-get -o DPkg::Lock::Timeout=600 install -y -o Dpkg::Options::=--force-confold $avail; then
-    echo "整批安裝失敗，改為逐一安裝"
-    local bad=""
-    for p in $avail; do
-      apt-get -o DPkg::Lock::Timeout=600 install -y -o Dpkg::Options::=--force-confold "$p" >/dev/null 2>&1 || bad="$bad $p"
-    done
-    echo "逐一安裝後仍失敗：${bad:- 無}"
-    echo "$bad" > "$STATE/apt-failed.txt"
-  fi
-  PY313=$(command -v python3.13 || true)
+  apt_install_list "$K/apt-packages.txt" "$STATE/apt-failed.txt"
   [ -f /usr/share/wordlists/rockyou.txt ] || { [ -f /usr/share/wordlists/rockyou.txt.gz ] && gunzip -k /usr/share/wordlists/rockyou.txt.gz; }
-  command -v gcc >/dev/null && command -v gdb >/dev/null && command -v nmap >/dev/null
+  command -v nmap >/dev/null
 }
-step apt-update inst_apt_update
+rm -f "$STATE/apt-update-extras.done"   # always refresh the index for a later run
+step apt-update-extras apt_get update
 step apt-packages inst_apt_batch
-PY313=$(command -v python3.13 || true)
+PY313=$(command -v python3.13 || command -v python3)
 
 # ---------------------------------------------------------------- 2. Ruby gems
-inst_gems() { for g in one_gadget seccomp-tools zsteg; do gem install "$g" --no-document || return 1; done; }
+inst_gems() { for g in one_gadget seccomp-tools zsteg; do retry 3 gem install "$g" --no-document || return 1; done; }
 step gems inst_gems
 
 # ---------------------------------------------------------------- 3. pipx 工具（裝在 /opt/pipx，執行檔連結到 /usr/local/bin）
@@ -272,58 +213,29 @@ inst_hexstrike() {
 }
 EOF
   chown "$U:$U" "$hx/hexstrike-ai-mcp.json"
+  # register the MCP server in the workspace (the core tier ships empty MCP files)
+  if [ -d "$WS" ]; then
+    WS="$WS" python3 - <<'PYEOF'
+import json, os
+ws = os.environ['WS']
+for rel, key, entry in (('.mcp.json', 'mcpServers', {'command': ws + '/tools/hexstrike-mcp.sh', 'args': []}),
+                        ('.vscode/mcp.json', 'servers', {'type': 'stdio', 'command': '${workspaceFolder}/tools/hexstrike-mcp.sh', 'args': []})):
+    p = os.path.join(ws, rel)
+    try:
+        d = json.load(open(p, encoding='utf-8'))
+    except Exception:
+        d = {}
+    d.setdefault(key, {})['hexstrike-ai'] = entry
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    json.dump(d, open(p, 'w', encoding='utf-8', newline='\n'), indent=2)
+PYEOF
+    chown -R "$U:$U" "$WS/.mcp.json" "$WS/.vscode" 2>/dev/null
+  fi
   as_user "$hx/hexstrike-env/bin/python3" -W ignore -c "import flask, mcp, requests, angr, volatility3, unicorn, pwn"
 }
 step hexstrike inst_hexstrike
 
-# ---------------------------------------------------------------- 10. 使用者層級的設定
-inst_user_config() {
-  [ -f /usr/share/gdb/gef.py ] && { grep -qs gef.py "$H/.gdbinit" || echo 'source /usr/share/gdb/gef.py' >> "$H/.gdbinit"; chown "$U:$U" "$H/.gdbinit"; }
-  getent group docker >/dev/null || groupadd docker
-  usermod -aG docker "$U"
-  mkdir -p "$H/.cache" && chown "$U:$U" "$H/.cache"
-}
-step user-config inst_user_config
-
-# ---------------------------------------------------------------- 11. 工作區（skill、子 Agent、腳本、範本、MCP 設定）
-inst_workspace() {
-  if [ -e "$WS/AGENTS.md" ]; then echo "工作區已存在，不覆寫：$WS"; return 0; fi
-  as_user mkdir -p "$WS" && as_user tar -xzf "$PKG/workspace.tar.gz" -C "$WS" || return 1
-  cd "$WS" || return 1
-  find . -type d -exec chmod 755 {} + ; find . -type f -exec chmod 644 {} +
-  # Windows 端 portfwd.ps1 的位置：沒有指定就用目前 Windows 使用者的家目錄
-  if [ -z "$WIN_PORTFWD" ]; then
-    local winhome; winhome=$(cd /mnt/c 2>/dev/null && /mnt/c/Windows/System32/cmd.exe /c "echo %USERPROFILE%" 2>/dev/null | tr -d '\r\n')
-    [ -n "$winhome" ] && WIN_PORTFWD="$winhome\\ctf-tools\\portfwd.ps1"
-  fi
-  WIN_PORTFWD=${WIN_PORTFWD//\//\\}
-  local f
-  for f in .mcp.json start-windows.bat README.md tools/portfwd.sh; do
-    sed -i -e "s#__WS_DIR__#$WS#g" -e "s#__WS_NAME__#$WS_NAME#g" -e "s#__KALI_USER__#$U#g" -e "s#__DISTRO__#$DISTRO#g" "$f"
-  done
-  # Windows 路徑含反斜線，另外用 python 置換
-  WIN_PORTFWD="$WIN_PORTFWD" python3 - <<'EOF'
-import os
-p = 'tools/portfwd.sh'; s = open(p, encoding='utf-8').read()
-open(p, 'w', encoding='utf-8', newline='\n').write(s.replace('__WIN_PORTFWD__', os.environ.get('WIN_PORTFWD', '')))
-EOF
-  sed -i 's/$/\r/' start-windows.bat
-  mkdir -p web pwn reverse crypto forensics misc writeups loot inbox
-  chmod +x new.sh flag.sh start.sh up.sh tools/hexstrike-mcp.sh tools/hexstrike-server.sh tools/portfwd.sh tools/sage tools/ctfd.py
-  chown -R "$U:$U" "$WS"
-  ! grep -rIl '__WS_DIR__\|__WS_NAME__\|__KALI_USER__\|__DISTRO__\|__WIN_PORTFWD__' . >/dev/null
-}
-step workspace inst_workspace
-
-# ---------------------------------------------------------------- 12. Claude Code 命令列版（VS Code 擴充套件由 Windows 端安裝）
-inst_claude_cli() {
-  [ -x "$H/.local/bin/claude" ] && return 0
-  as_user bash -c 'curl -fsSL --retry 3 https://claude.ai/install.sh | bash' || return 1
-  grep -q '.local/bin' "$H/.bashrc" 2>/dev/null || echo 'export PATH=$HOME/.local/bin:$PATH' >> "$H/.bashrc"
-  [ -x "$H/.local/bin/claude" ]
-}
-step claude-cli inst_claude_cli
-
+# ---------------------------------------------------------------- Docker images (needs Docker Desktop running with WSL integration)
 # ---------------------------------------------------------------- 13. Docker 映像檔（Docker Desktop 尚未就緒時跳過，之後重跑本腳本或 up.sh 即可）
 inst_docker_images() {
   timeout 20 docker info >/dev/null 2>&1 || { echo "Docker 尚未就緒"; return 1; }
@@ -334,16 +246,9 @@ inst_docker_images() {
   done
   return $rc
 }
-if [ "$SKIP_DOCKER" = 1 ]; then echo "[SKIP] docker-images（已指定不安裝 Docker）"; else step docker-images inst_docker_images; fi
+if [ "$SKIP_DOCKER" = 1 ]; then skip_note docker-images "Docker not requested"; else step docker-images inst_docker_images; fi
 
-# ---------------------------------------------------------------- 結果
-echo
-echo "################ setup-kali 結束 $(date '+%F %T')"
-echo "本次完成 $OKS 步；失敗：${FAILS:- 無}"
-[ -s "$STATE/apt-failed.txt" ] && echo "裝不起來的 apt 套件：$(cat "$STATE/apt-failed.txt")"
-echo "完整紀錄：$LOG（各步驟細節在 /tmp/ctf-step-<步驟>.log）"
-if [ -x "$WS/start.sh" ]; then
-  echo "---------------- 工作區環境檢查 ----------------"
-  as_user bash -lc "cd '$WS' && ./start.sh" || true
-fi
-[ -z "$FAILS" ]
+print_summary
+[ -s "$STATE/apt-failed.txt" ] && echo "apt names missing/failed (extras): $(cat "$STATE/apt-failed.txt")"
+echo "################ setup-extras end $(date '+%F %T')"
+[ "$NFAIL" = 0 ]
