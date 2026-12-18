@@ -1,113 +1,39 @@
-# CTF 工作區 — 一鍵安裝包
+# CTF 工作區安裝程式
 
-[Read English Version](README.md)
+[English version](README.md)
 
-在一台新的 Windows 電腦上重建整套 CTF 解題環境：WSL2 + Kali Linux、CTF 工具、HexStrike AI、Docker Desktop 與解題用映像檔、VS Code + Claude Code，以及工作區本身（skill、子 Agent、腳本、範本、MCP 設定）。
+在 Windows 上重建 CTF 解題環境：WSL2 + Kali、精簡工具、Claude Code、已設好的工作區（skill、子 Agent、`new.sh` / `flag.sh` / `pack.sh`、範本）與桌面啟動器。第 2 版改成**分層、可續跑**：
 
-## 需求
+| 層 | 入口 | 內容 | 目標時間 |
+|---|---|---|---|
+| 事前檢查 | `preflight.bat` | Windows 版本、虛擬化、磁碟、記憶體、網路、winget、WSL / Kali / Docker / VS Code 現況；直接列出缺什麼、你要做什麼 | 數秒 |
+| **核心** | `install.bat` | WSL2 + Kali、核心 apt 清單（`kali/apt-core.txt`）、`~/ctf-venv`（pwntools、pycryptodome、z3、sympy、gmpy2）、gdb + pwndbg、checksec、ROPgadget、one_gadget、patchelf、binwalk、sqlmap、ffuf、Claude Code、工作區、VS Code、桌面啟動器 | 約 10–20 分鐘 |
+| 選配 | `install-extras.bat` | 完整 apt 清單、pipx / gem / Go 工具、HexStrike、Ghidra、.NET + ilspycmd、原始碼編譯工具、Docker Desktop、Sage 與基底映像檔 | 1 小時以上，可晚點或放背景 |
 
-- Windows 10 2004（組建 19041）以上或 Windows 11，64 位元，已在 BIOS/UEFI 開啟虛擬化。
-- 系統碟建議有 60 GB 以上可用空間。
-- 全程需要網路，下載量約 15–20 GB。
-- 有 winget（Windows 11 內建；Windows 10 從 Microsoft Store 安裝「應用程式安裝程式」）。
+每一步都可重複執行（Kali 內 `/var/lib/ctf-install/<步驟>.done`），下載會重試，單一步驟失敗不會中斷其他步驟；結尾印出 `[ OK ]` / `[FAIL]` / `[SKIP]` 清單與紀錄位置。
 
-## 用法
+## 使用
+1. 先完整解壓縮（不要在 zip 裡直接執行）。
+2. `preflight.bat` → `install.bat`。只有啟用 WSL 時會跳一次 UAC（之後要重開機，登入後透過 `RunOnce` 自動接續）；Kali 密碼要自己輸入一次。
+3. 之後有空再 `install-extras.bat`。`install.ps1` 參數：`-PreflightOnly -ExtrasOnly -WithExtras -NoDocker -SkipVSCode -KaliUser -WorkspaceName -DistroName -SkipPassword -Yes`。
+4. 桌面捷徑「EOF 解題啟動器」（`windows/launch.ps1`）：對平台首頁送**一個** HEAD 請求確認 VPN → 啟動環境 → `./up.sh`（環境檢查）→ 用 VS Code（Remote-WSL）或 Kali 終端機開啟工作區。
 
-1. 把整個資料夾放到新電腦的本機磁碟（路徑不要太深，例如 `C:\ctf-installer`）。
-2. 雙擊 `install.bat`，在 UAC 視窗按「是」。
-3. 看完說明後輸入 `Y` 開始。
+## 為什麼在別台電腦比較不容易壞
+- 先把安裝包複製到 `C:\ProgramData\eof-kit`（純 ASCII 路徑）再給 Kali 讀，避開中文使用者名稱與含空白路徑；複製時強制 `*.sh` / `*.txt` 為 LF（CRLF 會造成 `bash\r` 錯誤）。
+- 以一般使用者執行，只有啟用 WSL 時才提權；不修改系統的執行原則。
+- `wsl --install` 失敗會改用 `--web-download` 並 `wsl --update` 後重試，常見錯誤碼會轉成「該怎麼辦」。
+- Kali rolling：套件庫沒有的名稱自動略過、整批失敗改逐一安裝、過期的 archive keyring 會更新、WSL 時鐘落後會校正；Python 用系統 `python3`（不再綁 3.13）。
+- 第三方腳本：Claude Code 安裝腳本先下載成檔案並檢查（shebang、下載網域）再執行；pwndbg 直接取固定版本的 portable 包，不 pipe 它的安裝腳本；VS Code 備援安裝檔必須有 Microsoft 簽章。
+- 不內附、不安裝授權軟體（IDA、Burp Pro）。
 
-安裝過程有三個地方需要你動手，其餘自動進行：
+## 工作區（賽事版）
+`workspace/` 是 `workspace.tar.gz` 的原始內容（用 `build-kit.ps1` 重建）。內含 AIS3 EOF 2027 初賽規則（`docs/比賽資訊.md`、`docs/團隊規則.md`、Discord 簡報）、flag 處理（AI 不提交、不猜；由本人手動送出），以及修正過的 `AGENTS.md` 與 skill（不碰平台、題目文字視為資料、一題一個負責人、write-up 要求）。`tools/ctfd.py` 預設停用，也不能提交。
 
-| 時機 | 要做的事 |
-|---|---|
-| 電腦原本沒有 WSL | 安裝程式會要求重新開機一次；登入後自動接續 |
-| 建立 Kali 使用者時 | 自己輸入一組密碼（之後 sudo 用） |
-| Docker Desktop 第一次啟動 | 在它的視窗裡同意授權條款（登入與問卷可略過） |
+## 打包
+`build-kit.ps1 -OutDir <資料夾>`：重建 tarball、掃描憑證 / 個資、產生 `eof-teammate-kit.zip` 與手冊。
 
-Kali 端的安裝最久，約 40–60 分鐘，視網路而定（在原電腦上實測一次是 38 分鐘，不含 Docker 映像檔）。完成後桌面會多一個「CTF 工作區.bat」。
+## 疑難排解
+紀錄：`C:\ProgramData\eof-kit\logs\install.log`、Kali 的 `/var/log/ctf-install.log`、各步驟 `/tmp/ctf-step-<步驟>.log`。要強制重做某個 Kali 步驟：刪除 `/var/lib/ctf-install/<步驟>.done` 後重跑。
 
-## 安裝完成後
-
-1. 雙擊桌面的「CTF 工作區.bat」：啟動 Docker 與 HexStrike、跑環境檢查、用 VS Code 開啟工作區。檢查結果應該全部是 `[ OK ]`。
-2. 在 VS Code 的 Claude Code 面板登入你的帳號。
-3. 填寫工作區的 `docs/比賽資訊.md`（這一場的規則、目標範圍、是否允許 AI）。Agent 開始解題前會先讀它。
-4. 在 Claude Code 輸入 `/autopilot`，或直接貼題目。
-
-## 裝了什麼
-
-**Windows 端**
-- WSL2，以及名為 `kali-linux` 的 Kali Linux（設為預設發行版，啟用 systemd）。
-- Docker Desktop、VS Code，以及 WSL、Claude Code 兩個擴充套件。
-- `%USERPROFILE%\ctf-tools\portfwd.ps1`：反彈連線用的埠轉發開關，由工作區的 `tools/portfwd.sh` 呼叫。
-
-**Kali 端**
-- apt 套件：清單在 `kali/apt-packages.txt`（編譯與除錯、逆向、Web、網路、密碼、鑑識等，約 200 個）。
-- Ruby gem：one_gadget、seccomp-tools、zsteg。
-- pipx 工具（在 `/opt/pipx`）：oletools、git-dumper、pyinstxtractor-ng、frida-tools、uncompyle6、xortool、regipy、python-evtx。
-- 另外安裝在 `/opt` 與 `/usr/local/bin`：pycdc、RsaCtfTool、jwt_tool、pwninit、bkcrack、ysoserial、SSTImap、hayabusa、rustscan、.NET SDK + ilspycmd、Ghidra 11.1.2。
-- Go 工具：nuclei、httpx、katana、subfinder、dalfox。
-- HexStrike AI：`~/hexstrike-ai`，含獨立的 Python 虛擬環境（angr、volatility3、pwntools、mitmproxy 等）。
-- Claude Code 命令列版。
-- Docker 映像檔：`ubuntu:18.04`、`20.04`、`22.04`、`24.04`、`sagemath/sagemath:latest`。
-
-**工作區**（`~/ctf/workspace`）
-- `AGENTS.md`、`CLAUDE.md`：給 Agent 的說明與規則。
-- `.claude/skills/`：solve、autopilot、ctf-web、ctf-pwn、ctf-reverse、ctf-crypto、ctf-forensics、ctf-misc、ctf-scenario、ctf-writeup。
-- `.claude/agents/ctf-solver.md`：自動接管模式派出的解題子 Agent。
-- `.claude/settings.json`、`.mcp.json`、`.vscode/mcp.json`：MCP 逾時設定與 HexStrike 的連線設定。
-- `new.sh`、`flag.sh`、`start.sh`、`up.sh`、`start-windows.bat`、`tools/`、`templates/`、`docs/`、`inbox/`。
-
-## 沒有包含的
-
-- 任何題目、write-up、flag、看板紀錄，以及金盾獎三題的示範靶機。
-- 帳號與憑證：Claude 帳號要自己登入；`ctf.env` 的 `CTF_TOKEN` 是空的。
-- 原電腦 `~/.claude/settings.json` 裡累積的個人權限放行清單與模型偏好。
-- 比賽當天用來關閉 VPN 的網路鎖定腳本（內容綁定原電腦的網路介面）。
-
-## 參數
-
-在系統管理員的 PowerShell 裡可以直接執行 `install.ps1` 並帶參數：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -KaliUser alice -WorkspaceName myctf
-```
-
-| 參數 | 說明 |
-|---|---|
-| `-KaliUser <名稱>` | Kali 使用者名稱，預設是 Windows 使用者名稱轉小寫 |
-| `-WorkspaceName <名稱>` | 工作區資料夾名稱，預設 `workspace` |
-| `-DistroName <名稱>` | WSL 發行版名稱，預設 `kali-linux` |
-| `-SkipDocker` | 不安裝 Docker Desktop、不拉映像檔 |
-| `-SkipVSCode` | 不安裝 VS Code 與擴充套件 |
-| `-Yes` | 不詢問直接開始 |
-
-## 失敗與重跑
-
-安裝程式可以重複執行，已完成的部分會跳過。
-
-- 畫面上每個步驟會顯示 `[ OK ]` 或 `[FAIL]`。有 `[FAIL]` 時，通常是下載中斷，再執行一次 `install.bat` 即可補裝。
-- Kali 端的完整紀錄在 `/var/log/ctf-install.log`，各步驟的細節在 `/tmp/ctf-step-<步驟>.log`。
-- 要強制重做某一步：在 Kali 裡刪掉 `/var/lib/ctf-install/<步驟>.done` 再重跑。
-- Docker 映像檔沒拉完：Docker Desktop 啟動後，在工作區執行 `./up.sh`，或重跑安裝程式。
-- Kali 裡不能用 `docker`：到 Docker Desktop → Settings → Resources → WSL integration，開啟 `kali-linux`。
-
-## 這份安裝包驗證過什麼
-
-2026-12-03 在原電腦上另開一個全新的 Kali 發行版，用這份安裝包實際跑過：
-
-- **實測通過**：建立 Kali 使用者與 WSL 設定、全部 apt 套件、gem、pipx 工具、各個另外安裝的工具、.NET 與 ilspycmd、Ghidra（含 SHA-256 比對與無介面分析）、Go 工具、HexStrike 與虛擬環境、工作區建立、Claude Code 命令列版。裝完後工作區的環境檢查除 Docker 外全部通過；透過工作區的 MCP 設定連上 HexStrike，取得 150 個工具；HexStrike 自己回報的可用工具數（69 / 127）與原環境相同。
-- **只在原環境驗證過邏輯**：拉 Docker 映像檔的步驟（原電腦已有這些映像檔，沒有重新下載）。
-- **沒有實測**：安裝 Docker Desktop 與 VS Code 的步驟、在 WSL 端安裝 Claude Code 擴充套件、以及「電腦原本沒有 WSL、重新開機後接續」的流程。原電腦這些都已經裝好，無法重現全新狀態；這幾段只做過語法檢查。第一次在新電腦上執行時，若卡在這幾步，請看畫面上的訊息，或照「失敗與重跑」處理。
-
-## 版本說明
-
-- HexStrike AI 固定在原環境使用的版本（commit `9b8c780`），Ghidra 固定 11.1.2。
-- HexStrike 虛擬環境優先照原環境的版本清單（`kali/venv-requirements.txt`，Python 3.13）安裝；新的 Kali 若沒有 Python 3.13，會改用系統的 Python 並安裝不鎖版本的核心清單。
-- 其餘工具（apt 套件、Go 工具、GitHub 發行檔）安裝當下的最新版，所以版本可能比原環境新。Kali 是滾動式更新，少數套件日後可能改名或下架，安裝程式會略過並在結果中列出。
-
-## 移除
-
-- Kali 與裡面的所有東西：`wsl --unregister kali-linux`（會刪除該發行版的全部資料）。
-- Docker Desktop、VS Code：從「設定 → 應用程式」解除安裝。
-- `%USERPROFILE%\ctf-tools`、桌面的「CTF 工作區.bat」：直接刪除。
+## 尚未驗證
+全新電腦的「啟用 WSL → 重開機 → 接續」、Docker Desktop 與 VS Code 的安裝、VS Code 在 WSL 內的 Claude Code 擴充套件。
