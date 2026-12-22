@@ -622,16 +622,35 @@ function Invoke-PrivacyDisplayOn([int]$targetW, [int]$targetH, [int]$targetS) {
     # already in effect. MultiMonitorTool applies a change before it exits.
     $freshlyEnabled = $false
     if (-not $vddRow -or $vddRow.Active -ne 'Yes') {
-        # Attach directly at the target mode: /enable alone brings a detached VDD back
-        # at the driver default (800x600), which then needed a second resolution change.
-        & $mmExe /SetMonitors "Name=$targetVdd Width=$targetW Height=$targetH DisplayFrequency=60" | Out-Null
-        Start-Sleep -Milliseconds 200
-        $reRow = @(Get-MonitorRows) | Where-Object { $_.Name -eq $targetVdd } | Select-Object -First 1
-        if (-not $reRow -or $reRow.Active -ne 'Yes') {
-            Write-PrivacyLog "SetMonitors did not attach the VDD; falling back to /enable" 'WARN'
-            & $mmExe /enable $targetVdd | Out-Null
-            Start-Sleep -Milliseconds 200
+        $attachDelays = @(200, 600, 1200)
+        $reRow = $null
+        for ($attempt = 1; $attempt -le $attachDelays.Count; $attempt++) {
+            # Attach directly at the target mode: /enable alone brings a detached VDD back
+            # at the driver default (800x600), which then needed a second resolution change.
+            & $mmExe /SetMonitors "Name=$targetVdd Width=$targetW Height=$targetH DisplayFrequency=60" | Out-Null
+            Start-Sleep -Milliseconds $attachDelays[$attempt - 1]
             $reRow = @(Get-MonitorRows) | Where-Object { $_.Name -eq $targetVdd } | Select-Object -First 1
+            if ($reRow -and $reRow.Active -eq 'Yes') { break }
+
+            Write-PrivacyLog "SetMonitors did not attach the VDD (attempt $attempt/$($attachDelays.Count)); falling back to /enable" 'WARN'
+            & $mmExe /enable $targetVdd | Out-Null
+            Start-Sleep -Milliseconds $attachDelays[$attempt - 1]
+            $reRow = @(Get-MonitorRows) | Where-Object { $_.Name -eq $targetVdd } | Select-Object -First 1
+            if ($reRow -and $reRow.Active -eq 'Yes') { break }
+
+            if ($attempt -lt $attachDelays.Count) {
+                if ($cfg.vddPnpId) {
+                    & pnputil /enable-device "$($cfg.vddPnpId)" | Out-Null
+                }
+                $refreshed = Find-VddRow
+                if ($refreshed) {
+                    $targetVdd = $refreshed.Name
+                    if ($refreshed.Active -eq 'Yes') {
+                        $reRow = $refreshed
+                        break
+                    }
+                }
+            }
         }
         $freshlyEnabled = $true
         if ($reRow -and $reRow.Active -eq 'Yes') {
