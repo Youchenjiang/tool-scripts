@@ -74,6 +74,7 @@ tool-scripts/
 │   └── A2-Reproduction/        # A2: Agentic Android Analysis 漏洞分析復現
 ├── automation/                 # 工作流與 GUI 自動化
 │   ├── code-split/             # 程式碼分割打包工具
+│   ├── git-branch-split/       # 依檔案路徑把混裝分支拆成主題分支
 │   ├── discord-news-bot/       # Discord 定時新聞推送機器人
 │   ├── tapster/                # 輕量化輸入自動化工具 (打字、長按、連點)
 │   ├── sync-github-stars/      # GitHub 收藏清單自動歸類與同步工具
@@ -134,6 +135,7 @@ tool-scripts/
 
 ### ⚙️ 自動化工具
 - **程式碼分割打包工具** ([automation/code-split/](automation/code-split/)) - 將大型專案程式碼自動過濾、分割並打包為多個小文本，方便分批提交給 AI 模型進行對話與分析。 → [詳細說明](automation/code-split/README.zh-TW.md)
+- **Git 混裝分支拆分工具** ([automation/git-branch-split/](automation/git-branch-split/)) - 把混了多個主題的分支拆成一個主題一條，驗證內容沒有遺漏，並在公開前掃描歷史中的敏感檔案。 → [詳細說明](automation/git-branch-split/README.zh-TW.md)
 - **Discord 新聞推送機器人** ([automation/discord-news-bot/](automation/discord-news-bot/)) - 定時抓取 The Hacker News 並將未推送過的文章送到指定 Discord 頻道，支援持久化去重、排程設定、Embed 與 slash commands。 → [詳細說明](automation/discord-news-bot/README.md)
 - **Tapster (輸入自動化工具)** ([automation/tapster/](automation/tapster/)) - 輕量化輸入自動化工具，支援自動打字、按鍵長按、滑鼠連點與錄製重播，提供 GUI 與 CLI。 → [詳細說明](automation/tapster/README.zh-TW.md)
 - **GitHub 收藏清單同步工具** ([automation/sync-github-stars/](automation/sync-github-stars/)) - 根據 Markdown 的分類標題，自動將專案收藏並分類至 GitHub 星標收藏清單（Star Lists）中。 → [詳細說明](automation/sync-github-stars/README.zh-TW.md)

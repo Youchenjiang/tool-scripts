@@ -1,0 +1,13 @@
+{
+  "categories": {
+    "course": {
+      "branch": "docs/course-materials",
+      "paths": ["tracks/courses/", ".gitignore", "MEMORY.md"]
+    },
+    "platform": {
+      "branch": "feat/platform",
+      "paths": ["platform/", "*.patch"]
+    }
+  },
+  "overrides": {}
+}
