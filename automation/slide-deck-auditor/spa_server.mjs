@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const distDir = path.resolve('c:/Users/LabStrix/Documents/GitHub/Youchen/Common/Slide/open-slide/dist');
+const distDir = path.resolve('c:/Users/LabStrix/Documents/GitHub/Youchen/Common/kb-slides/open-slide/dist');
 const mimeTypes = {
   '.html': 'text/html',
   '.js': 'application/javascript',
