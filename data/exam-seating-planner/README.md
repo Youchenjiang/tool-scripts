@@ -96,6 +96,14 @@ Both types end up as "a set of desks, each with a position and an angle", and th
 - Desks in the same row must be drawn **touching**; that is how rows are recognised
 - `stretch_x`: widens the room on the slide; appearance only
 
+**Checking a new or changed room**
+
+A drawing can look right and still miss desks, so check it against the real room before seating anyone:
+
+1. Run an exam config that lists the room and leaves out `rules`; only the seat layout preview is written
+2. Compare each row with the real room: the last seat code in a row is its number of desks (`A3-12` = 12 desks, blocked cells included). Check which side the podium is on too
+3. After changing a layout, check the seat codes in `rules.seat` and `fixed` of existing exam configs: adding a desk at the left end of a row renumbers the rest of that row
+
 ## Exam config
 
 ```json
