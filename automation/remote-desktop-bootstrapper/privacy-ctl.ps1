@@ -502,6 +502,19 @@ function Start-PrivacyWatchdog {
     Start-Process -FilePath 'powershell.exe' -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$selfPath`" -Action watchdog -ConfigPath `"$ConfigPath`"" -WindowStyle Hidden
 }
 
+# Turns off the physical monitors chosen by physMode (default: every active
+# physical monitor, including ones attached after setup) and records them by
+# Monitor ID for the restore. Returns $true when it turned any off.
+function Disable-SessionPhysical([object[]]$Rows) {
+    $physRows = @(Select-PhysicalToDisable $Rows)
+    $toDisable = @($physRows | ForEach-Object { Get-MonitorKey $_ } | Where-Object { $_ } | Select-Object -Unique)
+    if ($toDisable.Count -eq 0) { return $false }
+    Set-SessionDisabledPhysical $toDisable
+    & $mmExe /disable @toDisable | Out-Null
+    Write-PrivacyLog "Physical monitors disabled ($physMode): $(($physRows | ForEach-Object { $_.Name }) -join ', ')"
+    return $true
+}
+
 function Invoke-PrivacyOn {
     $targetW = if ($Width -gt 0) { $Width } else { [int]$cfg.width }
     $targetH = if ($Height -gt 0) { $Height } else { [int]$cfg.height }
@@ -547,6 +560,23 @@ function Invoke-PrivacyOn {
             Write-PrivacyLog "VDD attached ($($vddRow.Resolution), scale: $($vddRow.'Current Scale'), primary: $($vddRow.Primary))"
         }
     }
+    # Turn the physical monitors off as soon as the VDD is on the desktop: every
+    # MultiMonitorTool call takes about a second, and the resolution and scale
+    # fixes below used to leave the local screens showing the desktop being
+    # rearranged for 7-8 s. The VDD becomes primary first, so Windows never has
+    # to pick a new primary itself.
+    $physOffEarly = $false
+    if ($vddRow -and $vddRow.Active -eq 'Yes') {
+        if ($vddRow.Primary -ne 'Yes') {
+            & $mmExe /SetPrimary $targetVdd | Out-Null
+            Start-Sleep -Milliseconds 200
+        }
+        $rowsNow = @(Get-MonitorRows)
+        $fresh = $rowsNow | Where-Object { $_.Name -eq $targetVdd } | Select-Object -First 1
+        if ($fresh) { $vddRow = $fresh }
+        $physOffEarly = Disable-SessionPhysical $rowsNow
+    }
+
     $resChanged = $false
     if ($freshlyEnabled -or -not (Test-RowResolution $vddRow $targetW $targetH)) {
         & $mmExe /SetMonitors "Name=$targetVdd Width=$targetW Height=$targetH DisplayFrequency=60" | Out-Null
@@ -587,16 +617,11 @@ function Invoke-PrivacyOn {
         }
     }
     $vddActive = [bool]($vRow -and $vRow.Active -eq 'Yes')
-    # Monitors chosen by physMode (default: every active physical monitor, including
-    # ones attached after setup). Recorded by Monitor ID.
-    $physRows = @(Select-PhysicalToDisable $rows)
-    $toDisable = @($physRows | ForEach-Object { Get-MonitorKey $_ } | Where-Object { $_ } | Select-Object -Unique)
-    if ($vddActive -and $toDisable.Count -gt 0) {
-        Set-SessionDisabledPhysical $toDisable
-        & $mmExe /disable @toDisable | Out-Null
-        Write-PrivacyLog "Physical monitors disabled ($physMode): $(($physRows | ForEach-Object { $_.Name }) -join ', ')"
-    } else {
-        Write-PrivacyLog "VDD active=$vddActive; physical monitors left enabled" 'WARN'
+    if (-not $physOffEarly) {
+        # The VDD only came up after the fixes above (e.g. the /enable fallback).
+        if (-not $vddActive -or -not (Disable-SessionPhysical $rows)) {
+            Write-PrivacyLog "VDD active=$vddActive; physical monitors left enabled" 'WARN'
+        }
     }
 
     Start-RemoteAhkHelper
