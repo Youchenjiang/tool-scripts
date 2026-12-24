@@ -127,7 +127,7 @@ Both types end up as "a set of desks, each with a position and an angle", and th
 - `rules.room`: students who must be in a given room
 - `rules.seat`: students who must sit at a given seat, as `"<room> <seat code>"`. They are swapped into place so the rest of the chart stays the same; only if a swap would break a rule is the room searched again
 - `rules.id_apart`: students with consecutive IDs must not sit around each other
-- `page` (optional): slide size, `16:9` (default, widescreen projection), `4:3` or `A4` (297 × 210 mm landscape, prints edge to edge on A4 paper); the room is re-fitted to the page
+- `page` (optional): slide size, `16:9` (default, widescreen projection), `4:3` or `A4` (297 × 210 mm landscape, for A4 paper; see [Printing](#printing)); the room is re-fitted to the page
 - `labels` (optional): wording on the slides: `podium`, `blocked` (e.g. pillars) and per-room titles under `rooms`; defaults are `Podium`, the room config's `blocked_label` and `Room <name>`
 - `seed`: everyone else is placed in a shuffle seeded by this number; change it for a different arrangement
 
@@ -149,6 +149,16 @@ Neighbours come from geometry: touching desks in the same row are side by side; 
 
 1. Required rooms (`rules.room`) and seats (`rules.seat`)
 2. Consecutive student IDs never around each other (`rules.id_apart`). "Consecutive" means next to each other in the roster sorted by ID; "around" means front/back, diagonal, one empty seat away in the same row, or across an aisle in the same row
+
+## Printing
+
+Most printers cannot print the outermost few millimetres of the paper (about 4 mm on many office printers).
+
+1. Set `"page": "A4"` in the exam config
+2. In PowerPoint's print settings, turn off **Scale to Fit Paper**. Left on, the whole slide is shrunk into the printable area, so everything shifts towards the centre and no longer matches the editing view
+3. Keep anything you add by hand (e.g. a "sign next to your name" note) at least 5 mm from the slide edge, or it will be cut off. The generated content already stays about 5 mm inside
+
+The program overwrites its charts on every run, so save a chart you edited by hand under a different name.
 
 ## Notes
 
