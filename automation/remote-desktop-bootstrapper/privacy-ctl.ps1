@@ -834,12 +834,27 @@ function Test-OnPending {
 # Set only in the background undo restore: stop before the next step when a
 # reconnect is waiting, since privacy-on will set up the displays again anyway.
 $script:cancelOnReconnect = $false
+$script:restoreCancelled = $false
 function Test-RestoreCancelled([string]$NextStep) {
     if ($script:cancelOnReconnect -and (Test-OnPending)) {
         Write-PrivacyLog "Reconnect pending; restore stopped before $NextStep"
+        $script:restoreCancelled = $true
         return $true
     }
     return $false
+}
+
+# After a restore that follows a disconnect, lock the session: the physical
+# monitors are back on, and nobody at the machine should see or use the
+# unlocked desktop. The next connection signs in through the stream, and
+# privacy-on defers its display switch until then. Off with
+# "lockOnRestore": false in privacy-config.json.
+function Invoke-LockAfterRestore([string]$Trigger) {
+    if ($cfg.PSObject.Properties['lockOnRestore'] -and -not [bool]$cfg.lockOnRestore) { return }
+    if ($script:restoreCancelled) { return }
+    if (Test-SessionLocked) { return }
+    & rundll32.exe user32.dll,LockWorkStation
+    Write-PrivacyLog "Workstation locked after the $Trigger restore"
 }
 
 function Invoke-PrivacyUndoRestore {
@@ -854,6 +869,7 @@ function Invoke-PrivacyUndoRestore {
     } catch {
         Write-PrivacyLog "Display restore aborted: $($_.Exception.Message)" 'ERROR'
     }
+    Invoke-LockAfterRestore 'undo'
     Write-PrivacyLog "Undo restore finished"
 }
 
@@ -892,6 +908,8 @@ function Invoke-PrivacyOff {
     } catch {
         Write-PrivacyLog "Display restore aborted: $($_.Exception.Message)" 'ERROR'
     }
+    # Manual triggers mean someone is at the machine; disconnects lock it.
+    if ($Trigger -in @('watchdog', 'sunshine-lost')) { Invoke-LockAfterRestore $Trigger }
 
     if ($RestartSunshine) { $script:sunshineRestartPending = $true }
     Write-PrivacyLog "Privacy off finished"
