@@ -132,7 +132,7 @@ function Invoke-WithPrivacyLock([scriptblock]$Body) {
 # serves the session it was started for and exits by itself once that session
 # is closed or replaced, so no process ever has to be killed by PID.
 function New-PrivacyState {
-    return [pscustomobject]@{ active = $false; sessionId = ''; since = ''; sunshinePid = 0; sunshineStartUtc = ''; logOffset = 0; disabledPhys = @(); lastRestoreUtc = ''; lastRestoreBy = '' }
+    return [pscustomobject]@{ active = $false; sessionId = ''; since = ''; sunshinePid = 0; sunshineStartUtc = ''; logOffset = 0; disabledPhys = @(); lastRestoreUtc = ''; lastRestoreBy = ''; pendingApply = $false }
 }
 
 # Returns the state, a fresh inactive state when the file does not exist, or
@@ -205,6 +205,7 @@ function Open-PrivacySession {
         disabledPhys     = @()
         lastRestoreUtc   = $prev.lastRestoreUtc
         lastRestoreBy    = $prev.lastRestoreBy
+        pendingApply     = $false
     }
     Write-PrivacyState $s
     Write-PrivacyLog "Session $($s.sessionId) opened (sunshine pid $($s.sunshinePid))"
@@ -225,6 +226,8 @@ function Close-PrivacySession([string]$By) {
         disabledPhys     = @($prev.disabledPhys | Where-Object { $_ })
         lastRestoreUtc   = (Get-Date).ToUniversalTime().ToString('o')
         lastRestoreBy    = $By
+        # Kept so the restore knows the displays were never switched.
+        pendingApply     = [bool]$prev.pendingApply
     }
     Write-PrivacyState $s
     return $prev
@@ -251,6 +254,24 @@ function Get-RecordedDisabledPhysical {
 # connected physical monitor is on, so they are all required -- a monitor that was
 # already off when the session started (or that a stale monitors-normal.cfg turns
 # off) is brought back too. In only mode just the monitors the session turned off.
+# A display switch deferred because the session was locked (see Invoke-PrivacyOn).
+function Set-SessionPending([bool]$Pending, [int]$W = 0, [int]$H = 0, [int]$S = 0) {
+    $st = Read-PrivacyState
+    if (-not $st) { return }
+    $st | Add-Member -NotePropertyName pendingApply -NotePropertyValue $Pending -Force
+    $st | Add-Member -NotePropertyName pendingWidth -NotePropertyValue $W -Force
+    $st | Add-Member -NotePropertyName pendingHeight -NotePropertyValue $H -Force
+    $st | Add-Member -NotePropertyName pendingScale -NotePropertyValue $S -Force
+    Write-PrivacyState $st
+}
+
+# LogonUI runs while the session is locked (or at the sign-in screen). Windows
+# lets only the process on the current input desktop change display settings,
+# so nothing can be switched until the user signs in.
+function Test-SessionLocked {
+    return [bool](Get-Process -Name 'LogonUI' -ErrorAction SilentlyContinue)
+}
+
 function Get-RestoreRequired {
     $req = @(Get-RecordedDisabledPhysical)
     if ($physMode -ne 'only') {
@@ -522,8 +543,21 @@ function Invoke-PrivacyOn {
 
     Write-PrivacyLog "Privacy on (target ${targetW}x${targetH}, scale $targetS)"
     Remove-LegacyPrivacyFiles
-    Save-NormalLayoutIfMonitorsChanged
     Open-PrivacySession | Out-Null
+    if (Test-SessionLocked) {
+        # The client sees the lock screen and signs in through the stream; the
+        # watchdog switches the displays as soon as the session is unlocked.
+        Set-SessionPending $true $targetW $targetH $targetS
+        Write-PrivacyLog "Session is locked; display switch deferred until it is unlocked"
+    } else {
+        Invoke-PrivacyDisplayOn $targetW $targetH $targetS
+    }
+    Start-PrivacyWatchdog
+}
+
+# The display half of privacy-on: attach the VDD, turn the physical monitors off.
+function Invoke-PrivacyDisplayOn([int]$targetW, [int]$targetH, [int]$targetS) {
+    Save-NormalLayoutIfMonitorsChanged
     if ($cfg.vddPnpId) {
         & pnputil /enable-device "$($cfg.vddPnpId)" | Out-Null
         Write-PrivacyLog "pnputil /enable-device exit $LASTEXITCODE"
@@ -625,8 +659,6 @@ function Invoke-PrivacyOn {
     }
 
     Start-RemoteAhkHelper
-
-    Start-PrivacyWatchdog
 }
 
 # Run one restore step; a terminating error (e.g. a missing executable) is logged
@@ -718,6 +750,12 @@ function Wait-DisplayRestored([int]$TimeoutMs = 3000, [string[]]$Required = @())
 # Bring the physical monitors back BEFORE removing the VDD so there is never a
 # moment with no active display, then verify and fall back if the layout is wrong.
 function Invoke-DisplayRestore {
+    $st = Read-PrivacyState
+    if ($st -and $st.pendingApply) {
+        Write-PrivacyLog "Displays were never switched for this session (it stayed locked); restore skipped"
+        Set-SessionPending $false
+        return $true
+    }
     Invoke-Safely "stop AHK helper" { Stop-RemoteAhkHelper }
     if (Test-RestoreCancelled "enabling physical monitors") { return $false }
 
@@ -973,6 +1011,7 @@ function Invoke-PrivacyWatchdog {
     $sunPid    = [int]$state.sunshinePid
     $sunStart  = [string]$state.sunshineStartUtc
     $sunMisses = 0
+    $deferred  = [bool]$state.pendingApply
 
     # Only a physical keyboard may trigger the restore hotkey. Keys a Moonlight
     # client sends arrive through Sunshine as injected input (SendInput), which
@@ -1109,6 +1148,17 @@ public static class RestoreHotkey {
         Start-Sleep -Milliseconds 100
         $tick++
         if ((($tick % 2) -eq 0) -and (Test-SessionClosed $sessionId)) { break }
+        if ($deferred -and (($tick % 2) -eq 0) -and -not (Test-SessionLocked)) {
+            $deferred = $false
+            Invoke-WithPrivacyLock {
+                $now = Read-PrivacyState
+                if ($now -and $now.active -and $now.sessionId -eq $sessionId -and $now.pendingApply) {
+                    Write-PrivacyLog "Session unlocked; applying the deferred display switch"
+                    Set-SessionPending $false
+                    Invoke-PrivacyDisplayOn ([int]$now.pendingWidth) ([int]$now.pendingHeight) ([int]$now.pendingScale)
+                }
+            }
+        }
         if ($rawHotkey -and [RestoreHotkey]::TakeInjected()) {
             Write-PrivacyLog "Restore hotkey from remote (injected) input ignored"
         }
