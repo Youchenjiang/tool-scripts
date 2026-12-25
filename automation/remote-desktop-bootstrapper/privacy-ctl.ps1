@@ -512,6 +512,26 @@ function Save-NormalLayoutIfMonitorsChanged {
 # the task fall back to a child process (previous behaviour).
 $watchdogTask = 'RemoteDesktop-PrivacyWatchdog'
 
+# privacy-watchdog.ps1 (before 2026-12-07) read the hotkey with GetAsyncKeyState,
+# so keys a client injects fired it too, and it then ran privacy-off.bat. One
+# started before the upgrade keeps running until its stop flag appears, and the
+# upgrade removes that flag. Stop it and retire the script.
+function Stop-LegacyWatchdog {
+    try {
+        Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction Stop |
+            Where-Object { $_.CommandLine -match 'privacy-watchdog\.ps1' } |
+            ForEach-Object {
+                Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+                Write-PrivacyLog "Stopped legacy watchdog (pid $($_.ProcessId))" 'WARN'
+            }
+    } catch { }
+    $legacy = Join-Path $toolsDir "privacy-watchdog.ps1"
+    if (Test-Path $legacy) {
+        Move-Item $legacy "$legacy.retired" -Force -ErrorAction SilentlyContinue
+        Write-PrivacyLog "Retired legacy privacy-watchdog.ps1"
+    }
+}
+
 function Start-PrivacyWatchdog {
     & schtasks.exe /run /tn $watchdogTask 2>&1 | Out-Null
     if ($LASTEXITCODE -eq 0) {
@@ -1157,6 +1177,7 @@ public static class RestoreHotkey {
 
     $watchdogMutex = $null
     try { $watchdogMutex = New-Object System.Threading.Mutex($true, $watchdogMutexName) } catch { }
+    Stop-LegacyWatchdog
     Write-PrivacyLog "Watchdog started for session $sessionId (grace ${graceSec}s, sunshine pid $sunPid, log $logPath)"
     # The hotkey is checked every 100 ms (the Raw Input thread latches a press;
     # the polling fallback only sees keys held at that moment); session state
