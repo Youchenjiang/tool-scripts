@@ -1261,7 +1261,18 @@ try {
             try { Invoke-WithPrivacyLock { Invoke-PrivacyOn } }
             finally { Remove-Item $onPendingFile -Force -ErrorAction SilentlyContinue }
         }
-        "off"         { Invoke-WithPrivacyLock { Invoke-PrivacyUndo } }
+        "off" {
+            # Sunshine sets SUNSHINE_APP_ID for its prep commands. Without it,
+            # privacy-off was started by something else (an old watchdog, a stray
+            # shortcut) while the Desktop app may still be running; reconnects then
+            # resume that app without running privacy-on, so the physical monitors
+            # stay on during every later stream. End the stream like a manual restore.
+            if ($env:SUNSHINE_APP_ID) { Invoke-WithPrivacyLock { Invoke-PrivacyUndo } }
+            else {
+                Write-PrivacyLog "privacy-off was run outside Sunshine; handling it as a manual restore" 'WARN'
+                Invoke-ManualRestore 'external-off'
+            }
+        }
         "off-restore" { Invoke-WithPrivacyLock { Invoke-PrivacyUndoRestore } }
         "restore"     { Invoke-ManualRestore 'manual' }
         "restore-hotkey" {
