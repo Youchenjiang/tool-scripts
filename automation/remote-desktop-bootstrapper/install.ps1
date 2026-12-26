@@ -1542,7 +1542,7 @@ function Set-SunshinePrivacyMode {
             width        = $vWidth
             height       = $vHeight
             scale        = $vScale
-            graceSeconds = 10
+            graceSeconds = 30
             sunshineLog  = $sunshineLog
             ahkScript    = $ahkScript
         }

@@ -1164,7 +1164,7 @@ public static class RestoreHotkey {
     }
 
     $logPath = $cfg.sunshineLog
-    $graceSec = if ($cfg.graceSeconds -gt 0) { [int]$cfg.graceSeconds } else { 10 }
+    $graceSec = if ($cfg.graceSeconds -gt 0) { [int]$cfg.graceSeconds } else { 30 }
 
     [long]$offset = 0
     if ($logPath -and (Test-Path $logPath)) {
