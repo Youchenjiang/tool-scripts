@@ -110,6 +110,16 @@ function Exit-PrivacyLock {
 # Set by Invoke-PrivacyOff; the restart itself runs after the lock is released.
 $script:sunshineRestartPending = $false
 
+$script:restoreLogOffset = -1
+$script:reapplyTarget = @(0, 0, 0)
+function Test-ReconnectDuringRestore {
+    if ($script:restoreLogOffset -lt 0 -or -not $cfg.sunshineLog) { return $false }
+    [long]$off = $script:restoreLogOffset
+    $read = Read-LogTailFromOffset $cfg.sunshineLog ([ref]$off)
+    if ($read.Reset) { return $false }
+    return ($read.Text -match 'CLIENT CONNECTED|New streaming session started')
+}
+
 function Invoke-WithPrivacyLock([scriptblock]$Body) {
     Enter-PrivacyLock
     try { & $Body } finally { Exit-PrivacyLock }
@@ -122,6 +132,12 @@ function Invoke-WithPrivacyLock([scriptblock]$Body) {
         $now = Read-PrivacyState
         if ($now -and $now.active) {
             Write-PrivacyLog "New session $($now.sessionId) is active; Sunshine restart skipped"
+        } elseif (Test-ReconnectDuringRestore) {
+            # The client resumed the paused session, which runs no privacy-on;
+            # restarting would cut it off. Switch the displays back for it instead.
+            Write-PrivacyLog "A client reconnected during the restore; Sunshine restart skipped, privacy applied again"
+            $t = @($script:reapplyTarget)
+            Invoke-WithPrivacyLock { Invoke-PrivacyOn $t[0] $t[1] $t[2] }
         } else {
             Invoke-SunshineRestart
         }
@@ -556,14 +572,24 @@ function Disable-SessionPhysical([object[]]$Rows) {
     return $true
 }
 
-function Invoke-PrivacyOn {
-    $targetW = if ($Width -gt 0) { $Width } else { [int]$cfg.width }
-    $targetH = if ($Height -gt 0) { $Height } else { [int]$cfg.height }
-    $targetS = if ($Scale -gt 0) { $Scale } else { [int]$cfg.scale }
+# $W/$H/$S override the -Width/-Height/-Scale arguments (used when privacy is
+# applied again for a client that reconnected during a restore).
+function Invoke-PrivacyOn([int]$W = 0, [int]$H = 0, [int]$S = 0) {
+    $targetW = if ($W -gt 0) { $W } elseif ($Width -gt 0) { $Width } else { [int]$cfg.width }
+    $targetH = if ($H -gt 0) { $H } elseif ($Height -gt 0) { $Height } else { [int]$cfg.height }
+    $targetS = if ($S -gt 0) { $S } elseif ($Scale -gt 0) { $Scale } else { [int]$cfg.scale }
 
     Write-PrivacyLog "Privacy on (target ${targetW}x${targetH}, scale $targetS)"
     Remove-LegacyPrivacyFiles
     Open-PrivacySession | Out-Null
+    $st = Read-PrivacyState
+    if ($st) {
+        # Kept for a reapply after a reconnect during a restore (tablet vs. desktop mode).
+        $st | Add-Member -NotePropertyName targetWidth -NotePropertyValue $targetW -Force
+        $st | Add-Member -NotePropertyName targetHeight -NotePropertyValue $targetH -Force
+        $st | Add-Member -NotePropertyName targetScale -NotePropertyValue $targetS -Force
+        Write-PrivacyState $st
+    }
     if (Test-SessionLocked) {
         # The client sees the lock screen and signs in through the stream; the
         # watchdog switches the displays as soon as the session is unlocked.
@@ -922,7 +948,13 @@ function Invoke-PrivacyOff {
     param([switch]$RestartSunshine, [string]$Trigger = 'manual')
 
     Write-PrivacyLog "Privacy off by $Trigger (restart Sunshine: $([bool]$RestartSunshine))"
-    Close-PrivacySession $Trigger | Out-Null
+    $prev = Close-PrivacySession $Trigger
+    if ($RestartSunshine) {
+        # Where the Sunshine log stood when the restore began, so a client that
+        # reconnects meanwhile is noticed before Sunshine is restarted.
+        $script:restoreLogOffset = if ($cfg.sunshineLog -and (Test-Path $cfg.sunshineLog)) { [long](Get-Item $cfg.sunshineLog).Length } else { -1 }
+        $script:reapplyTarget = @([int]$prev.targetWidth, [int]$prev.targetHeight, [int]$prev.targetScale)
+    }
     try {
         Invoke-DisplayRestore | Out-Null
     } catch {
