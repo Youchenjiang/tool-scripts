@@ -774,11 +774,16 @@ function Disable-Vdd {
 # (Monitor IDs / names the session turned off) is active again.
 function Test-DisplayRestored([string[]]$Required = @()) {
     $phys = @(Get-ActivePhysicalRows)
-    if ($phys.Count -eq 0 -or @($phys | Where-Object { $_.Primary -eq 'Yes' }).Count -eq 0) { return $false }
+    if ($phys.Count -eq 0) { $script:restoreReason = 'no physical monitor is active'; return $false }
+    if (@($phys | Where-Object { $_.Primary -eq 'Yes' }).Count -eq 0) {
+        $script:restoreReason = 'no physical monitor is primary'
+        return $false
+    }
     $activeKeys = @($phys | ForEach-Object { Get-MonitorKey $_; $_.Name })
     $missing = @($Required | Where-Object { $_ -and $activeKeys -notcontains $_ })
     if ($missing.Count -gt 0) {
         $script:restoreMissing = $missing
+        $script:restoreReason = "still off: $($missing -join ', ')"
         return $false
     }
     return $true
@@ -826,13 +831,14 @@ function Invoke-DisplayRestore {
         Invoke-Safely "LoadConfig" { & $mmExe /LoadConfig "$($cfg.normalCfg)" | Out-Null }
     }
     $script:restoreMissing = @()
+    $script:restoreReason = ''
     if (Wait-DisplayRestored 3000 $required) {
         Write-PrivacyLog "Display layout restored"
         return $true
     }
 
     # e.g. a monitors-normal.cfg saved while a monitor was off turns it off again.
-    Write-PrivacyLog "Layout check failed after restore (still off: $($script:restoreMissing -join ', ')); applying fallback" 'WARN'
+    Write-PrivacyLog "Layout check failed after restore ($script:restoreReason); applying fallback" 'WARN'
     if (Test-RestoreCancelled "the fallback restore") { return $false }
     if ($targets.Count -gt 0) { Invoke-Safely "enable physical monitors" { & $mmExe /enable @targets | Out-Null } }
     Invoke-Safely "DisplaySwitch /extend" { & DisplaySwitch.exe /extend | Out-Null }
@@ -841,6 +847,14 @@ function Invoke-DisplayRestore {
     Disable-Vdd
     $ok = Wait-DisplayRestored 3000 $required
     Write-PrivacyLog "Fallback restore result: $ok" $(if ($ok) { 'INFO' } else { 'ERROR' })
+    if (-not $ok) {
+        # What MultiMonitorTool reports, to tell a real failure from a check that
+        # misreads this machine's monitors.
+        Write-PrivacyLog "Restore check: $script:restoreReason" 'ERROR'
+        foreach ($r in @(Get-MonitorRows)) {
+            Write-PrivacyLog ("  {0} | {1} | active {2} | primary {3} | disconnected {4} | {5}" -f $r.Name, $r.'Monitor Name', $r.Active, $r.Primary, $r.Disconnected, $r.'Monitor ID')
+        }
+    }
     return $ok
 }
 
