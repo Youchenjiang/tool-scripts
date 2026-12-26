@@ -1220,6 +1220,7 @@ public static class RestoreHotkey {
     }
     $carry = ""
     $pendingSince = $null
+    $encoderWarned = $false
 
     $watchdogMutex = $null
     try { $watchdogMutex = New-Object System.Threading.Mutex($true, $watchdogMutexName) } catch { }
@@ -1272,6 +1273,16 @@ public static class RestoreHotkey {
             $carry = $text
         }
         if ($carry.Length -gt 65536) { $carry = "" }
+
+        # Sunshine re-probes its encoders after the display switch. If none works
+        # on the GPU the VDD renders on (hybrid laptops), the client gets no video
+        # and drops after a few seconds; say so instead of just logging disconnects.
+        if (-not $encoderWarned -and $complete -match "Couldn't find any working encoder") {
+            $encoderWarned = $true
+            $gpuLine = [regex]::Matches($complete, 'Device Description\s*:\s*(.+)') | Select-Object -Last 1
+            $gpuName = if ($gpuLine) { $gpuLine.Groups[1].Value.Trim() } else { 'unknown' }
+            Write-PrivacyLog "Sunshine found no working encoder on the capture GPU ($gpuName); the stream will have no video. On a hybrid-GPU PC set <gpu><friendlyname> in vdd_settings.xml to the discrete GPU and reboot" 'ERROR'
+        }
 
         $ev = Get-LastSessionEvent $complete
         if ($ev -eq 'disconnected' -and $null -eq $pendingSince) {
