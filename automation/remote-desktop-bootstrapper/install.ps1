@@ -1038,6 +1038,23 @@ function Get-FriendlyMonitorList {
     return $monitors
 }
 
+# On a hybrid-GPU laptop the VDD renders on whichever GPU Windows picks for it
+# ("default"), usually the integrated one, while Sunshine encodes on the
+# discrete GPU: captured frames never reach the encoder and the stream has no
+# video ("Couldn't find any working encoder matching [nvenc]"). Returns the
+# discrete GPU to pin the VDD to, or $null on single-GPU machines.
+function Get-VddRenderGpu {
+    $gpus = @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -and $_.Name -notmatch 'Virtual|VDD|IddSample|GameViewer|Basic Display|Basic Render|Parsec|Remote' } |
+        ForEach-Object { $_.Name } | Select-Object -Unique)
+    if ($gpus.Count -lt 2) { return $null }
+    foreach ($pattern in @('NVIDIA', 'Radeon.*\bRX\b|Radeon Pro', 'Intel.*\bArc\b')) {
+        $hit = $gpus | Where-Object { $_ -match $pattern } | Select-Object -First 1
+        if ($hit) { return [string]$hit }
+    }
+    return $null
+}
+
 function Add-VddCustomResolution {
     param([int]$Width, [int]$Height)
 
@@ -1070,11 +1087,20 @@ function Add-VddCustomResolution {
 
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     $primaryModified = $false
+    $renderGpu = Get-VddRenderGpu
     foreach ($xmlPath in ($xmlCandidates | Select-Object -Unique)) {
         try {
             [xml]$doc = [System.IO.File]::ReadAllText($xmlPath, $utf8NoBom)
             $resNode = $doc.vdd_settings.resolutions
             if (-not $resNode) { continue }
+            $changed = $false
+            # Only replace "default": a GPU the user picked themselves is kept.
+            $gpuNode = $doc.vdd_settings.SelectSingleNode('gpu/friendlyname')
+            if ($renderGpu -and $gpuNode -and $gpuNode.InnerText -eq 'default') {
+                $gpuNode.InnerText = $renderGpu
+                $changed = $true
+                Write-TuiInfo "偵測到多張顯示卡：虛擬螢幕改由 $renderGpu 產生畫面 (Sunshine 才能擷取並編碼)"
+            }
             $exists = $resNode.resolution | Where-Object { [int]$_.width -eq $Width -and [int]$_.height -eq $Height }
             if (-not $exists) {
                 $newRes = $doc.CreateElement("resolution")
@@ -1085,11 +1111,12 @@ function Add-VddCustomResolution {
                 $null = $newRes.AppendChild($hEl)
                 $null = $newRes.AppendChild($rEl)
                 $null = $resNode.AppendChild($newRes)
-                # C:\VirtualDisplayDriver may have been created elevated by the VDD installer.
-                if (Write-TextFileWithUac -Path $xmlPath -Text $doc.OuterXml) {
-                    Write-TuiInfo "已將 ${Width}x${Height} 寫入 VDD 設定：$xmlPath"
-                    if ($xmlPath -eq $primaryVddXml) { $primaryModified = $true }
-                }
+                $changed = $true
+            }
+            # C:\VirtualDisplayDriver may have been created elevated by the VDD installer.
+            if ($changed -and (Write-TextFileWithUac -Path $xmlPath -Text $doc.OuterXml)) {
+                Write-TuiInfo "已更新 VDD 設定 (${Width}x${Height})：$xmlPath"
+                if ($xmlPath -eq $primaryVddXml) { $primaryModified = $true }
             }
         } catch {
             Write-TuiWarn "更新 VDD 設定檔失敗：${xmlPath}：$($_.Exception.Message)"
