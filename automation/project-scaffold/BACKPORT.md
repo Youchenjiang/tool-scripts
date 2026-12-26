@@ -41,7 +41,7 @@ Status values: `planned` · `landed` · `blocked` · `rejected`.
 | S1 | Read-only git surface for release/version gates | `scripts/process_guard.py` | `templates/tools/process_guard.py` | landed |
 | S2 | Unaddressed top-level review findings are not detected | `scripts/pr_verification.py` | `templates/tools/pr_verification.py` | landed |
 | S3 | New-code duplication ceiling cannot be enforced | `scripts/pr_verification.py` | `templates/tools/pr_verification.py` | landed |
-| S4 | PR body contract: headings, provider acknowledgement, reviewer prompts | `scripts/pr_preflight.py` | `templates/tools/pr_body_contract.py`, template, `policy.yml` | landed |
+| S4 | PR body contract: headings, provider acknowledgement, agent self-checks | `scripts/pr_preflight.py` | `templates/tools/pr_body_contract.py`, template, `policy.yml` | landed |
 | S5 | Version gate: release-impact paths, tag already released, manifest/changelog/listing sync | `scripts/pr_preflight.py` | `templates/tools/pr_preflight.py` + presets | planned |
 | S6 | Roadmap/spec alignment gate (milestone must exist in `docs/ROADMAP.md`) | `scripts/pr_preflight.py` | `templates/tools/pr_preflight.py` + docs template | planned |
 | S7 | Version-surface bump tool (BOM preserving) | `scripts/bump_version.ps1` | `templates/tools/bump_version.py` | planned |
@@ -67,10 +67,11 @@ failed the local gate, while a body that passed the gate failed CI. They now all
   applies exactly the local rule and cannot be loosened by the PR under review. The
   workflow keeps only Markdown hygiene checks of its own.
 - The template and `pr_helper generate` emit the same shape. The provider item stays
-  unchecked on purpose: only a human can assert that decision.
-- Reviewer prompts remain optional
-  (`test_review_prompts_are_optional_but_provider_acknowledgement_is_not`); only the
-  provider acknowledgement is enforced.
+  unchecked on purpose: a tool cannot assert it. The agent ticks it after checking the
+  diff, and a new provider still needs the user's explicit choice.
+- The other checklist items are the agent's own checks, not reviewer prompts. The rule in
+  `git-discipline.md` requires them; the tools still enforce only the provider
+  acknowledgement (`test_review_prompts_are_optional_but_provider_acknowledgement_is_not`).
 - The `bot-pr-exempt` feature decides at scaffold time whether automated accounts skip
   these steps. Human PRs are checked either way.
 
@@ -97,7 +98,7 @@ Deferred, with the trigger that should revive them:
   An unreadable metric fails closed once a ceiling is configured.
 - **S4** — one PR body contract in `pr_body_contract.py`, consumed by the preflight, the
   PR creation path, the helper and `policy.yml`; the template and `generate` produce a
-  body that passes both gates, and the provider acknowledgement is required from a human.
+  body that passes both gates once the provider acknowledgement is ticked.
 
 ## 3. Reverse protection (scaffold is ahead — do not overwrite)
 

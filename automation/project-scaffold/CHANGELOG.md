@@ -42,6 +42,15 @@
 
 ## 🔖 詳細變更日誌 (Detailed Version Changelog)
 
+### [v6.2.3] - 2026-12-26：Review Checklist 改為 agent 的自我檢查
+
+> **核心痛點**：PR 模板把 Review Checklist 註明為「給審查者的提醒」，agent 因此只勾必填的 `External provider`，其餘五項留白，看不出到底有沒有檢查。
+
+- **PR 模板** (`templates/github/pull_request_template.md`)：註解改為 agent 開 PR 前自己要做的檢查。做完才勾並寫下結果；沒做的不勾，並在同一行寫明原因。標題與六個項目不變。
+- **Agent 規則** (`templates/agent-rules/git-discipline.md` 第 6 節)：新增同一規則，並說明 `External provider` 何時可勾，以及 `pr_helper.py generate` 的草稿只含這一項，其餘要從模板補上。
+- **檢查工具不變**：`pr_preflight.py` 與 `policy.yml` 仍只強制 `External provider`，既有 PR 不會因此變紅。
+- **已產生的 repo**：更新 `.github/pull_request_template.md`，並把第 6 節的新規則加進 `AGENTS.md` 與 `.agent/rules.md`。
+
 ### [v6.2.2] - 2026-12-12：沒有東西可推時 pre-push 不再報錯
 
 - **`pre-push`**：沒有新東西可推時（`Everything up-to-date`、`git push --tags` 沒有新 tag），Git 仍會執行 hook，但 stdin 是空的。舊版把這當成錯誤並印出 `Git provided no pushed ref updates`，看起來像推送失敗。現在改為印一行 `No ref updates to push; nothing to check.` 並以 0 結束；有實際 ref 更新時的檢查完全不變（刪除分支／tag 仍被擋）。
