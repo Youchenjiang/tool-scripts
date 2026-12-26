@@ -17,7 +17,11 @@ new named provider was authorized.
 - Describe the build, test, or manual verification performed.
 
 ## Review Checklist
-<!-- Reviewer prompts, not a substitute for evidence. -->
+<!--
+The agent's own checks, done before opening the PR. They are not prompts for the reviewer.
+Do each check, then tick it and say on its line what you checked or found ("no impact" counts).
+Leave an item unticked only if the check was not done, and give the reason on its line.
+-->
 - [ ] **Behavior**: reviewed intentional behavior changes and unintended side effects.
 - [ ] **Regression**: assessed affected paths and recorded the relevant evidence above.
 - [ ] **Compatibility**: reviewed compatibility and migration impact, if applicable.

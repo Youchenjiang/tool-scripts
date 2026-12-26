@@ -53,6 +53,11 @@ or
   - `threads`: Lists all unresolved review threads with file locations and comment summaries.
   - `resolve`: Safe GraphQL-based review thread resolution upon explicit user authorization (supports single `--thread <id>` or batch `--all`).
 - **PR Content Generator (`pr_helper.py`)**: Use `python tools/pr_helper.py generate` to auto-extract and structure PR body drafts from commit history.
+- **Review Checklist (the agent's own checks)**: The items under `## Review Checklist` are checks the agent performs itself before opening the PR, not prompts left for the reviewer. Keep every item from `.github/pull_request_template.md` and, for each one:
+  - Do the check against the final diff. Once it is really done, tick it and state on the same line what was checked or found. "No impact" is a result, so tick it.
+  - If the check was not done, leave the item unticked and give the reason on the same line. Never tick a check that was not done, and never leave an item unticked without a reason.
+  - **External provider**: tick it only when the diff adds no new named provider, or the user explicitly selected the provider before implementation. Otherwise stop and ask the user instead of opening the PR.
+  - `pr_helper.py generate` drafts only the External provider item, so add the other items from the template. Its pre-ticked Validation lines are claims to verify, not evidence.
 - **Bypass Shell String Escaping**: Never pass raw markdown text directly via CLI string arguments. Always write the PR body to a file and pass `--body-file <path>` to eliminate Windows/PowerShell escape stripping and markdown truncation.
 - **Atomic Label Assignment**: Always pass `--label` during initial PR creation to avoid race conditions with GitHub Actions policy workflows triggering on the `opened` event.
 
