@@ -5,7 +5,7 @@ A reusable framework for patching and hooking Android APKs using Frida Gadget.
 ## Directory Structure
 *   **`apks/`**: **Input Folder**. Drop your target APKs here.
 *   **`build/`**: **Output Folder**. Patched APKs will appear here.
-*   **`tools/`**: Dependencies (apktool, etc.).
+*   **`tools/`**: Dependencies (apktool, etc.). `apktool.jar` (about 24 MB) is not stored in the repository: `patch-apk.ps1` downloads the pinned 2.10.0 build from the official Apktool releases on first run and checks its SHA-256. Run `tools\get-apktool.ps1` to fetch it ahead of time.
 *   **`docs/`**: Documentation (`walkthrough.md`).
 *   **`scripts/`**: Helper scripts.
 

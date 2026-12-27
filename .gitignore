@@ -17,6 +17,9 @@ venv.bak/
 # Android APK files (may contain sensitive credentials)
 *.apk
 
+# Third-party tools fetched on demand (security/frida-apk-tool/tools/get-apktool.ps1)
+security/frida-apk-tool/tools/apktool.jar
+
 # Python caches
 __pycache__/
 
