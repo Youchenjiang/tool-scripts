@@ -115,7 +115,6 @@ tool-scripts/
 │   ├── ghidra-bootstrapper/    # Ghidra 12.2 + OpenJDK 25 LTS 無黑窗靜音引導器
 │   ├── ida-pro-bootstrapper/   # IDA Pro 9.1 .conda + idapyswitch + idalib 與補丁工具箱
 │   ├── windows-endpoint-triage/ # Windows 本機端點快速應急鑑識與威脅獵捕工具
-│   ├── ctf-workspace-installer/ # 一鍵重建 WSL2 + Kali Linux + HexStrike AI + Docker + Claude Code 的 CTF 解題工作區安裝包
 │   └── sqlmap-installer/       # 原生 Windows 環境 sqlmap 一鍵安裝與系統 PATH 設定工具
 └── text/                       # 文字轉換與編碼
     ├── md-to-ieee-docx/        # Markdown 轉 IEEE 雙欄論文格式 Word (.docx) 工具
@@ -179,7 +178,7 @@ tool-scripts/
 - **Ghidra 12.2 + JDK 25 無黑窗引導器** ([security/ghidra-bootstrapper/](security/ghidra-bootstrapper/)) - 自動部署 Ghidra 12.2 與 Adoptium OpenJDK 25 LTS、設定 UTF-8 No BOM `launch.properties` 與靜音 VBS 雙捷徑。 → [詳細說明](security/ghidra-bootstrapper/README.zh-TW.md)
 - **IDA Pro 9.1 自動化維護工具箱** ([security/ida-pro-bootstrapper/](security/ida-pro-bootstrapper/)) - 具備登錄檔與全磁碟嗅探、獨立 `.conda` Python 3.11、`idapyswitch`、`idalib` 與授權補丁自動配置。 → [詳細說明](security/ida-pro-bootstrapper/README.zh-TW.md)
 - **Windows 本機端點快速應急鑑識工具** ([security/windows-endpoint-triage/](security/windows-endpoint-triage/)) - 專為 DFIR 與威脅獵捕設計之 Windows 原生 PowerShell 應急鑑識工具組，涵蓋即時鑑識、常駐守護自動快照、事後歷史數位跡證倒查與三大類開機自啟項目（註冊表/服務/排程）原生管理，自動產出獨立 HTML 鑑識報告。 → [詳細說明](security/windows-endpoint-triage/README.zh-TW.md)
-- **CTF 工作區一鍵安裝包** ([security/ctf-workspace-installer/](security/ctf-workspace-installer/)) - 在 Windows 上一鍵重建完整 CTF 解題環境（WSL2 + Kali Linux、CTF 工具鏈、HexStrike AI、Ghidra、Docker 映像檔、VS Code + Claude Code 與預先配置的工作區 skill／子 Agent／範本）。 → [詳細說明](security/ctf-workspace-installer/README.zh-TW.md)
+- **CTF 工作區一鍵安裝包** - 已移到 [sec-range-kit](https://github.com/Youchenjiang/sec-range-kit/tree/main/rangekit/ctf/installer)。
 - **sqlmap 自動安裝工具 (Windows)** ([security/sqlmap-installer/](security/sqlmap-installer/)) - 原生 Windows 環境一鍵安裝 sqlmap，具備自動 UAC 提權、智慧 Python 3 偵測、Git/ZIP 雙模式下載、wrapper 產生與系統 `PATH` 註冊。 → [詳細說明](security/sqlmap-installer/README.zh-TW.md)
 
 ### 📝 文字轉換與編碼

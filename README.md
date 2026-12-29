@@ -121,7 +121,6 @@ tool-scripts/
 │   ├── ghidra-bootstrapper/    # Ghidra 12.2 + OpenJDK 25 LTS zero-console bootstrapper
 │   ├── ida-pro-bootstrapper/   # IDA Pro 9.1 .conda + idapyswitch + idalib & patch bootstrapper
 │   ├── windows-endpoint-triage/ # Windows native endpoint emergency forensic triage & threat hunting tool
-│   ├── ctf-workspace-installer/ # One-click WSL2 + Kali Linux + HexStrike AI + Docker + Claude Code CTF environment installer
 │   └── sqlmap-installer/       # Automated native Windows sqlmap installer & PATH configurator
 └── text/                       # Text transformation & encoding
     ├── md-to-ieee-docx/        # Markdown to IEEE two-column academic Word (.docx) builder
@@ -185,7 +184,7 @@ Practical script tools categorized by function:
 - **Ghidra 12.2 Bootstrapper** ([security/ghidra-bootstrapper/](security/ghidra-bootstrapper/)) - Automated Ghidra 12.2 + Adoptium OpenJDK 25 LTS installer with UTF-8 No BOM `launch.properties`, zero-console VBS wrapper, and dual shortcuts. → [Details](security/ghidra-bootstrapper/README.md)
 - **IDA Pro 9.1 Bootstrapper** ([security/ida-pro-bootstrapper/](security/ida-pro-bootstrapper/)) - Automated IDA Pro 9.1 setup with registry/multi-drive discovery, isolated `.conda` Python 3.11, `idapyswitch`, `idalib`, and dual shortcuts. → [Details](security/ida-pro-bootstrapper/README.md)
 - **Windows Endpoint Forensic Triage** ([security/windows-endpoint-triage/](security/windows-endpoint-triage/)) - Native Windows PowerShell incident response triage suite covering live triage, automated watcher daemon with incident snapshots, retrospective historical forensics, and native 3-pillar autostart item management. → [Details](security/windows-endpoint-triage/README.md)
-- **CTF Workspace Installer** ([security/ctf-workspace-installer/](security/ctf-workspace-installer/)) - One-click Windows bootstrapper for a full CTF solving environment: WSL2 + Kali Linux, CTF toolchains, HexStrike AI, Ghidra, Docker images, VS Code + Claude Code, and pre-configured skills/subagents/templates. → [Details](security/ctf-workspace-installer/README.md)
+- **CTF Workspace Installer** - moved to [sec-range-kit](https://github.com/Youchenjiang/sec-range-kit/tree/main/rangekit/ctf/installer).
 - **sqlmap Installer (Windows)** ([security/sqlmap-installer/](security/sqlmap-installer/)) - Automated native Windows installer for sqlmap with UAC elevation, smart Python 3 detection, Git/ZIP fallback, wrapper generation, and system `PATH` registration. → [Details](security/sqlmap-installer/README.md)
 
 ### 📝 Text & Encoding
