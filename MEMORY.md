@@ -15,6 +15,7 @@
 - Initial project setup completed with archetype 'script-tool'.
 - pdf-to-pptx (media): output so far checked only by rendering with LibreOffice; baseline placement and font fallback (Windows registry lookup) still need a check in real PowerPoint on Windows.
 - privacy-ctl hardening (remote-desktop-bootstrapper): implemented on branch `fix/privacy-ctl-hardening` (not pushed). Plan: `docs/plans/2026-12-07-privacy-ctl-hardening.md`; decision: `docs/adr/0001-privacy-watchdog-hosting.md`. Independent review fixes (N1-N4, L1, L4) committed. Pending: fast-forward `main` to the branch (repo is direct-push; agents may not merge into main), manual Windows test matrix (plan §6) and `ts pack remote-desktop` parse check.
+- link-tracer (security): first version built and tested on Linux only. Still to check on Windows: double-clicking `LinkTracer.bat`, the page in a real browser, and one live trace. ADR-0003 is Proposed until the maintainer accepts it.
 
 ---
 
@@ -44,3 +45,4 @@
 - 2026-12-13: Added automatic `core.hooksPath` (`scripts/hooks`) and `repo.directPush` (`true`) wiring to `ts.ps1`, and documented `Allowed Scopes` plus the session-start Git hook verification check in `AGENTS.md`.
 - 2026-12-26: The PR template's `## Review Checklist` is the agent's own checks (user decision), not reviewer prompts: do each one, tick it once done, give the reason for any left unticked. Changed in `automation/project-scaffold` v6.2.3 (template + `git-discipline.md`); `pr_preflight.py` still enforces only External provider.
 - 2026-12-27: `security/frida-apk-tool/tools/apktool.jar` is no longer tracked. `tools/get-apktool.ps1` downloads the pinned Apktool 2.10.0 release and checks its SHA-256; `patch-apk.ps1` runs it when the jar is missing (not yet run on Windows). Reason: a full clone was 131 MB, with the jar at 24 MB and about 100 MB from two APKs and a .pdb that were deleted long ago but remain in history. Keep large third-party binaries out of the repo; dropping the old ones from history is a Tier 4 rewrite left to the maintainer.
+- 2026-12-29: `security/link-tracer/` never executes page code; `js_values.py` evaluates only a small string-expression subset and reports the rest as unresolved. It keeps many `.py` files at the tool root on purpose: `ts pack --all` bundles a folder holding exactly one `.py`, which would break this tool. Its samples use `.example` domains and invented codes; keep real tracking codes and real spam domains out of this public repo.
