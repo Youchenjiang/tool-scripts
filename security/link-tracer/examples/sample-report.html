@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><title>連結分析報告</title><style>:root {
+  color-scheme: light dark;
+  --paper: #ffffff;
+  --ink: #1d2733;
+  --soft: #5a6877;
+  --line: #d9dfe6;
+  --panel: #f4f6f8;
+  --danger: #b3261e;
+  --warning: #8a5a00;
+  --unknown: #46566a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #14191f;
+    --ink: #e4e9ee;
+    --soft: #9aa7b4;
+    --line: #2e3843;
+    --panel: #1c232b;
+    --danger: #ff8a80;
+    --warning: #f0bd5c;
+    --unknown: #a9b8c8;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.7 "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif;
+}
+main { max-width: 760px; margin: 0 auto; padding: 32px 20px 48px; }
+header { border-left: 4px solid var(--tone); padding-left: 18px; }
+header.danger { --tone: var(--danger); }
+header.warning { --tone: var(--warning); }
+header.unknown { --tone: var(--unknown); }
+.label { margin: 0; color: var(--tone); font-size: 14px; font-weight: 700; }
+.action { margin-bottom: 16px; font-size: 18px; }
+.basis { display: block; color: var(--soft); font-size: 14px; }
+.points li { margin-bottom: 8px; }
+h3.sub { margin: 20px 0 12px; }
+h1 { margin: 0 0 14px; font-size: 26px; line-height: 1.4; text-wrap: balance; }
+h2 { margin: 40px 0 10px; font-size: 19px; }
+h3 { margin: 0 0 6px; font-size: 16px; overflow-wrap: anywhere; }
+p { margin: 0 0 10px; }
+.destination { margin-bottom: 14px; padding: 10px 14px; background: var(--panel); }
+.destination strong { display: block; }
+.meta { margin: 0; color: var(--soft); font-size: 14px; }
+.url, pre, code, .code { font-family: Consolas, "Cascadia Mono", ui-monospace, monospace; font-size: 13.5px; }
+.url, .code, code { overflow-wrap: anywhere; }
+pre { margin: 0; padding: 10px 12px; background: var(--panel); white-space: pre-wrap; overflow-wrap: anywhere; }
+ul { margin: 0 0 12px; padding-left: 22px; }
+li { margin-bottom: 4px; }
+dl { display: grid; grid-template-columns: 8.5em 1fr; gap: 2px 14px; margin: 0; }
+dt { color: var(--soft); }
+dd { margin: 0; overflow-wrap: anywhere; }
+.route { list-style: none; counter-reset: hop; margin: 0; padding: 0; }
+.route > li { counter-increment: hop; position: relative; margin: 0; padding: 0 0 26px 46px; }
+.route > li::before {
+  content: counter(hop);
+  position: absolute; left: 0; top: 0;
+  width: 28px; height: 28px;
+  border: 1px solid var(--ink); border-radius: 50%;
+  background: var(--paper);
+  text-align: center; font-size: 14px; line-height: 26px;
+}
+.route > li:not(:last-child)::after {
+  content: ""; position: absolute; left: 14px; top: 28px; bottom: 0; border-left: 1px solid var(--line);
+}
+.route > .unopened::before { content: "?"; border-style: dashed; border-color: var(--soft); color: var(--soft); }
+.chain p { margin: 0; }
+.chain .host { color: var(--soft); overflow-wrap: anywhere; }
+.chain > li { padding-bottom: 18px; }
+.unopened h3 { color: var(--soft); }
+details { margin-top: 6px; }
+summary { cursor: pointer; color: var(--soft); font-size: 14px; }
+details > * + * { margin-top: 6px; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 7px 12px 7px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--soft); font-weight: 400; white-space: nowrap; }
+td:last-child { white-space: nowrap; }
+.strong { font-weight: 700; }
+.domains { list-style: none; padding: 0; }
+.domains li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.domains span { display: block; color: var(--soft); font-size: 14px; }
+footer { margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--soft); font-size: 14px; }
+@media (max-width: 520px) {
+  dl { grid-template-columns: 1fr; gap: 0; }
+  dd { margin-bottom: 6px; }
+}
+@media print {
+  .route > li, tr { break-inside: avoid; }
+}
+</style></head><body><main><header class="danger"><p class="label">判定</p><h1>線上賭博廣告，用多次轉址隱藏去向</h1><p class="label">怎麼辦</p><p class="action">不要點。別人傳來的就直接回報或封鎖。</p><p class="destination"><strong>最後會送你去這裡（工具沒有打開）</strong><span class="url">hxxps://qwxyz[.]second-router[.]example/fo/0SAMPLE0/sample/1000</span></p><p class="meta">分析時間 2026-12-29 23:57:44</p><p class="meta url">hxxps://storage[.]googleapis[.]com/sample-bucket/page.html#/redirect.html?od=1syl0a111b22cddd3_vl_samplevl_2ab4.7sample.S00abcde1fg222hi03j_x10001</p></header>
+<section><h2>已確認</h2><ul class="points"><li>廣告名稱是「Example Casino」。<span class="basis">依據：第 5 站（qwxyz.second-router.example）的原始碼</span></li><li>點一次會依序經過 5 站，換 5 個主網域。<span class="basis">依據：每一站的實際回應</span></li><li>第一站放在 storage.googleapis.com，內容只有一段轉址程式。<span class="basis">依據：第 1 站的原始碼</span></li><li>第 4、5 站的子網域都是 qwxyz，主網域不同。<span class="basis">依據：兩站的網址</span></li><li>目的地已經寫在原始碼裡，不用通過「我不是機器人」驗證就知道。<span class="basis">依據：第 5 站的原始碼</span></li></ul><dl><dt>廣告文字</dt><dd>New Players Spin the Wheel and Get Your Bonus!</dd><dt>活動編號</dt><dd>1000</dd></dl></section>
+<section><h2>推測</h2><p>從上面的事實推出來的，依據寫在每一條下面。</p><ul class="points"><li>多次轉址是為了隱藏去向。<span class="basis">依據：看連結只看得到 storage.googleapis.com，後面還換了 4 個主網域。</span></li><li>第 4、5 站是同一批人的，換主網域是為了躲封鎖。<span class="basis">依據：不同主網域剛好用同一個罕見的子網域名稱。</span></li></ul><h3 class="sub">利用鏈：每一站負責什麼</h3><ol class="route chain"><li><h3>借用大平台當入口</h3><p class="host">storage.googleapis.com</p><p class="basis">依據：第一站放在 storage.googleapis.com，收到的人先看到的是這個大家認識的網域。</p></li><li><h3>接手追蹤碼再轉走</h3><p class="host">gate-check.example</p><p class="basis">依據：網址帶著前面傳來的追蹤碼，它只負責轉址，沒有內容。</p></li><li><h3>登記這次點擊</h3><p class="host">www.shop-click.example</p><p class="basis">依據：它在 Cookie 裡發了編號 123456789，又把同一個編號帶到下一站。</p></li><li><h3>產生這次點擊專屬的網址</h3><p class="host">qwxyz.first-router.example</p><p class="basis">依據：下一站網址裡的時間，和連線當下幾乎相同。</p></li><li><h3>用驗證擋住掃描工具</h3><p class="host">qwxyz.second-router.example</p><p class="basis">依據：廣告或下一站已經寫在原始碼裡，畫面上卻只顯示驗證。</p></li><li class="unopened"><h3>推銷的目的地</h3><p class="host">qwxyz.second-router.example（沒有打開）</p><p class="basis">依據：原始碼把它寫成「Example Casino」的連結。</p></li></ol></section>
+<section><h2>沒查</h2><ul><li>目的地的頁面沒有打開，所以沒有查那是真的「Example Casino」還是冒用名字，也沒有查它會不會騙錢。</li><li>頁面裡的程式沒有執行，也沒有檢查它會不會攻擊瀏覽器的漏洞。</li><li>只連了這一次。換地區、裝置或時間，對方可能給不同內容。</li></ul></section>
+<section><h2>還可以做的事</h2><ul><li>從信件來的，用信箱的「回報垃圾郵件」。不要按信裡的「取消訂閱」，那會讓對方知道有人在看。</li></ul></section>
+<section><h2>每一站的技術細節</h2><ol class="route"><li><h3>storage.googleapis.com</h3><dl><dt>回應</dt><dd>200 OK，頁面裡寫了轉址</dd></dl><details><summary>完整網址和連線資料</summary><p class="url">hxxps://storage[.]googleapis[.]com/sample-bucket/page.html#/redirect.html?od=1syl0a111b22cddd3_vl_samplevl_2ab4.7sample.S00abcde1fg222hi03j_x10001</p><p class="meta">IP 203.0.113.10，連線時間 2026-12-29 23:57:44</p></details></li><li><h3>gate-check.example</h3><dl><dt>怎麼來的</dt><dd>JavaScript</dd><dt>回應</dt><dd>302 Found，用標頭轉到下一站</dd><dt>伺服器</dt><dd>Apache/2.4.58 (Ubuntu)</dd><dt>執行環境</dt><dd>PHP/7.4.33</dd></dl><details><summary>完整網址和連線資料</summary><p class="url">hxxp://gate-check[.]example//redirect.html?od=1syl0a111b22cddd3_vl_samplevl_2ab4.7sample.S00abcde1fg222hi03j_x10001</p><p>送來這一站的程式</p><pre>document.location.href = &#x27;hxxp://gate-check[.]example/&#x27;+window.location.href.split(&#x27;#&#x27;)[1]</pre><p class="meta">IP 203.0.113.10，連線時間 2026-12-29 23:57:44</p></details></li><li><h3>www.shop-click.example</h3><dl><dt>怎麼來的</dt><dd>HTTP 302</dd><dt>回應</dt><dd>200 OK，頁面裡寫了轉址</dd><dt>伺服器</dt><dd>nginx</dd><dt>設了 Cookie</dt><dd>uid100</dd></dl><details><summary>完整網址和連線資料</summary><p class="url">hxxps://www[.]shop-click[.]example/Sample0Token0Sample0Token~~/abcd__1a2bc30de4567890f1g23/ab1cd|M21unJj=|k5ab9|11abcd|100v0xy|100001|S|oJScoTAuoKN=|PC|1234ab5/p3yfZTRkZGSvZwWwMTExZ192oS9mLJ1joTI2oS8lLJV0</p><p class="meta">IP 203.0.113.10，連線時間 2026-12-29 23:57:44</p></details></li><li><h3>qwxyz.first-router.example</h3><dl><dt>怎麼來的</dt><dd>JavaScript</dd><dt>回應</dt><dd>302 Found，用標頭轉到下一站</dd><dt>轉址軟體／節點</dt><dd>sample-router</dd><dt>設了 Cookie</dt><dd>XSRF-TOKEN、router_session</dd><dt>推測的框架</dt><dd>Laravel，依據是 Cookie 的格式</dd></dl><details><summary>完整網址和連線資料</summary><p class="url">hxxps://qwxyz[.]first-router[.]example/?s1=123456789&amp;kw=100200&amp;s2=100200&amp;s3=abcd__1a2bc30de4567890f1g23</p><p>送來這一站的程式</p><pre>window.location.href=&quot;hxxps://qwxyz[.]first-router[.]example/?s1=123456789&amp;kw=100200&amp;s2=100200&amp;s3=abcd__1a2bc30de4567890f1g23&quot;</pre><p class="meta">IP 203.0.113.10，連線時間 2026-12-29 23:57:44</p></details></li><li><h3>qwxyz.second-router.example</h3><dl><dt>怎麼來的</dt><dd>HTTP 302</dd><dt>回應</dt><dd>200 OK，顯示頁面</dd><dt>頁面標題</dt><dd>✨</dd><dt>驗證</dt><dd>hCaptcha，工具沒有去通過它</dd><dt>轉址軟體／節點</dt><dd>sample-router</dd><dt>設了 Cookie</dt><dd>XSRF-TOKEN、router_session</dd><dt>推測的框架</dt><dd>Laravel，依據是 Cookie 的格式</dd><dt>網址是當場產生的</dt><dd>UUID 裡的時間和上一站的連線時間幾乎相同</dd><dt>子網域和上一站相同</dt><dd>都是 qwxyz，主網域不同</dd></dl><details><summary>完整網址和連線資料</summary><p class="url">hxxps://qwxyz[.]second-router[.]example/t/00112233aabb/95d1986a-03a0-11f2-8000-020000000001/95ddce48-03a0-11f2-8000-020000000001</p><p class="meta">IP 203.0.113.10，連線時間 2026-12-29 23:57:44</p></details></li><li class="unopened"><h3>目的地（沒有打開）</h3><p class="url">hxxps://qwxyz[.]second-router[.]example/fo/0SAMPLE0/sample/1000</p></li></ol></section>
+<section><h2>解開的內容</h2><div class="scroll"><table><thead><tr><th>站</th><th>原本的樣子</th><th>解開後</th><th>編碼方式</th></tr></thead><tbody><tr><td>3</td><td class="code">M21unJj=</td><td class="code strong">gmail</td><td>ROT13 再 Base64</td></tr><tr><td>3</td><td class="code">oJScoTAuoKN=</td><td class="code strong">mailcamp</td><td>ROT13 再 Base64</td></tr><tr><td>3</td><td class="code">p3yfZTRkZGSvZwWwMTExZ192oS9mLJ1joTI2oS8lLJV0</td><td class="code strong">syl0a111b22cddd3_vl_samplevl_2ab4</td><td>ROT13 再 Base64</td></tr><tr><td>5</td><td class="code">95d1986a-03a0-11f2-8000-020000000001</td><td class="code strong">2026-12-29 23:57:44</td><td>UUID v1 內含產生時間</td></tr><tr><td>5</td><td class="code">95ddce48-03a0-11f2-8000-020000000001</td><td class="code strong">2026-12-29 23:57:44</td><td>UUID v1 內含產生時間</td></tr></tbody></table></div></section>
+<section><h2>一路跟著你的編號</h2><p>同一個值在不同網域之間傳遞，表示這幾站互相傳資料，認得出是同一次點擊。</p><div class="scroll"><table><thead><tr><th>值</th><th>出現在</th></tr></thead><tbody><tr><td class="code">syl0a111b22cddd3_vl_samplevl_2ab4</td><td>第 1、2、3 站</td></tr><tr><td class="code">1syl0a111b22cddd3_vl_samplevl_2ab4.7sample.S00abcde1fg222hi…</td><td>第 1、2 站</td></tr><tr><td class="code">123456789</td><td>第 3、4 站</td></tr><tr><td class="code">abcd__1a2bc30de4567890f1g23</td><td>第 3、4 站</td></tr></tbody></table></div></section>
+<section><h2>可封鎖的網域</h2><p>這些網域可以加進封鎖清單。</p><ul class="domains"><li><code>gate-check.example</code></li><li><code>shop-click.example</code><span>看到的主機：www.shop-click.example</span></li><li><code>first-router.example</code><span>看到的主機：qwxyz.first-router.example</span></li><li><code>second-router.example</code><span>看到的主機：qwxyz.second-router.example</span></li></ul><p>這些頁面放在很多人共用的服務上。向該服務檢舉頁面，不要封鎖整個服務。</p><ul class="domains"><li><code>hxxps://storage[.]googleapis[.]com/sample-bucket/page.html</code></li></ul></section>
+<footer>報告裡的網址含有這條連結的追蹤碼，公開分享前先把它遮掉。網址都寫成 hxxp 並且不能點，避免誤觸。</footer></main></body></html>
