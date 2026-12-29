@@ -116,6 +116,7 @@ tool-scripts/
 │   ├── hacker-news-scraper/    # The Hacker News 3-week article scraper & digest builder
 │   ├── local-https-cert-helper/ # Local HTTPS self-signed certificate helper
 │   ├── domain-cert-auditor/    # Automated domain asset and SSL/TLS certificate security auditor
+│   ├── link-tracer/            # Suspicious link tracer with a local page and readable report
 │   ├── cylab-challenge-exporter/ # CyLab Security Academy challenge exporter & checklist generator
 │   ├── burpsuite-pro-installer/ # Burp Suite Pro automated installer & JDK 21 pinned launcher
 │   ├── ghidra-bootstrapper/    # Ghidra 12.2 + OpenJDK 25 LTS zero-console bootstrapper
@@ -179,6 +180,7 @@ Practical script tools categorized by function:
 - **Hacker News Scraper** ([security/hacker-news-scraper/](security/hacker-news-scraper/)) - Node.js scraper utility to batch download the last 3 weeks of articles from The Hacker News as Markdown. → [Details](security/hacker-news-scraper/README.md)
 - **Local HTTPS Certificate Helper** ([security/local-https-cert-helper/](security/local-https-cert-helper/)) - OpenSSL tool to quickly generate local Root CA and server certificates, with a Node.js test server. → [Details](security/local-https-cert-helper/README.md)
 - **Domain Certificate & Attack Surface Auditor** ([security/domain-cert-auditor/](security/domain-cert-auditor/)) - Automated security audit and external attack surface management (EASM) tool to enumerate subdomains, detect expired or soon-to-expire SSL/TLS certificates, and flag unencrypted plaintext HTTP transmissions. → [Details](security/domain-cert-auditor/README.md)
+- **Link Tracer** ([security/link-tracer/](security/link-tracer/)) - Paste a suspicious link into a local page and get a report of every redirect, decoded tracking values and domains to block, without running any page code. → [Details](security/link-tracer/README.md)
 - **CyLab Challenge Exporter** ([security/cylab-challenge-exporter/](security/cylab-challenge-exporter/)) - Export all challenges from CyLab Security Academy (picoCTF) and generate progress checklists. → [Details](security/cylab-challenge-exporter/README.md)
 - **Burp Suite Pro Installer** ([security/burpsuite-pro-installer/](security/burpsuite-pro-installer/)) - Automated Burp Suite Pro setup with aria2c acceleration, JDK 21 isolation, zero-console `javaw.exe` launcher, and dual shortcuts. → [Details](security/burpsuite-pro-installer/README.md)
 - **Ghidra 12.2 Bootstrapper** ([security/ghidra-bootstrapper/](security/ghidra-bootstrapper/)) - Automated Ghidra 12.2 + Adoptium OpenJDK 25 LTS installer with UTF-8 No BOM `launch.properties`, zero-console VBS wrapper, and dual shortcuts. → [Details](security/ghidra-bootstrapper/README.md)

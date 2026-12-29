@@ -110,6 +110,7 @@ tool-scripts/
 │   ├── hacker-news-scraper/    # Hacker News 新聞爬取器
 │   ├── local-https-cert-helper/ # 本地 HTTPS 自簽憑證測試與生成助手
 │   ├── domain-cert-auditor/    # 網域資產與 SSL/TLS 憑證自動化資安稽核工具
+│   ├── link-tracer/            # 可疑連結逐站拆解工具 (本機網頁操作，產出分析報告)
 │   ├── cylab-challenge-exporter/ # CyLab Security Academy 題目匯出與刷題進度產生器
 │   ├── burpsuite-pro-installer/ # Burp Suite Pro 一鍵自動化安裝與 JDK 21 隔離啟動器
 │   ├── ghidra-bootstrapper/    # Ghidra 12.2 + OpenJDK 25 LTS 無黑窗靜音引導器
@@ -173,6 +174,7 @@ tool-scripts/
 - **Hacker News 新聞爬取器** ([security/hacker-news-scraper/](security/hacker-news-scraper/)) - 用於自動爬取 `thehackernews.com` 最近三週新聞內文並儲存為 Markdown 的 Node.js 實用工具。 → [詳細說明](security/hacker-news-scraper/README.zh-TW.md)
 - **本地 HTTPS 自簽憑證測試與生成助手** ([security/local-https-cert-helper/](security/local-https-cert-helper/)) - 一鍵生成本地開發用 HTTPS 憑證 (Root CA & Server Cert) 且提供測試伺服器的實用工具。 → [詳細說明](security/local-https-cert-helper/README.zh-TW.md)
 - **網域資產與 SSL/TLS 憑證自動化資安稽核工具** ([security/domain-cert-auditor/](security/domain-cert-auditor/)) - 外部攻擊面管理 (EASM) 與自動化資安稽核工具，被動列舉子網域、即時檢測過期或即將到期憑證、自簽憑證及明文 HTTP 未轉址風險，並導出 Markdown 審計報表。 → [詳細說明](security/domain-cert-auditor/README.zh-TW.md)
+- **可疑連結拆解工具 (Link Tracer)** ([security/link-tracer/](security/link-tracer/)) - 在本機網頁貼上可疑連結，逐站追蹤轉址、解開追蹤參數並列出可封鎖的網域，不執行對方頁面的程式。 → [詳細說明](security/link-tracer/README.zh-TW.md)
 - **CyLab 題目匯出與刷題進度產生器** ([security/cylab-challenge-exporter/](security/cylab-challenge-exporter/)) - 導出 CyLab Security Academy (picoCTF) 全站題目並生成進度勾選清單。 → [詳細說明](security/cylab-challenge-exporter/README.zh-TW.md)
 - **Burp Suite Pro 自動化安裝工具箱** ([security/burpsuite-pro-installer/](security/burpsuite-pro-installer/)) - 整合 `aria2c` 加速下載、JDK 21 隔離鎖定、純 GUI 無黑窗 `javaw.exe` 啟動與雙捷徑註冊。 → [詳細說明](security/burpsuite-pro-installer/README.zh-TW.md)
 - **Ghidra 12.2 + JDK 25 無黑窗引導器** ([security/ghidra-bootstrapper/](security/ghidra-bootstrapper/)) - 自動部署 Ghidra 12.2 與 Adoptium OpenJDK 25 LTS、設定 UTF-8 No BOM `launch.properties` 與靜音 VBS 雙捷徑。 → [詳細說明](security/ghidra-bootstrapper/README.zh-TW.md)
