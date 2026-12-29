@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="token" content="{{token}}">
+<title>連結拆解</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<main>
+  <h1>連結拆解</h1>
+  <p class="lead">貼上網址，工具會一站一站追下去，最後告訴你它是什麼、該怎麼辦。</p>
+  <form id="form">
+    <label for="url">要檢查的網址</label>
+    <textarea id="url" rows="3" spellcheck="false" autocomplete="off" autofocus placeholder="https://"></textarea>
+    <div class="notice">
+      <strong>按「分析」會真的連到對方的網站。</strong>
+      對方會看到你的 IP。網址帶著追蹤碼的話，也會知道這條連結有人點過。
+      工具只讀文字，不執行對方的程式。你不需要去對方網站做任何驗證。
+    </div>
+    <div class="actions">
+      <button type="submit" id="go">分析</button>
+      <button type="button" id="offline" class="quiet">只拆網址，不連線</button>
+      <button type="button" id="stop" class="quiet" hidden>停止</button>
+    </div>
+    <p id="error" class="error" role="alert" hidden></p>
+  </form>
+  <section id="progress" hidden aria-live="polite">
+    <p id="step"></p>
+    <ol id="hops"></ol>
+  </section>
+</main>
+<section id="result" hidden>
+  <div class="bar">
+    <button type="button" id="save">存成檔案</button>
+    <button type="button" id="copy" class="quiet">複製可封鎖的網域</button>
+    <span id="note" role="status"></span>
+  </div>
+  <iframe id="report" title="分析報告" sandbox="allow-same-origin"></iframe>
+</section>
+</body>
+</html>

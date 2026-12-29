@@ -1,0 +1,65 @@
+:root {
+  color-scheme: light dark;
+  --paper: #ffffff;
+  --ink: #1d2733;
+  --soft: #5a6877;
+  --line: #d9dfe6;
+  --panel: #f4f6f8;
+  --field: #8794a2;
+  --action: #14532d;
+  --on-action: #ffffff;
+  --danger: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #14191f;
+    --ink: #e4e9ee;
+    --soft: #9aa7b4;
+    --line: #2e3843;
+    --panel: #1c232b;
+    --field: #71808f;
+    --action: #7ccf9b;
+    --on-action: #0e1a13;
+    --danger: #ff8a80;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.7 "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif;
+}
+main { max-width: 760px; margin: 0 auto; padding: 40px 20px 24px; }
+h1 { margin: 0; font-size: 28px; line-height: 1.4; }
+.lead { margin: 4px 0 24px; color: var(--soft); }
+label { display: block; margin-bottom: 6px; font-weight: 700; }
+textarea {
+  display: block; width: 100%; padding: 12px 14px;
+  border: 1px solid var(--field); border-radius: 6px;
+  background: var(--paper); color: var(--ink);
+  font: 15px/1.6 Consolas, "Cascadia Mono", ui-monospace, monospace;
+  resize: vertical; overflow-wrap: anywhere;
+}
+.notice { margin: 14px 0 18px; padding: 12px 16px; border-radius: 6px; background: var(--panel); }
+.notice strong { display: block; }
+.actions, .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+button {
+  min-height: 44px; padding: 8px 22px;
+  border: 1px solid var(--action); border-radius: 6px;
+  background: var(--action); color: var(--on-action);
+  font: inherit; font-weight: 700; cursor: pointer;
+}
+button.quiet { background: transparent; color: var(--ink); border-color: var(--field); font-weight: 400; }
+button:disabled { opacity: 0.5; cursor: default; }
+:focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
+.error { margin: 14px 0 0; color: var(--danger); }
+#progress { margin-top: 26px; }
+#progress p { margin: 0 0 6px; font-weight: 700; }
+#hops { margin: 0; padding-left: 26px; }
+#hops li { overflow-wrap: anywhere; }
+#result { border-top: 1px solid var(--line); }
+.bar { max-width: 760px; margin: 0 auto; padding: 18px 20px 0; }
+#note { color: var(--soft); }
+iframe { display: block; width: 100%; height: 60vh; border: 0; }
