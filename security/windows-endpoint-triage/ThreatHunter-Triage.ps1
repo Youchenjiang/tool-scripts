@@ -181,10 +181,13 @@ $SuspiciousPathPatterns = @('AppData\\Local\\Temp', 'Windows\\Temp', 'Users\\Pub
 $DetectedRemoteTools = @()
 $DetectedPathAnomalies = @()
 
+$UnreadablePathCount = 0
+
 foreach ($kv in $ProcessMap.Values) {
-    if (-not $kv.Path) { continue }
+    # 非管理員讀不到部分進程的路徑：仍以進程名稱比對，僅略過需要路徑的檢查
     $pPath = $kv.Path
     $pName = $kv.Name
+    if (-not $pPath -and [int]$kv.Id -notin @(0, 4)) { $UnreadablePathCount++ }
 
     # 檢查是否為遠端控制 / 穿透工具
     foreach ($kw in $RemoteToolKeywords) {
@@ -215,6 +218,7 @@ foreach ($kv in $ProcessMap.Values) {
     }
 
     # 檢查微軟核心系統二進位檔偽裝（Masquerading）
+    if (-not $pPath) { continue }
     if ($pName -in @('svchost.exe', 'csrss.exe', 'smss.exe', 'lsass.exe', 'services.exe', 'winlogon.exe')) {
         if ($pPath -notmatch '(?i)^C:\\Windows\\System32\\') {
             $DetectedPathAnomalies += [PSCustomObject]@{
@@ -249,6 +253,14 @@ if ($DetectedPathAnomalies) {
 } else {
     Write-Host "  未發現可疑目錄執行或系統進程偽裝行為。" -ForegroundColor Gray
 }
+
+$CoverageNote = ""
+if ($UnreadablePathCount -gt 0) {
+    $CoverageNote = "檢查不完整：$UnreadablePathCount 個進程讀不到執行路徑，遠端工具僅比對名稱，可疑路徑與偽裝未檢查。請以系統管理員身分重跑。"
+    Write-Host "`n[!] $CoverageNote" -ForegroundColor Magenta
+}
+$CoverageHtml = if ($CoverageNote) { "<div class='coverage-note'>⚠ $CoverageNote</div>" } else { "" }
+$CleanMark = if ($CoverageNote) { "⚠ 已檢查的部分" } else { "✔ " }
 
 Write-Host "`n[!] 當前累計 CPU 佔用最高 Top 5 進程:" -ForegroundColor Yellow
 $TopCumulativeCpu | Select-Object -First 5 | Format-Table PID, ProcessName, TotalCpuSec, MemoryMB, Path -AutoSize
@@ -308,6 +320,7 @@ if (-not $NoHtml) {
     .badge-medium { background: #d69e2e; color: #fff; padding: 3px 8px; border-radius: 4px; font-weight: bold; font-size: 0.8rem; }
     .badge-low { background: #38a169; color: #fff; padding: 3px 8px; border-radius: 4px; font-weight: bold; font-size: 0.8rem; }
     .empty-note { color: #718096; font-style: italic; padding: 10px 0; }
+    .coverage-note { background: #fefcbf; border-left: 4px solid #d69e2e; padding: 10px 12px; margin-bottom: 20px; }
 </style>
 </head>
 <body>
@@ -318,6 +331,7 @@ if (-not $NoHtml) {
         <div><strong>報告時間：</strong>$ReportTime</div>
         <div><strong>檢測身分：</strong>$CurrentUser $(if($IsAdmin){'<span class="badge-low">Admin</span>'}else{'<span class="badge-medium">Non-Admin</span>'})</div>
     </div>
+    $CoverageHtml
 
     <h2>1. 全網卡開放之監聽埠 (0.0.0.0 Listening)</h2>
     $(if ($ListeningExposed.Count -gt 0) {
@@ -330,14 +344,14 @@ if (-not $NoHtml) {
     $(if ($DetectedRemoteTools.Count -gt 0) {
         "<table><thead><tr><th>進程名稱</th><th>PID</th><th>命中特徵</th><th>開發公司</th><th>路徑</th></tr></thead><tbody>$remoteHtmlRows</tbody></table>"
     } else {
-        "<div class='empty-note'>✔ 未發現常見第三方遠端控制或內網穿透軟體。</div>"
+        "<div class='empty-note'>${CleanMark}未發現常見第三方遠端控制或內網穿透軟體。</div>"
     })
 
     <h2>3. 異常執行路徑與進程偽裝檢查</h2>
     $(if ($DetectedPathAnomalies.Count -gt 0) {
         "<table><thead><tr><th>異常類別</th><th>進程名稱</th><th>特徵細節</th><th>實體路徑</th></tr></thead><tbody>$anomalyHtmlRows</tbody></table>"
     } else {
-        "<div class='empty-note'>✔ 未檢測到可疑臨時路徑執行或微軟系統進程名稱偽裝。</div>"
+        "<div class='empty-note'>${CleanMark}未檢測到可疑臨時路徑執行或微軟系統進程名稱偽裝。</div>"
     })
 
     <h2>4. 累計 CPU 時間消耗前 10 大進程</h2>
