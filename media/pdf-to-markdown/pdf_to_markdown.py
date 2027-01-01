@@ -2,11 +2,12 @@
 # -*- coding: utf-8 -*-
 """
 PDF to Markdown Extraction Tool
-Extracts textual content and metadata from PDF files into clean Markdown format.
+Converts a PDF (tuned for academic papers) into Markdown with tables and cropped figures.
 """
 
 import argparse
 import os
+import re
 import sys
 from typing import Optional
 
@@ -14,13 +15,13 @@ from typing import Optional
 def convert_pdf_to_markdown(
     pdf_path: str,
     output_path: Optional[str] = None,
-    include_pages: bool = True,
+    assets_dir: Optional[str] = None,
     include_metadata: bool = True
 ) -> str:
     try:
-        import pypdf
-    except ImportError:
-        print("[Error] pypdf is required. Install it using: pip install pypdf", file=sys.stderr)
+        from lightweight_parser import convert_pdf_to_clean_markdown
+    except ImportError as e:
+        print(f"[Error] {e}. Install dependencies using: pip install -r requirements.txt", file=sys.stderr)
         sys.exit(1)
 
     if not os.path.isfile(pdf_path):
@@ -28,59 +29,34 @@ def convert_pdf_to_markdown(
         sys.exit(1)
 
     if not output_path:
-        base_name = os.path.splitext(pdf_path)[0]
-        output_path = f"{base_name}.md"
+        output_path = f"{os.path.splitext(pdf_path)[0]}.md"
 
     print(f"[*] Reading PDF: {pdf_path}")
-    reader = pypdf.PdfReader(pdf_path)
-    total_pages = len(reader.pages)
-    print(f"[+] Total pages: {total_pages}")
+    markdown, stats = convert_pdf_to_clean_markdown(pdf_path, output_path, assets_dir)
 
-    md_content = []
+    if not include_metadata:
+        markdown = re.sub(r'\A---\n.*?\n---\n\n?', '', markdown, flags=re.DOTALL)
+        with open(stats["output_path"], "w", encoding="utf-8") as f:
+            f.write(markdown)
 
-    # Title header
-    doc_title = os.path.splitext(os.path.basename(pdf_path))[0]
-    md_content.append(f"# {doc_title}\n")
-
-    # Frontmatter metadata
-    if include_metadata and reader.metadata:
-        md_content.append("## Metadata\n")
-        for key, value in reader.metadata.items():
-            if value:
-                clean_key = str(key).lstrip('/')
-                md_content.append(f"- **{clean_key}**: {value}")
-        md_content.append("\n---\n")
-
-    # Page content extraction
-    for idx, page in enumerate(reader.pages, start=1):
-        text = page.extract_text() or ""
-        if include_pages:
-            md_content.append(f"## Page {idx}\n")
-        md_content.append(text.strip())
-        md_content.append("\n")
-
-    full_output = "\n".join(md_content)
-
-    with open(output_path, "w", encoding="utf-8") as f:
-        f.write(full_output)
-
-    print(f"[+] Markdown file saved to: {output_path}")
-    print(f"[+] Size: {os.path.getsize(output_path):,} bytes")
-    return output_path
+    print(f"[+] Pages: {stats['pages']} | Tables: {stats['tables']} | Figures: {stats['figures']}")
+    print(f"[+] Markdown file saved to: {stats['output_path']}")
+    return stats["output_path"]
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Extract clean Markdown from PDF documents")
+    parser = argparse.ArgumentParser(description="Convert PDF documents to Markdown with tables and figures")
     parser.add_argument("pdf", help="Path to input PDF file")
     parser.add_argument("-o", "--output", help="Path to output Markdown file (default: input_name.md)")
-    parser.add_argument("--no-pages", action="store_true", help="Omit '## Page N' section headers")
-    parser.add_argument("--no-metadata", action="store_true", help="Omit metadata section")
+    parser.add_argument("--assets-dir", help="Folder for figure images (default: assets/<pdf name> next to the output)")
+    parser.add_argument("--no-metadata", action="store_true", help="Omit the YAML front matter")
+    parser.add_argument("--no-pages", action="store_true", help="Accepted for compatibility; page headings are no longer emitted")
 
     args = parser.parse_args()
     convert_pdf_to_markdown(
         pdf_path=args.pdf,
         output_path=args.output,
-        include_pages=not args.no_pages,
+        assets_dir=args.assets_dir,
         include_metadata=not args.no_metadata
     )
 
