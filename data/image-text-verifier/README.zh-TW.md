@@ -30,7 +30,7 @@ pip install -r requirements.txt
 
 ## 使用方式
 
-本工具的主要腳本為 `image-text-verifier.py`，支援多項 CLI 參數調控。
+本工具的主要腳本為 `image_text_verifier.py`，支援多項 CLI 參數調控。
 
 ### 前置條件
 
@@ -42,12 +42,12 @@ pip install -r requirements.txt
 
 **1. 檢查模式 (不寫回 CSV，僅產生報告):**
 ```bash
-python image-text-verifier.py --csv results.csv --image-dir image --strict-page2 --dry-run
+python image_text_verifier.py --csv results.csv --image-dir image --strict-page2 --dry-run
 ```
 
 **2. 產生報告 + 自動寫回高信心修正:**
 ```bash
-python image-text-verifier.py --csv results.csv --image-dir image --strict-page2 --report-json verify_report.json
+python image_text_verifier.py --csv results.csv --image-dir image --strict-page2 --report-json verify_report.json
 ```
 
 ### 重要參數說明

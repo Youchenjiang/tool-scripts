@@ -22,7 +22,7 @@ A command-line interface for interacting with OpenAI's Chat API, featuring custo
 
 1. Navigate to the tool directory:
 ```bash
-cd openai-chat-cli
+cd openai-chat
 ```
 
 2. Install required dependencies:
@@ -43,11 +43,11 @@ export OPENAI_API_KEY="your-api-key-here"
 
 **Method 2: Command Line Argument**
 ```bash
-python openai-chat.py --api-key "your-api-key-here"
+python openai_chat.py --api-key "your-api-key-here"
 ```
 
 **Method 3: Edit Script (Not Recommended for Production)**
-Edit `openai-chat.py` and replace `DEFAULT_API_KEY` value.
+Edit `openai_chat.py` and replace `DEFAULT_API_KEY` value.
 
 ## Usage
 
@@ -55,53 +55,53 @@ Edit `openai-chat.py` and replace `DEFAULT_API_KEY` value.
 
 Start the chat with default settings:
 ```bash
-python openai-chat.py
+python openai_chat.py
 ```
 
 ### Conversation Styles
 
 **Standard Assistant:**
 ```bash
-python openai-chat.py --style default
+python openai_chat.py --style default
 ```
 
 **Zhuge Liang Persona (諸葛亮):**
 ```bash
-python openai-chat.py --style zhugeliang
+python openai_chat.py --style zhugeliang
 ```
 
 ### Language Options
 
 **Traditional Chinese (Default):**
 ```bash
-python openai-chat.py --language zh-TW
+python openai_chat.py --language zh-TW
 ```
 
 **Simplified Chinese:**
 ```bash
-python openai-chat.py --language zh-CN
+python openai_chat.py --language zh-CN
 ```
 
 **English:**
 ```bash
-python openai-chat.py --language en
+python openai_chat.py --language en
 ```
 
 ### Advanced Configuration
 
 **Custom Model:**
 ```bash
-python openai-chat.py --model gpt-4
+python openai_chat.py --model gpt-4
 ```
 
 **Custom API Endpoint:**
 ```bash
-python openai-chat.py --base-url "https://your-api-endpoint.com/v1"
+python openai_chat.py --base-url "https://your-api-endpoint.com/v1"
 ```
 
 **Combined Options:**
 ```bash
-python openai-chat.py --style zhugeliang --language zh-TW --model gpt-4o-mini
+python openai_chat.py --style zhugeliang --language zh-TW --model gpt-4o-mini
 ```
 
 ### Interactive Commands
@@ -115,7 +115,7 @@ While chatting, use these commands:
 
 ### Default Settings
 
-Edit these constants in `openai-chat.py` to change defaults:
+Edit these constants in `openai_chat.py` to change defaults:
 
 ```python
 DEFAULT_API_KEY = "your-key"          # Your API key

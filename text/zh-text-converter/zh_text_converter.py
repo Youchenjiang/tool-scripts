@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-主轉換腳本 (convert-main.py)
+主轉換腳本 (zh_text_converter.py)
 
 功能：
 這是一個用於簡繁轉換的選擇性轉換工具，分為兩個主要步驟。
@@ -8,13 +8,13 @@
 使用方式：
 
 步驟 1: 產生設定檔
-1. 執行 `python convert-main.py <檔案路徑>`。
+1. 執行 `python zh_text_converter.py <檔案路徑>`。
 2. 腳本會掃描指定的檔案，找出所有可轉換的簡體字，並生成一個 `conversion_config.json` 檔案。
 
 步驟 2: 執行轉換
 1. 手動開啟 `conversion_config.json`，檢視所有「簡體: 繁體」的對應關係。
 2. **刪除**您不希望被轉換的字元所在的行。
-3. 執行 `python convert-main.py <檔案路徑> --convert`。
+3. 執行 `python zh_text_converter.py <檔案路徑> --convert`。
 4. 腳本會根據您編輯後的 `conversion_config.json` 設定，對原始檔案進行替換。
 """
 import sys
@@ -58,7 +58,7 @@ def convert_file(file_path):
 if __name__ == "__main__":
     # 主執行區塊
     if len(sys.argv) < 2:
-        print("用法: python convert-main.py <檔案路徑> [--convert]")
+        print("用法: python zh_text_converter.py <檔案路徑> [--convert]")
         sys.exit(1)
 
     file_path = sys.argv[1]

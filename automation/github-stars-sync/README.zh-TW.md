@@ -35,7 +35,7 @@
 本模式會顯示選單，讓您選擇是要僅比對狀態、執行同步，還是退出：
 
 ```bash
-node sync-github-stars.js
+node github-stars-sync.js
 ```
 
 #### 一鍵靜默同步模式（適合自動化排程）
@@ -43,14 +43,14 @@ node sync-github-stars.js
 
 ```bash
 # 自動建立清單、點擊 Star 並歸類所有專案，最後清理多餘的空清單
-node sync-github-stars.js --sync
+node github-stars-sync.js --sync
 ```
 
 #### 一鍵狀態檢查模式
 如果您只想比對目前 GitHub 上有哪些專案還沒歸類，但不執行任何寫入：
 
 ```bash
-node sync-github-stars.js --check
+node github-stars-sync.js --check
 ```
 
 ---

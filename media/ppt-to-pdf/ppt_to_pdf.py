@@ -74,7 +74,7 @@ def collect_files(input_items):
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        print("Usage: python ppt2pdf.py <file_or_directory> [<file_or_directory> ...]")
+        print("Usage: python ppt_to_pdf.py <file_or_directory> [<file_or_directory> ...]")
         sys.exit(1)
 
     input_paths = sys.argv[1:]

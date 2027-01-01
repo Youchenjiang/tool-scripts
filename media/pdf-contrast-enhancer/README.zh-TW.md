@@ -21,17 +21,17 @@ pip install -r requirements.txt
 ## 使用方法
 
 ```bash
-python enhance_contrast.py <輸入PDF路徑> [-o 輸出PDF路徑] [--dpi 200] [--gamma 2.2]
+python pdf_contrast_enhancer.py <輸入PDF路徑> [-o 輸出PDF路徑] [--dpi 200] [--gamma 2.2]
 ```
 
 ### 範例
 
 **基本使用（自動產生 `_enhanced.pdf`）：**
 ```bash
-python enhance_contrast.py "報名表.pdf"
+python pdf_contrast_enhancer.py "報名表.pdf"
 ```
 
 **自訂輸出檔名與更高解析度：**
 ```bash
-python enhance_contrast.py "合約.pdf" -o "合約_清晰版.pdf" --dpi 300
+python pdf_contrast_enhancer.py "合約.pdf" -o "合約_清晰版.pdf" --dpi 300
 ```

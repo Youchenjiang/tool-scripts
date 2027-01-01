@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-# @tool-id: openai-chat-cli
+# @tool-id: openai-chat
 # @use-py: cli_utils, llm_utils, tui
 OpenAI Chat CLI - 快速互動腳本
 """

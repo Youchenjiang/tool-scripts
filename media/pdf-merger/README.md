@@ -16,7 +16,7 @@ pip install -r requirements.txt
 ## Usage
 
 ```bash
-python merge_pdf.py [options] <input_files_or_directories>
+python pdf_merger.py [options] <input_files_or_directories>
 ```
 
 ### Arguments
@@ -29,17 +29,17 @@ python merge_pdf.py [options] <input_files_or_directories>
 **Merge two specific files:**
 
 ```bash
-python merge_pdf.py file1.pdf file2.pdf
+python pdf_merger.py file1.pdf file2.pdf
 ```
 
 **Merge all PDFs in a directory:**
 
 ```bash
-python merge_pdf.py ./my_pdfs/
+python pdf_merger.py ./my_pdfs/
 ```
 
 **Merge files and a directory, and save to a custom name:**
 
 ```bash
-python merge_pdf.py cover.pdf ./chapters/ -o final_report.pdf
+python pdf_merger.py cover.pdf ./chapters/ -o final_report.pdf
 ```

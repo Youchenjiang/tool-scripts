@@ -15,7 +15,7 @@ Simply **drag and drop any PDF file onto `print.bat`** to immediately dispatch i
 
 ### Method 2: Python CLI
 ```bash
-python direct_print.py "path/to/document.pdf"
+python pdf_printer.py "path/to/document.pdf"
 ```
 
 ### Method 3: PowerShell

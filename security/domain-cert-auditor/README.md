@@ -38,19 +38,19 @@ An automated security audit and external attack surface management (EASM) tool d
 ### Basic Audit (Passive Discovery via crt.sh)
 
 ```bash
-python cert_auditor.py -d example.com
+python domain_cert_auditor.py -d example.com
 ```
 
 ### Audit with an Existing Subdomain List
 
 ```bash
-python cert_auditor.py -d target.edu.tw -f subdomains.txt
+python domain_cert_auditor.py -d target.edu.tw -f subdomains.txt
 ```
 
 ### Advanced Options (Workers, Timeout & Output)
 
 ```bash
-python cert_auditor.py -d target.gov.tw -f subdomains.txt -w 50 -t 2.5 -o audit_report.md
+python domain_cert_auditor.py -d target.gov.tw -f subdomains.txt -w 50 -t 2.5 -o audit_report.md
 ```
 
 ## CLI Options

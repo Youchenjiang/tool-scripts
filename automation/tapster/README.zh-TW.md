@@ -17,7 +17,7 @@
 | 工具類型 | 適合情境 |
 |---|---|
 | `tapster_gui.py` | **圖形化操作** — 支援分頁（Tab）切換、常駐且支援永遠置頂的 GUI 控制台。 |
-| `tapster_cli.py` | **自動化/腳本化** — 純文字命令列工具，支援各種參數與背景排程。 |
+| `tapster.py` | **自動化/腳本化** — 純文字命令列工具，支援各種參數與背景排程。 |
 | **免安裝執行檔** | **快速啟動** — 單一打包檔案 `Tapster.exe` (~8MB)。 |
 
 ---
@@ -70,34 +70,34 @@ python tapster_gui.py
 
 ---
 
-## CLI 工具 — `tapster_cli.py`
+## CLI 工具 — `tapster.py`
 
 適合命令列操作或腳本自動化整合。
 
 ```bash
 # 1. 打字模式 (預設)：自動模擬打字輸入剪貼簿中的文字
-python tapster_cli.py --mode typer
+python tapster.py --mode typer
 
 # 輸入自訂字串
-python tapster_cli.py --mode typer --text "echo 'Hello World'"
+python tapster.py --mode typer --text "echo 'Hello World'"
 
 # 從檔案讀取並輸入
-python tapster_cli.py --mode typer --file script.sh
+python tapster.py --mode typer --file script.sh
 
 # 2. 按鍵長按模式：長按 'w' 鍵 10 秒
-python tapster_cli.py --mode hold --key w --duration 10.0
+python tapster.py --mode hold --key w --duration 10.0
 
 # 無限長按 (按下 Esc 鍵釋放按鍵)
-python tapster_cli.py --mode hold --key space --duration 0
+python tapster.py --mode hold --key space --duration 0
 
 # 3. 滑鼠連點模式：連點滑鼠左鍵，每 0.5 秒點擊一次，共點擊 10 次
-python tapster_cli.py --mode click --button left --interval 0.5 --count 10
+python tapster.py --mode click --button left --interval 0.5 --count 10
 
 # 4. 指定坐標連點：在 (500, 300) 位置連點 50 次
-python tapster_cli.py --mode click --x 500 --y 300 -c 50
+python tapster.py --mode click --x 500 --y 300 -c 50
 
 # 5. 滑鼠取點模式：跟蹤坐標，Enter 確認後開始連點
-python tapster_cli.py --mode click --pick -c 0
+python tapster.py --mode click --pick -c 0
 ```
 
 ### CLI 參數詳細說明

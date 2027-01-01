@@ -10,7 +10,7 @@
  *   5. Clean up any empty incorrectly named lists.
  * 
  * Usage:
- *   node sync-github-stars.js [options]
+ *   node github-stars-sync.js [options]
  * 
  * Options:
  *   --sync     Directly synchronize repositories to custom lists without showing a menu.

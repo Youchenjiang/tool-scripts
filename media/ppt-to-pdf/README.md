@@ -24,11 +24,11 @@ pip install -r requirements.txt
 ### Running the Script
 
 ```bash
-python ppt2pdf.py <path_to_file_or_directory>
+python ppt_to_pdf.py <path_to_file_or_directory>
 ```
 
 Example:
 
 ```bash
-python ppt2pdf.py "C:\My Presentations"
+python ppt_to_pdf.py "C:\My Presentations"
 ```

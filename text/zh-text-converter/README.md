@@ -4,8 +4,8 @@ A selective Chinese text conversion toolkit that allows you to review and contro
 
 ## Features
 
-- **Check Mode** (`convert-check.py`): Read-only inspection tool to preview which characters can be converted
-- **Main Converter** (`convert-main.py`): Two-step conversion process with manual review
+- **Check Mode** (`convert_check.py`): Read-only inspection tool to preview which characters can be converted
+- **Main Converter** (`zh_text_converter.py`): Two-step conversion process with manual review
 - **Selective Conversion**: Choose exactly which characters to convert via JSON configuration
 - **Safe Operation**: Preview before conversion, no accidental changes
 
@@ -18,7 +18,7 @@ A selective Chinese text conversion toolkit that allows you to review and contro
 
 1. Navigate to the tool directory:
 ```bash
-cd text-converter-zh
+cd zh-text-converter
 ```
 
 2. Install required dependencies:
@@ -30,15 +30,15 @@ pip install -r requirements.txt
 
 ### Method 1: Quick Check (Read-Only)
 
-Use `convert-check.py` to quickly preview which Simplified Chinese characters exist in a file and their Traditional equivalents:
+Use `convert_check.py` to quickly preview which Simplified Chinese characters exist in a file and their Traditional equivalents:
 
 ```bash
-python convert-check.py <file_path>
+python convert_check.py <file_path>
 ```
 
 **Example**:
 ```bash
-python convert-check.py document.txt
+python convert_check.py document.txt
 ```
 
 **Output**:
@@ -53,12 +53,12 @@ This tool **does not modify** any files - it only displays the conversion map.
 
 ### Method 2: Selective Conversion (Two-Step Process)
 
-Use `convert-main.py` for controlled conversion with manual review:
+Use `zh_text_converter.py` for controlled conversion with manual review:
 
 #### Step 1: Generate Configuration File
 
 ```bash
-python convert-main.py <file_path>
+python zh_text_converter.py <file_path>
 ```
 
 This scans the file and creates `conversion_config.json` with all Simplified→Traditional character mappings.
@@ -91,7 +91,7 @@ For example, if you want to keep "台" unchanged but convert others, delete the 
 #### Step 3: Execute Conversion
 
 ```bash
-python convert-main.py <file_path> --convert
+python zh_text_converter.py <file_path> --convert
 ```
 
 The script will replace characters in the original file according to your edited configuration.
@@ -100,15 +100,15 @@ The script will replace characters in the original file according to your edited
 
 ```bash
 # 1. Check what can be converted (optional preview)
-python convert-check.py article.md
+python convert_check.py article.md
 
 # 2. Generate configuration file
-python convert-main.py article.md
+python zh_text_converter.py article.md
 
 # 3. Edit conversion_config.json to remove unwanted conversions
 
 # 4. Apply the conversion
-python convert-main.py article.md --convert
+python zh_text_converter.py article.md --convert
 ```
 
 ## Use Cases

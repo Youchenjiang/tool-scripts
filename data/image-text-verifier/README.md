@@ -30,7 +30,7 @@ pip install -r requirements.txt
 
 ## Usage
 
-The main script is `image-text-verifier.py`, which supports various CLI arguments.
+The main script is `image_text_verifier.py`, which supports various CLI arguments.
 
 ### Prerequisites
 
@@ -42,12 +42,12 @@ The main script is `image-text-verifier.py`, which supports various CLI argument
 
 **1. Dry Run (Check mismatches without modifying CSV):**
 ```bash
-python image-text-verifier.py --csv results.csv --image-dir image --strict-page2 --dry-run
+python image_text_verifier.py --csv results.csv --image-dir image --strict-page2 --dry-run
 ```
 
 **2. Generate Report and Auto-Fix High-Confidence Errors:**
 ```bash
-python image-text-verifier.py --csv results.csv --image-dir image --strict-page2 --report-json verify_report.json
+python image_text_verifier.py --csv results.csv --image-dir image --strict-page2 --report-json verify_report.json
 ```
 
 ### Important Parameters

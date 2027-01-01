@@ -76,20 +76,20 @@ tool-scripts/
 ├── LICENSE
 ├── .gitignore
 ├── ai/                         # Artificial Intelligence & LLM tools
-│   ├── openai-chat-cli/        # OpenAI Chat CLI with custom personas
-│   └── A2-Reproduction/        # Agentic Android Analysis reproduction
+│   ├── openai-chat/        # OpenAI Chat CLI with custom personas
+│   └── a2-reproduction/        # Agentic Android Analysis reproduction
 ├── automation/                 # Workflow & GUI automation
 │   ├── code-split/             # Codebase text splitting utility
 │   ├── git-branch-split/       # Split a mixed git branch into topic branches by file path
 │   ├── discord-news-bot/       # Scheduled Discord news notification bot
 │   ├── tapster/                # Lightweight input automation utility (typer, key hold, clicker)
-│   ├── sync-github-stars/      # GitHub Star Lists Sync Utility
+│   ├── github-stars-sync/      # GitHub Star Lists Sync Utility
 │   ├── url-health-checker/     # Concurrent URL availability and HTTP status checker
 │   ├── bannerlord-mod-checker/ # Mount & Blade II Bannerlord localization checker
 │   ├── project-scaffold/       # Project scaffolding and engineering standard initializer
 │   ├── slide-deck-auditor/     # Presentation layout & semantic linter (dead space, letterbox, color semantics)
-│   ├── direct-pdf-printer/     # Low-level Windows CLI direct print tool (bypasses browser OOM)
-│   └── fix-explorer-hang/      # Windows File Explorer freeze/deadlock one-click recovery tool
+│   ├── pdf-printer/     # Low-level Windows CLI direct print tool (bypasses browser OOM)
+│   └── explorer-hang-fixer/      # Windows File Explorer freeze/deadlock one-click recovery tool
 ├── data/                       # Data verification & extraction
 │   ├── exam-seating-planner/   # Exam seat arrangement & projection seating chart generator
 │   ├── grade-auto-recorder/    # Student grading, suffix conflict resolver & Excel exporter
@@ -98,7 +98,7 @@ tool-scripts/
 ├── media/                      # Media & Document converters
 │   ├── aac-to-mp3/             # AAC/M4A to MP3 batch audio converter
 │   ├── hyread-scraper/         # HyRead eBook text scraper & converter
-│   ├── image-downloader-pdf/   # Web image downloader and PDF merger
+│   ├── image-downloader/   # Web image downloader and PDF merger
 │   ├── image-to-pdf/           # Simple image to PDF converter
 │   ├── mhtml-to-pdf/           # MHTML to PDF converter (Google Slides)
 │   ├── pdf-merger/             # PDF file merging utility
@@ -126,7 +126,7 @@ tool-scripts/
 └── text/                       # Text transformation & encoding
     ├── md-to-ieee-docx/        # Markdown to IEEE two-column academic Word (.docx) builder
     ├── markdown-toolkit/       # Markdown conversion, formatting, code extraction & TOC toolkit
-    ├── text-converter-zh/      # Chinese Simplified ↔ Traditional converter
+    ├── zh-text-converter/      # Chinese Simplified ↔ Traditional converter
     ├── base64-converter/       # Base64 encoding/decoding utility
     └── hex-to-ascii/           # Hexadecimal to ASCII converter
 ```
@@ -136,21 +136,21 @@ tool-scripts/
 Practical script tools categorized by function:
 
 ### 🤖 AI & LLM
-- **OpenAI Chat CLI** ([ai/openai-chat-cli/](ai/openai-chat-cli/)) - Command-line interface for OpenAI Chat API with customizable conversation styles. Features include Zhuge Liang persona, multi-language support, and history management. → [Details](ai/openai-chat-cli/README.md)
-- **A2: Agentic Android Analysis** ([ai/A2-Reproduction/](ai/A2-Reproduction/)) - Reproduction of the A2 framework for automated mobile app vulnerability discovery and validation using multi-agent systems. → [Details](ai/A2-Reproduction/README.md)
+- **OpenAI Chat CLI** ([ai/openai-chat/](ai/openai-chat/)) - Command-line interface for OpenAI Chat API with customizable conversation styles. Features include Zhuge Liang persona, multi-language support, and history management. → [Details](ai/openai-chat/README.md)
+- **A2: Agentic Android Analysis** ([ai/a2-reproduction/](ai/a2-reproduction/)) - Reproduction of the A2 framework for automated mobile app vulnerability discovery and validation using multi-agent systems. → [Details](ai/a2-reproduction/README.md)
 
 ### ⚙️ Automation
 - **Code Split Utility** ([automation/code-split/](automation/code-split/)) - A tool to filter, chunk, and split large codebase files into smaller text files for context window-limited AI models. → [Details](automation/code-split/README.md)
 - **Git Branch Split** ([automation/git-branch-split/](automation/git-branch-split/)) - Split a branch that mixes several topics into one branch per topic, verify nothing was lost, and scan the history for risky files before publishing. → [Details](automation/git-branch-split/README.md)
 - **Discord News Bot** ([automation/discord-news-bot/](automation/discord-news-bot/)) - Periodically fetch The Hacker News and push unseen articles to a Discord channel, with persistent deduplication, configurable scheduling, embeds, and slash commands. → [Details](automation/discord-news-bot/README.md)
 - **Tapster (Input Automation Helper)** ([automation/tapster/](automation/tapster/)) - Lightweight input automation utility supporting auto typing, key holding, mouse auto-clicking, and macro replay with GUI & CLI. → [Details](automation/tapster/README.md)
-- **GitHub Star Lists Sync Utility** ([automation/sync-github-stars/](automation/sync-github-stars/)) - Synchronize starred repositories into custom categorized GitHub Star Lists based on Markdown headings. → [Details](automation/sync-github-stars/README.md)
+- **GitHub Star Lists Sync Utility** ([automation/github-stars-sync/](automation/github-stars-sync/)) - Synchronize starred repositories into custom categorized GitHub Star Lists based on Markdown headings. → [Details](automation/github-stars-sync/README.md)
 - **URL Health Checker** ([automation/url-health-checker/](automation/url-health-checker/)) - High-performance concurrent URL availability and HTTP status verification in Python & PowerShell. → [Details](automation/url-health-checker/README.md)
 - **Bannerlord Mod Localization Checker** ([automation/bannerlord-mod-checker/](automation/bannerlord-mod-checker/)) - Inspect localization status across all Mount & Blade II game modules. → [Details](automation/bannerlord-mod-checker/README.md)
 - **Project Scaffolding System** ([automation/project-scaffold/](automation/project-scaffold/)) - Automated engineering standards, git hooks, and three-stage security CI covering PR gates, post-merge validation, SBOM, DefectDojo, Dependency-Track, Greenbone, Faraday, and Wazuh. → [Details](automation/project-scaffold/README.md) · [Security CI](automation/project-scaffold/SECURITY-CI.md)
 - **Slide Deck Auditor** ([automation/slide-deck-auditor/](automation/slide-deck-auditor/)) - Automated static analysis tool for presentations and cards, eliminating dead-space voids, letterbox borders, inverted defense colors, and AI fluff. → [Details](automation/slide-deck-auditor/README.md)
-- **Direct PDF Printer** ([automation/direct-pdf-printer/](automation/direct-pdf-printer/)) - Low-level Windows .NET sequential direct print tool that bypasses Chromium print preview memory crashes and spooler OOM. → [Details](automation/direct-pdf-printer/README.md)
-- **Fix Explorer Hang** ([automation/fix-explorer-hang/](automation/fix-explorer-hang/)) - One-click Windows 10/11 File Explorer (`explorer.exe`) freeze and deadlock recovery tool (resets Home/Quick Access, clears destination caches, and restarts Explorer). → [Details](automation/fix-explorer-hang/README.md)
+- **Direct PDF Printer** ([automation/pdf-printer/](automation/pdf-printer/)) - Low-level Windows .NET sequential direct print tool that bypasses Chromium print preview memory crashes and spooler OOM. → [Details](automation/pdf-printer/README.md)
+- **Fix Explorer Hang** ([automation/explorer-hang-fixer/](automation/explorer-hang-fixer/)) - One-click Windows 10/11 File Explorer (`explorer.exe`) freeze and deadlock recovery tool (resets Home/Quick Access, clears destination caches, and restarts Explorer). → [Details](automation/explorer-hang-fixer/README.md)
 
 ### 📊 Data & Verification
 - **Exam Seating Planner** ([data/exam-seating-planner/](data/exam-seating-planner/)) - Arranges exam seats in real room layouts (grid rooms or irregular rooms read from a PowerPoint drawing), with exact seat spacing, required rooms and consecutive-ID separation, then generates projection-ready seating chart slides. → [Details](data/exam-seating-planner/README.md)
@@ -161,7 +161,7 @@ Practical script tools categorized by function:
 ### 📁 Media & Documents
 - **AAC to MP3 Converter** ([media/aac-to-mp3/](media/aac-to-mp3/)) - High-performance multithreaded audio converter to batch convert AAC, M4A, and ADTS audio files into high-quality MP3s with metadata preservation. → [Details](media/aac-to-mp3/README.md)
 - **HyRead eBook Scraper** ([media/hyread-scraper/](media/hyread-scraper/)) - Extract text content from HyRead eBook platform via Chrome DevTools Protocol (CDP) iframe piercing and convert to Markdown. → [Details](media/hyread-scraper/README.md)
-- **Image Downloader & PDF Converter** ([media/image-downloader-pdf/](media/image-downloader-pdf/)) - Batch download web images and automatically merge them into a PDF document. Supports smart sorting. → [Details](media/image-downloader-pdf/README.md)
+- **Image Downloader & PDF Converter** ([media/image-downloader/](media/image-downloader/)) - Batch download web images and automatically merge them into a PDF document. Supports smart sorting. → [Details](media/image-downloader/README.md)
 - **MHTML to PDF Converter** ([media/mhtml-to-pdf/](media/mhtml-to-pdf/)) - Convert Google Slides MHTML exports into zero-whitespace 16:9 PDFs. Features GUI file picker and offline mode. → [Details](media/mhtml-to-pdf/README.md)
 - **PDF Merger** ([media/pdf-merger/](media/pdf-merger/)) - Simple utility to merge multiple PDF files into a single document with customizable order. → [Details](media/pdf-merger/README.md)
 - **PDF to Markdown Converter** ([media/pdf-to-markdown/](media/pdf-to-markdown/)) - Convert PDFs, especially academic papers, into Markdown with tables and cropped figures. → [Details](media/pdf-to-markdown/README.md)
@@ -192,7 +192,7 @@ Practical script tools categorized by function:
 ### 📝 Text & Encoding
 - **MD to IEEE DOCX** ([text/md-to-ieee-docx/](text/md-to-ieee-docx/)) - Convert Markdown documents into IEEE two-column academic paper Word (`.docx`) files with `DFKai-SB` + `Times New Roman` typography and three-line tables. → [Details](text/md-to-ieee-docx/README.md)
 - **Markdown Toolkit** ([text/markdown-toolkit/](text/markdown-toolkit/)) - Lightweight utility toolkit for Markdown conversions (TXT/HTML to MD), quote-safe paragraph formatting, code block extraction, and TOC generation. → [Details](text/markdown-toolkit/README.md)
-- **Text Converter (Simplified ↔ Traditional Chinese)** ([text/text-converter-zh/](text/text-converter-zh/)) - Selective Chinese text conversion toolkit with review-before-convert workflow. → [Details](text/text-converter-zh/README.md)
+- **Text Converter (Simplified ↔ Traditional Chinese)** ([text/zh-text-converter/](text/zh-text-converter/)) - Selective Chinese text conversion toolkit with review-before-convert workflow. → [Details](text/zh-text-converter/README.md)
 - **Base64 Converter** ([text/base64-converter/](text/base64-converter/)) - Utility for encoding and decoding strings or files to/from Base64 format. → [Details](text/base64-converter/README.md)
 - **Hex to ASCII** ([text/hex-to-ascii/](text/hex-to-ascii/)) - Convert hexadecimal strings to their ASCII text equivalents. → [Details](text/hex-to-ascii/README.md)
 

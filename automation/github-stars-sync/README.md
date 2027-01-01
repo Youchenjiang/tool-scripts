@@ -34,19 +34,19 @@ Place your token in a `.env` file in the script directory (format: `GITHUB_TOKEN
 Allows you to choose between checking status, running synchronization, or exiting:
 
 ```bash
-node sync-github-stars.js
+node github-stars-sync.js
 ```
 
 #### CLI Automated Sync
 Directly runs the list synchronization process and cleans up any empty bad lists without prompts:
 
 ```bash
-node sync-github-stars.js --sync
+node github-stars-sync.js --sync
 ```
 
 #### CLI Status Check
 Performs a dry-run check to verify which repositories are missing from their target lists:
 
 ```bash
-node sync-github-stars.js --check
+node github-stars-sync.js --check
 ```

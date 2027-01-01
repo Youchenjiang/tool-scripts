@@ -30,19 +30,19 @@ python --version  # Requires Python 3.8+
 ### 1. Inspect PDF Encryption Parameters
 
 ```bash
-python pdf_cracker.py sample.pdf
+python pdf_password_cracker.py sample.pdf
 ```
 
 ### 2. Verify Single Password
 
 ```bash
-python pdf_cracker.py sample.pdf -p "mypassword"
+python pdf_password_cracker.py sample.pdf -p "mypassword"
 ```
 
 ### 3. Run Wordlist Attack
 
 ```bash
-python pdf_cracker.py sample.pdf -w /path/to/wordlist.txt -t 8
+python pdf_password_cracker.py sample.pdf -w /path/to/wordlist.txt -t 8
 ```
 
 ---

@@ -50,7 +50,7 @@ pip install -r requirements.txt
 ### 步驟一：合照人物分割與裁切
 
 ```bash
-python split_students.py --input-dir <圖片目錄路徑> --output-dir split_students_output
+python photo_splitter.py --input-dir <圖片目錄路徑> --output-dir split_students_output
 ```
 
 #### 常見選用參數：

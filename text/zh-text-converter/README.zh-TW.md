@@ -4,8 +4,8 @@
 
 ## 功能特色
 
-- **檢查模式** (`convert-check.py`): 唯讀檢查工具，預覽哪些字元可以轉換
-- **主轉換器** (`convert-main.py`): 兩步驟轉換流程，可手動審核
+- **檢查模式** (`convert_check.py`): 唯讀檢查工具，預覽哪些字元可以轉換
+- **主轉換器** (`zh_text_converter.py`): 兩步驟轉換流程，可手動審核
 - **選擇性轉換**: 透過 JSON 設定檔精確選擇要轉換的字元
 - **安全操作**: 轉換前預覽，避免意外變更
 
@@ -18,7 +18,7 @@
 
 1. 進入工具目錄:
 ```bash
-cd text-converter-zh
+cd zh-text-converter
 ```
 
 2. 安裝依賴套件:
@@ -30,15 +30,15 @@ pip install -r requirements.txt
 
 ### 方法一: 快速檢查 (唯讀)
 
-使用 `convert-check.py` 快速預覽檔案中有哪些簡體字及其對應的繁體字:
+使用 `convert_check.py` 快速預覽檔案中有哪些簡體字及其對應的繁體字:
 
 ```bash
-python convert-check.py <檔案路徑>
+python convert_check.py <檔案路徑>
 ```
 
 **範例**:
 ```bash
-python convert-check.py document.txt
+python convert_check.py document.txt
 ```
 
 **輸出**:
@@ -53,12 +53,12 @@ python convert-check.py document.txt
 
 ### 方法二: 選擇性轉換 (兩步驟流程)
 
-使用 `convert-main.py` 進行可控制的轉換，並手動審核:
+使用 `zh_text_converter.py` 進行可控制的轉換，並手動審核:
 
 #### 步驟 1: 產生設定檔
 
 ```bash
-python convert-main.py <檔案路徑>
+python zh_text_converter.py <檔案路徑>
 ```
 
 這會掃描檔案並建立包含所有「簡體→繁體」字元對應的 `conversion_config.json`。
@@ -91,7 +91,7 @@ python convert-main.py <檔案路徑>
 #### 步驟 3: 執行轉換
 
 ```bash
-python convert-main.py <檔案路徑> --convert
+python zh_text_converter.py <檔案路徑> --convert
 ```
 
 腳本會根據你編輯後的設定檔替換原始檔案中的字元。
@@ -100,15 +100,15 @@ python convert-main.py <檔案路徑> --convert
 
 ```bash
 # 1. 檢查可以轉換什麼 (選擇性預覽)
-python convert-check.py article.md
+python convert_check.py article.md
 
 # 2. 產生設定檔
-python convert-main.py article.md
+python zh_text_converter.py article.md
 
 # 3. 編輯 conversion_config.json 移除不想轉換的項目
 
 # 4. 套用轉換
-python convert-main.py article.md --convert
+python zh_text_converter.py article.md --convert
 ```
 
 ## 使用情境

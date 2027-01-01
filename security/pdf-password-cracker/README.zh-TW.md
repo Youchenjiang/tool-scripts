@@ -30,19 +30,19 @@ python --version  # 建議使用 Python 3.8 以上版本
 ### 1. 檢視 PDF 加密參數
 
 ```bash
-python pdf_cracker.py sample.pdf
+python pdf_password_cracker.py sample.pdf
 ```
 
 ### 2. 快速驗證單一密碼
 
 ```bash
-python pdf_cracker.py sample.pdf -p "mypassword"
+python pdf_password_cracker.py sample.pdf -p "mypassword"
 ```
 
 ### 3. 執行字典檔多核心破解
 
 ```bash
-python pdf_cracker.py sample.pdf -w /path/to/wordlist.txt -t 8
+python pdf_password_cracker.py sample.pdf -w /path/to/wordlist.txt -t 8
 ```
 
 ---

@@ -28,7 +28,7 @@ pip install -r requirements.txt
 ### Basic Usage
 
 ```bash
-python download_and_convert.py
+python image_downloader.py
 ```
 
 The program will interactively ask for:

@@ -50,7 +50,7 @@ pip install -r requirements.txt
 ### Step 1: Split & Crop Group Photos
 
 ```bash
-python split_students.py --input-dir <path_to_photos> --output-dir split_students_output
+python photo_splitter.py --input-dir <path_to_photos> --output-dir split_students_output
 ```
 
 #### Optional Arguments:

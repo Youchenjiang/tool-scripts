@@ -17,7 +17,7 @@ Lightweight input automation tool supporting auto-typing, key holding (with comb
 | Tool | Best for |
 |---|---|
 | `tapster_gui.py` | **Interactive GUI use** — A tabbed, persistent, always-on-top dashboard. |
-| `tapster_cli.py` | **Scripted / automated use** — Pure console tool driven by command-line arguments. |
+| `tapster.py` | **Scripted / automated use** — Pure console tool driven by command-line arguments. |
 | **Standalone EXE** | **No-install portability** — Single file `Tapster.exe` (~8MB). |
 
 ---
@@ -67,28 +67,28 @@ python tapster_gui.py
 
 ---
 
-## CLI Tool — `tapster_cli.py`
+## CLI Tool — `tapster.py`
 
 Driven by arguments, perfect for one-shot command-line usage or batch scripting.
 
 ```bash
 # 1. Typer Mode (Default): Types clipboard content
-python tapster_cli.py --mode typer
+python tapster.py --mode typer
 
 # Type inline text
-python tapster_cli.py --mode typer --text "echo 'Hello World'"
+python tapster.py --mode typer --text "echo 'Hello World'"
 
 # Type from a file
-python tapster_cli.py --mode typer --file script.sh
+python tapster.py --mode typer --file script.sh
 
 # 2. Key Holder Mode: Hold 'w' key down for 10 seconds (default)
-python tapster_cli.py --mode hold --key w --duration 10.0
+python tapster.py --mode hold --key w --duration 10.0
 
 # Indefinite hold (Press Esc to release)
-python tapster_cli.py --mode hold --key space --duration 0
+python tapster.py --mode hold --key space --duration 0
 
 # 3. Auto Clicker Mode: Double-click left mouse button every 500ms
-python tapster_cli.py --mode click --button left --interval 0.5 --count 10
+python tapster.py --mode click --button left --interval 0.5 --count 10
 ```
 
 ### CLI Arguments Reference

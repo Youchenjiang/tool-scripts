@@ -91,7 +91,7 @@ $doc.Print()
 
 def main():
     if len(sys.argv) < 2:
-        print("使用方式: python direct_print.py <PDF檔案1> [PDF檔案2 ...]")
+        print("使用方式: python pdf_printer.py <PDF檔案1> [PDF檔案2 ...]")
         return
         
     for p in sys.argv[1:]:

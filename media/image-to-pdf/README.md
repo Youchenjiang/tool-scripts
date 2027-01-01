@@ -28,7 +28,7 @@ pip install Pillow natsort
 1.  執行腳本：
 
     ```bash
-    python img2pdf.py
+    python image_to_pdf.py
     ```
 
 2.  依照提示輸入：

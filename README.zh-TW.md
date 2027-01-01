@@ -70,20 +70,20 @@ tool-scripts/
 ├── LICENSE
 ├── .gitignore
 ├── ai/                         # 人工智慧與 LLM 相關工具
-│   ├── openai-chat-cli/        # OpenAI 對話工具，支援自訂人設
-│   └── A2-Reproduction/        # A2: Agentic Android Analysis 漏洞分析復現
+│   ├── openai-chat/        # OpenAI 對話工具，支援自訂人設
+│   └── a2-reproduction/        # A2: Agentic Android Analysis 漏洞分析復現
 ├── automation/                 # 工作流與 GUI 自動化
 │   ├── code-split/             # 程式碼分割打包工具
 │   ├── git-branch-split/       # 依檔案路徑把混裝分支拆成主題分支
 │   ├── discord-news-bot/       # Discord 定時新聞推送機器人
 │   ├── tapster/                # 輕量化輸入自動化工具 (打字、長按、連點)
-│   ├── sync-github-stars/      # GitHub 收藏清單自動歸類與同步工具
+│   ├── github-stars-sync/      # GitHub 收藏清單自動歸類與同步工具
 │   ├── url-health-checker/     # 網址連線可用性與 HTTP 狀態碼批次檢驗工具
 │   ├── bannerlord-mod-checker/ # 騎馬與砍殺 2 模組漢化語系檢查工具
 │   ├── project-scaffold/       # 工程規範與 CI/CD 一鍵腳手架
 │   ├── slide-deck-auditor/     # 投影片排版與語意自動審查工具 (防死空間/黑邊/倒置用色)
-│   ├── direct-pdf-printer/     # Windows 底層直接送印工具 (防瀏覽器預覽 OOM 卡死)
-│   └── fix-explorer-hang/      # Windows 檔案總管凍結與死鎖一鍵修復工具
+│   ├── pdf-printer/     # Windows 底層直接送印工具 (防瀏覽器預覽 OOM 卡死)
+│   └── explorer-hang-fixer/      # Windows 檔案總管凍結與死鎖一鍵修復工具
 ├── data/                       # 資料驗證與提取
 │   ├── exam-seating-planner/   # 考場座位安排與投影座位表產生工具
 │   ├── grade-auto-recorder/    # 學生成績登記、學號衝突消解與美化 Excel 導出工具
@@ -92,7 +92,7 @@ tool-scripts/
 ├── media/                      # 圖片、PDF 與文件處理
 │   ├── aac-to-mp3/             # AAC/M4A 轉 MP3 高效音訊轉檔工具
 │   ├── hyread-scraper/         # HyRead 電子書文字抓取與轉檔工具
-│   ├── image-downloader-pdf/   # 圖片下載與 PDF 轉換工具
+│   ├── image-downloader/   # 圖片下載與 PDF 轉換工具
 │   ├── image-to-pdf/           # 圖片轉 PDF 工具
 │   ├── mhtml-to-pdf/           # MHTML 轉 PDF 工具 (Google 簡報)
 │   ├── pdf-merger/             # PDF 合併工具
@@ -120,7 +120,7 @@ tool-scripts/
 └── text/                       # 文字轉換與編碼
     ├── md-to-ieee-docx/        # Markdown 轉 IEEE 雙欄論文格式 Word (.docx) 工具
     ├── markdown-toolkit/       # Markdown 綜合處理工具箱（TXT/HTML轉檔、代碼提取、目錄生成）
-    ├── text-converter-zh/      # 中文簡繁轉換工具
+    ├── zh-text-converter/      # 中文簡繁轉換工具
     ├── base64-converter/       # Base64 編解碼工具
     └── hex-to-ascii/           # Hex 轉 ASCII 轉換工具
 ```
@@ -130,21 +130,21 @@ tool-scripts/
 實用腳本工具（依功能分類）：
 
 ### 🤖 AI & LLM 相關
-- **OpenAI Chat CLI** ([ai/openai-chat-cli/](ai/openai-chat-cli/)) - OpenAI 對話 API 的命令列介面，支援自訂對話風格。功能包括諸葛亮人設、多語言支援與對話歷史管理。 → [詳細說明](ai/openai-chat-cli/README.md)
-- **A2: Agentic Android Analysis** ([ai/A2-Reproduction/](ai/A2-Reproduction/)) - Android 漏洞自動化發現與驗證系統，基於多代理人架構的復現專案。 → [詳細說明](ai/A2-Reproduction/README.md)
+- **OpenAI Chat CLI** ([ai/openai-chat/](ai/openai-chat/)) - OpenAI 對話 API 的命令列介面，支援自訂對話風格。功能包括諸葛亮人設、多語言支援與對話歷史管理。 → [詳細說明](ai/openai-chat/README.md)
+- **A2: Agentic Android Analysis** ([ai/a2-reproduction/](ai/a2-reproduction/)) - Android 漏洞自動化發現與驗證系統，基於多代理人架構的復現專案。 → [詳細說明](ai/a2-reproduction/README.md)
 
 ### ⚙️ 自動化工具
 - **程式碼分割打包工具** ([automation/code-split/](automation/code-split/)) - 將大型專案程式碼自動過濾、分割並打包為多個小文本，方便分批提交給 AI 模型進行對話與分析。 → [詳細說明](automation/code-split/README.zh-TW.md)
 - **Git 混裝分支拆分工具** ([automation/git-branch-split/](automation/git-branch-split/)) - 把混了多個主題的分支拆成一個主題一條，驗證內容沒有遺漏，並在公開前掃描歷史中的敏感檔案。 → [詳細說明](automation/git-branch-split/README.zh-TW.md)
 - **Discord 新聞推送機器人** ([automation/discord-news-bot/](automation/discord-news-bot/)) - 定時抓取 The Hacker News 並將未推送過的文章送到指定 Discord 頻道，支援持久化去重、排程設定、Embed 與 slash commands。 → [詳細說明](automation/discord-news-bot/README.md)
 - **Tapster (輸入自動化工具)** ([automation/tapster/](automation/tapster/)) - 輕量化輸入自動化工具，支援自動打字、按鍵長按、滑鼠連點與錄製重播，提供 GUI 與 CLI。 → [詳細說明](automation/tapster/README.zh-TW.md)
-- **GitHub 收藏清單同步工具** ([automation/sync-github-stars/](automation/sync-github-stars/)) - 根據 Markdown 的分類標題，自動將專案收藏並分類至 GitHub 星標收藏清單（Star Lists）中。 → [詳細說明](automation/sync-github-stars/README.zh-TW.md)
+- **GitHub 收藏清單同步工具** ([automation/github-stars-sync/](automation/github-stars-sync/)) - 根據 Markdown 的分類標題，自動將專案收藏並分類至 GitHub 星標收藏清單（Star Lists）中。 → [詳細說明](automation/github-stars-sync/README.zh-TW.md)
 - **網址存活與狀態碼檢測工具** ([automation/url-health-checker/](automation/url-health-checker/)) - 高併發檢測 URL 連線狀態、轉址與 HTTP Code 的 Python & PowerShell 工具。 → [詳細說明](automation/url-health-checker/README.zh-TW.md)
 - **騎馬與砍殺 2 模組漢化語系檢查工具** ([automation/bannerlord-mod-checker/](automation/bannerlord-mod-checker/)) - 自動掃描 Bannerlord Modules 目錄，檢測各 Mod 是否具備中文本地化檔案。 → [詳細說明](automation/bannerlord-mod-checker/README.zh-TW.md)
 - **工程規範一鍵腳手架** ([automation/project-scaffold/](automation/project-scaffold/)) - 一鍵裝配 Agent/Git 規範與三層安全 CI，涵蓋 PR Gate、Merge 後驗證、SBOM、DefectDojo、Dependency-Track、Greenbone、Faraday 與 Wazuh。 → [詳細說明](automation/project-scaffold/README.zh-TW.md) · [安全 CI 架構](automation/project-scaffold/SECURITY-CI.zh-TW.md)
 - **投影片排版與語意自動審查工具** ([automation/slide-deck-auditor/](automation/slide-deck-auditor/)) - 專門檢測投影片與 UI 卡片的死空間（電梯井陷阱）、黑邊無效截圖、資安紅色語意倒置與空泛 AI 宣傳詞的靜態審查 CLI。 → [詳細說明](automation/slide-deck-auditor/README.zh-TW.md)
-- **Windows 底層直接送印工具** ([automation/direct-pdf-printer/](automation/direct-pdf-printer/)) - 繞過 Chrome/Edge 瀏覽器預覽行程記憶體溢位問題，使用 Windows .NET 底層逐頁直接送入印表機列印。 → [詳細說明](automation/direct-pdf-printer/README.zh-TW.md)
-- **Windows 檔案總管凍結修復工具** ([automation/fix-explorer-hang/](automation/fix-explorer-hang/)) - 一鍵修復 Windows 10/11 檔案總管 (`explorer.exe`) 開啟即卡死或白屏問題（重設首頁為本機、清除快速存取快取並安全重啟檔案總管）。 → [詳細說明](automation/fix-explorer-hang/README.zh-TW.md)
+- **Windows 底層直接送印工具** ([automation/pdf-printer/](automation/pdf-printer/)) - 繞過 Chrome/Edge 瀏覽器預覽行程記憶體溢位問題，使用 Windows .NET 底層逐頁直接送入印表機列印。 → [詳細說明](automation/pdf-printer/README.zh-TW.md)
+- **Windows 檔案總管凍結修復工具** ([automation/explorer-hang-fixer/](automation/explorer-hang-fixer/)) - 一鍵修復 Windows 10/11 檔案總管 (`explorer.exe`) 開啟即卡死或白屏問題（重設首頁為本機、清除快速存取快取並安全重啟檔案總管）。 → [詳細說明](automation/explorer-hang-fixer/README.zh-TW.md)
 
 ### 📊 資料驗證與提取
 - **考場座位安排工具** ([data/exam-seating-planner/](data/exam-seating-planner/)) - 照實際教室格局（方格教室或從 PowerPoint 平面圖讀取的不規則教室）安排考試座位，精確控制座位間隔、指定教室與學號相鄰隔開，並產生可直接投影的座位表投影片。 → [詳細說明](data/exam-seating-planner/README.zh-TW.md)
@@ -155,7 +155,7 @@ tool-scripts/
 ### 📁 媒體與文件處理
 - **AAC 轉 MP3 高效音訊轉檔工具** ([media/aac-to-mp3/](media/aac-to-mp3/)) - 高效多執行緒音訊轉檔工具，支援 AAC、M4A、ADTS 批次轉高品質 MP3 並保留完整 ID3 歌曲資訊。 → [詳細說明](media/aac-to-mp3/README.zh-TW.md)
 - **HyRead 電子書文字抓取工具** ([media/hyread-scraper/](media/hyread-scraper/)) - 透過 Chrome DevTools Protocol 穿透 iframe 抓取 HyRead 圖書館電子書文字，並提供 TXT 轉 Markdown 工具。 → [詳細說明](media/hyread-scraper/README.zh-TW.md)
-- **Image Downloader & PDF Converter** ([media/image-downloader-pdf/](media/image-downloader-pdf/)) - 批次下載網路圖片並自動合併為 PDF 文件。支援自動偵測與智能排序功能。 → [詳細說明](media/image-downloader-pdf/README.md)
+- **Image Downloader & PDF Converter** ([media/image-downloader/](media/image-downloader/)) - 批次下載網路圖片並自動合併為 PDF 文件。支援自動偵測與智能排序功能。 → [詳細說明](media/image-downloader/README.md)
 - **MHTML 轉 PDF 轉檔工具** ([media/mhtml-to-pdf/](media/mhtml-to-pdf/)) - 將 Google 簡報匯出的 MHTML 檔案轉換為零留白 16:9 PDF。支援 GUI 選擇器與離線模式。 → [詳細說明](media/mhtml-to-pdf/README.md)
 - **PDF 合併工具** ([media/pdf-merger/](media/pdf-merger/)) - 將多個 PDF 檔案按自定義順序合併為單一文件的簡單工具。 → [詳細說明](media/pdf-merger/README.md)
 - **PDF 轉 Markdown 工具** ([media/pdf-to-markdown/](media/pdf-to-markdown/)) - 將 PDF（特別是學術論文）轉為 Markdown，含表格與剪裁出的圖檔。 → [詳細說明](media/pdf-to-markdown/README.zh-TW.md)
@@ -186,7 +186,7 @@ tool-scripts/
 ### 📝 文字轉換與編碼
 - **MD 轉 IEEE 雙欄論文 Word (MD to IEEE DOCX)** ([text/md-to-ieee-docx/](text/md-to-ieee-docx/)) - 將 Markdown 轉換為 IEEE 雙欄論文排版 `.docx`（標楷體＋Times New Roman 9.5pt、學術三線表、寬表與寬圖自動跨欄）。 → [詳細說明](text/md-to-ieee-docx/README.zh-TW.md)
 - **Markdown 工具箱 (Markdown Toolkit)** ([text/markdown-toolkit/](text/markdown-toolkit/)) - 輕量、零依賴的 Markdown 綜合處理工具箱（TXT/HTML 轉檔、智慧斷句排版、代碼區塊提取、目錄生成）。 → [詳細說明](text/markdown-toolkit/README.zh-TW.md)
-- **文字轉換工具 (簡繁中文)** ([text/text-converter-zh/](text/text-converter-zh/)) - 可選擇性的中文簡繁轉換工具組，提供轉換前審核工作流程與 JSON 設定。 → [詳細說明](text/text-converter-zh/README.md)
+- **文字轉換工具 (簡繁中文)** ([text/zh-text-converter/](text/zh-text-converter/)) - 可選擇性的中文簡繁轉換工具組，提供轉換前審核工作流程與 JSON 設定。 → [詳細說明](text/zh-text-converter/README.md)
 - **Base64 轉換工具** ([text/base64-converter/](text/base64-converter/)) - 支援字串與檔案的 Base64 編解碼工具。 → [詳細說明](text/base64-converter/README.md)
 - **Hex 轉 ASCII 轉換工具** ([text/hex-to-ascii/](text/hex-to-ascii/)) - 將十六進位字串轉換為對應的 ASCII 文本。 → [詳細說明](text/hex-to-ascii/README.md)
 

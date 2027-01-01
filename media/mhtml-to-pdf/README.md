@@ -35,7 +35,7 @@ This script uses **Playwright** to automate a headless Chromium browser, injects
 Simply run the script without any arguments — a file selection dialog will appear:
 
 ```bash
-python mhtml2pdf.py
+python mhtml_to_pdf.py
 ```
 
 ### CLI Mode
@@ -43,7 +43,7 @@ python mhtml2pdf.py
 Provide the path to your `.mhtml` file directly:
 
 ```bash
-python mhtml2pdf.py "path/to/your/presentation.mhtml"
+python mhtml_to_pdf.py "path/to/your/presentation.mhtml"
 ```
 
 ### Options
@@ -55,13 +55,13 @@ python mhtml2pdf.py "path/to/your/presentation.mhtml"
 
 ```bash
 # Export as 16:9 full-bleed (default)
-python mhtml2pdf.py input.mhtml
+python mhtml_to_pdf.py input.mhtml
 
 # Export as A4 landscape for printing
-python mhtml2pdf.py input.mhtml --paper a4
+python mhtml_to_pdf.py input.mhtml --paper a4
 
 # Custom output path
-python mhtml2pdf.py input.mhtml -o output.pdf
+python mhtml_to_pdf.py input.mhtml -o output.pdf
 ```
 
 ## How it Works

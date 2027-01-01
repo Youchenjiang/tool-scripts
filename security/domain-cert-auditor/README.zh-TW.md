@@ -38,19 +38,19 @@
 ### 基本稽核（透過 crt.sh 被動式全面盤點）
 
 ```bash
-python cert_auditor.py -d example.com
+python domain_cert_auditor.py -d example.com
 ```
 
 ### 匯入既有子網域名單稽核
 
 ```bash
-python cert_auditor.py -d target.edu.tw -f subdomains.txt
+python domain_cert_auditor.py -d target.edu.tw -f subdomains.txt
 ```
 
 ### 進階參數設定（執行緒、連線超時與自訂報表名稱）
 
 ```bash
-python cert_auditor.py -d target.gov.tw -f subdomains.txt -w 50 -t 2.5 -o audit_report.md
+python domain_cert_auditor.py -d target.gov.tw -f subdomains.txt -w 50 -t 2.5 -o audit_report.md
 ```
 
 ## CLI 命令列參數說明

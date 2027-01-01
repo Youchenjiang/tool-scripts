@@ -22,7 +22,7 @@
 
 1. 進入工具目錄:
 ```bash
-cd openai-chat-cli
+cd openai-chat
 ```
 
 2. 安裝依賴套件:
@@ -43,11 +43,11 @@ export OPENAI_API_KEY="your-api-key-here"
 
 **方法 2: 命令列參數**
 ```bash
-python openai-chat.py --api-key "your-api-key-here"
+python openai_chat.py --api-key "your-api-key-here"
 ```
 
 **方法 3: 編輯腳本 (正式環境不建議)**
-編輯 `openai-chat.py`,替換 `DEFAULT_API_KEY` 的值。
+編輯 `openai_chat.py`,替換 `DEFAULT_API_KEY` 的值。
 
 ## 使用方式
 
@@ -55,53 +55,53 @@ python openai-chat.py --api-key "your-api-key-here"
 
 使用預設設定啟動:
 ```bash
-python openai-chat.py
+python openai_chat.py
 ```
 
 ### 對話風格
 
 **標準助手:**
 ```bash
-python openai-chat.py --style default
+python openai_chat.py --style default
 ```
 
 **諸葛亮人設:**
 ```bash
-python openai-chat.py --style zhugeliang
+python openai_chat.py --style zhugeliang
 ```
 
 ### 語言選項
 
 **繁體中文 (預設):**
 ```bash
-python openai-chat.py --language zh-TW
+python openai_chat.py --language zh-TW
 ```
 
 **簡體中文:**
 ```bash
-python openai-chat.py --language zh-CN
+python openai_chat.py --language zh-CN
 ```
 
 **英文:**
 ```bash
-python openai-chat.py --language en
+python openai_chat.py --language en
 ```
 
 ### 進階設定
 
 **自訂模型:**
 ```bash
-python openai-chat.py --model gpt-4
+python openai_chat.py --model gpt-4
 ```
 
 **自訂 API 端點:**
 ```bash
-python openai-chat.py --base-url "https://your-api-endpoint.com/v1"
+python openai_chat.py --base-url "https://your-api-endpoint.com/v1"
 ```
 
 **組合選項:**
 ```bash
-python openai-chat.py --style zhugeliang --language zh-TW --model gpt-4o-mini
+python openai_chat.py --style zhugeliang --language zh-TW --model gpt-4o-mini
 ```
 
 ### 互動指令
@@ -115,7 +115,7 @@ python openai-chat.py --style zhugeliang --language zh-TW --model gpt-4o-mini
 
 ### 預設值
 
-編輯 `openai-chat.py` 中的常數來修改預設值:
+編輯 `openai_chat.py` 中的常數來修改預設值:
 
 ```python
 DEFAULT_API_KEY = "your-key"          # 你的 API 金鑰

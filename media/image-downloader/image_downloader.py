@@ -1,7 +1,7 @@
 import requests
 # -*- coding: utf-8 -*-
 """
-# @tool-id: image-downloader-pdf
+# @tool-id: image-downloader
 # @use-py: cli_utils, tui
 """
 

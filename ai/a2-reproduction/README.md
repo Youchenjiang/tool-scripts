@@ -37,7 +37,7 @@
 
 1.  **切換到專案目錄**
     ```bash
-    cd Script-List/A2-Reproduction
+    cd Script-List/a2-reproduction
     ```
 
 2.  **建立/啟用 Conda 環境**

@@ -21,17 +21,17 @@ pip install -r requirements.txt
 ## Usage
 
 ```bash
-python enhance_contrast.py <input_pdf_path> [-o <output_pdf_path>] [--dpi 200] [--gamma 2.2]
+python pdf_contrast_enhancer.py <input_pdf_path> [-o <output_pdf_path>] [--dpi 200] [--gamma 2.2]
 ```
 
 ### Examples
 
 **Basic usage (outputs `<name>_enhanced.pdf`):**
 ```bash
-python enhance_contrast.py form.pdf
+python pdf_contrast_enhancer.py form.pdf
 ```
 
 **Custom output filename with 300 DPI:**
 ```bash
-python enhance_contrast.py contract.pdf -o contract_clean.pdf --dpi 300
+python pdf_contrast_enhancer.py contract.pdf -o contract_clean.pdf --dpi 300
 ```

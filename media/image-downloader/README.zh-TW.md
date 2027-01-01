@@ -28,7 +28,7 @@ pip install -r requirements.txt
 ### 基本使用
 
 ```bash
-python download_and_convert.py
+python image_downloader.py
 ```
 
 程式會互動式地詢問:

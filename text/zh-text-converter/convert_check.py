@@ -1,19 +1,19 @@
 # -*- coding: utf-8 -*-
 """
-輔助檢查腳本 (convert-check.py)
+輔助檢查腳本 (convert_check.py)
 
 功能：
 這是一個唯讀的輔助工具，用於快速檢查指定檔案中包含哪些簡體字及其對應的繁體字。
 這個腳本不會修改任何檔案，只會將檢查結果輸出到終端機。
 
 使用方式：
-執行 `python convert-check.py <檔案路徑>`
+執行 `python convert_check.py <檔案路徑>`
 """
 from opencc import OpenCC
 import sys
 
 if len(sys.argv) < 2:
-    print("用法: python convert-check.py <檔案路徑>")
+    print("用法: python convert_check.py <檔案路徑>")
     sys.exit(1)
 
 file_path = sys.argv[1]

@@ -15,7 +15,7 @@
 
 ### 方式 2：Python 命令列執行
 ```bash
-python direct_print.py "目標文件.pdf"
+python pdf_printer.py "目標文件.pdf"
 ```
 
 ### 方式 3：PowerShell 命令列執行

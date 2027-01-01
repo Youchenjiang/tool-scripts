@@ -22,16 +22,16 @@
 
 ```bash
 # 從檔案讀取清單檢測
-python check_urls.py -f urls.txt
+python url_health_checker.py -f urls.txt
 
 # 直接在終端機輸入多個網址檢測
-python check_urls.py -u https://google.com https://github.com
+python url_health_checker.py -u https://google.com https://github.com
 
 # 指定 20 個線程、10 秒逾時並匯出 CSV 與 JSON 報表
-python check_urls.py -f urls.txt -w 20 -t 10 --csv report.csv --json report.json
+python url_health_checker.py -f urls.txt -w 20 -t 10 --csv report.csv --json report.json
 
 # 忽略 SSL 憑證檢查（適用於自簽憑證或內部測試環境）
-python check_urls.py -f urls.txt --insecure
+python url_health_checker.py -f urls.txt --insecure
 ```
 
 ### PowerShell 版本
