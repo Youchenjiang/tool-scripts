@@ -21,7 +21,7 @@ irm https://github.com/Youchenjiang/tool-scripts/releases/latest/download/remote
 
 ## Privacy Mode
 
-Enable it from the installer menu ("Enable / reset privacy mode"). It adds Sunshine prep-cmds to the `Desktop` (and optional `Desktop (Tablet)`) app and deploys `privacy-ctl.ps1` with `privacy-config.json` into the tools folder. After updating the scripts, run that menu item again to redeploy.
+Enable it from the installer menu ("Enable / reset privacy mode"). It adds Sunshine prep-cmds to the `Desktop` (and optional `Desktop (Tablet)`) app and deploys `Set-DisplayPrivacy.ps1` with `privacy-config.json` into the tools folder. After updating the scripts, run that menu item again to redeploy.
 
 | Event | What happens |
 |---|---|
@@ -45,7 +45,7 @@ Restore order: physical monitors are enabled and verified **before** the VDD is 
 `monitors-normal.cfg` is the saved local arrangement (left/right positions, resolutions, primary). It is saved when privacy mode is enabled and updated automatically only when the set of connected monitors changes. After rearranging the same monitors in Windows settings, save it again with the installer menu item "save current monitor layout" or:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File C:\MyAPP\Tools\Remote\privacy-ctl.ps1 -Action save-layout
+powershell -ExecutionPolicy Bypass -File C:\MyAPP\Tools\Remote\Set-DisplayPrivacy.ps1 -Action save-layout
 ```
 
 By default the VDD is only detached from the desktop after a session (the device stays enabled), so the next connection re-attaches it in about a second. To disable the whole VDD device instead (slower to reconnect, but the VDD disappears from the system), add `"vddOff": "device"` to `privacy-config.json`.

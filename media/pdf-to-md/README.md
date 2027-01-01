@@ -20,16 +20,16 @@ PyMuPDF is held below 2: version 2.3 cuts some figures short and loses some tabl
 
 ```bash
 # Outputs document.md, with figures in assets/document/ next to it
-python pdf_to_markdown.py document.pdf
+python pdf_to_md.py document.pdf
 
 # Choose the output file; figures follow it (assets/<pdf name>/)
-python pdf_to_markdown.py document.pdf -o notes/document.md
+python pdf_to_md.py document.pdf -o notes/document.md
 
 # Choose the figure folder
-python pdf_to_markdown.py document.pdf -o notes/document.md --assets-dir notes/figures
+python pdf_to_md.py document.pdf -o notes/document.md --assets-dir notes/figures
 
 # Omit the YAML front matter
-python pdf_to_markdown.py document.pdf --no-metadata
+python pdf_to_md.py document.pdf --no-metadata
 ```
 
 If an `assets` folder already exists one level above the output folder, figures go there instead.
@@ -41,9 +41,9 @@ Figures are located by their captions (`Figure 1`, `Fig. 1`), so uncaptioned ima
 ## More options
 
 ```bash
-python pdf_to_markdown.py papers/ -r -o notes/   # every PDF in a folder
-python pdf_to_markdown.py lecture.pdf --all-images --inline-images --page-markers
-python pdf_to_markdown.py locked.pdf --password secret --title "My title" --no-tables
+python pdf_to_md.py papers/ -r -o notes/   # every PDF in a folder
+python pdf_to_md.py lecture.pdf --all-images --inline-images --page-markers
+python pdf_to_md.py locked.pdf --password secret --title "My title" --no-tables
 ```
 
 When a `TABLE N` caption has no detected table, it is rebuilt from word positions and marked; check those against the PDF.
@@ -54,7 +54,7 @@ When a `TABLE N` caption has no detected table, it is rebuilt from word position
 
 | File | Purpose |
 | --- | --- |
-| `pdf_to_markdown.py` | Command-line entry point |
+| `pdf_to_md.py` | Command-line entry point |
 | `lightweight_parser.py` | PyMuPDF layout parser |
 | `evaluator.py` | Quality checks for the generated Markdown |
 | `test_figure_regions.py` | Figure-cropping regression tests on synthetic pages: `python test_figure_regions.py` |

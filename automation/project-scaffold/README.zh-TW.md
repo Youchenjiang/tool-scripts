@@ -18,7 +18,7 @@
 #### 🐧 Linux / macOS
 ```bash
 # 使用 Bash 包裝器
-./init-project.sh --archetype backend-python --project-name "MyApi" --target-dir "./MyApi"
+./initialize-project.sh --archetype backend-python --project-name "MyApi" --target-dir "./MyApi"
 
 # 或直接使用 Python 引擎
 python scaffold_engine.py --archetype backend-python --project-name "MyApi" --target-dir "./MyApi"
@@ -27,31 +27,31 @@ python scaffold_engine.py --archetype backend-python --project-name "MyApi" --ta
 #### 🪟 Windows PowerShell
 ```powershell
 # 互動式選單
-.\init-project.ps1
+.\Initialize-Project.ps1
 
 # 命令列直接開案
-.\init-project.ps1 -Archetype backend-python -ProjectName "MyApi" -TargetDir "C:\path\to\MyApi"
+.\Initialize-Project.ps1 -Archetype backend-python -ProjectName "MyApi" -TargetDir "C:\path\to\MyApi"
 ```
 
 ### 2. 常用開案範例
 ```powershell
 # Python 後端 (FastAPI / Django) - 保證 0% Node.js / npm 污染
-.\init-project.ps1 -Archetype backend-python -Features conda-env -TargetDir "C:\path\to\PyApi" -ProjectName "PyApi"
+.\Initialize-Project.ps1 -Archetype backend-python -Features conda-env -TargetDir "C:\path\to\PyApi" -ProjectName "PyApi"
 
 # Node.js 後端 (Express / Nest / TypeScript)
-.\init-project.ps1 -Archetype backend-node -Features strict-linting -TargetDir "C:\path\to\NodeApi" -ProjectName "NodeApi"
+.\Initialize-Project.ps1 -Archetype backend-node -Features strict-linting -TargetDir "C:\path\to\NodeApi" -ProjectName "NodeApi"
 
 # 網頁 / 前端全端 (React / Ionic / Vite) + 啟用代碼規範與鏈式 PR 指引
-.\init-project.ps1 -Archetype web-spa -Features strict-linting,chained-prs -TargetDir "C:\path\to\WebPortal" -ProjectName "WebPortal"
+.\Initialize-Project.ps1 -Archetype web-spa -Features strict-linting,chained-prs -TargetDir "C:\path\to\WebPortal" -ProjectName "WebPortal"
 
 # 桌面端 (Windows / C# / .NET / WinUI) + 啟用 MSIX 打包與架構拓撲守護
-.\init-project.ps1 -Archetype desktop-app -Features msix-packaging,architecture-guard,git-worktree -TargetDir "C:\path\to\NewApp" -ProjectName "NewApp"
+.\Initialize-Project.ps1 -Archetype desktop-app -Features msix-packaging,architecture-guard,git-worktree -TargetDir "C:\path\to\NewApp" -ProjectName "NewApp"
 
 # AI 研究 / 資安實驗室
-.\init-project.ps1 -Archetype sec-research -TargetDir "C:\path\to\Research" -ProjectName "Research"
+.\Initialize-Project.ps1 -Archetype sec-research -TargetDir "C:\path\to\Research" -ProjectName "Research"
 
 # 極簡小工具 / 單檔腳本 (無額外擴充模組、設定免版本管理)
-.\init-project.ps1 -Archetype minimal -NoRelease -NoFeatures -TargetDir "C:\path\to\Tool" -ProjectName "Tool"
+.\Initialize-Project.ps1 -Archetype minimal -NoRelease -NoFeatures -TargetDir "C:\path\to\Tool" -ProjectName "Tool"
 ```
 *(向後相容：亦可繼續使用 `-Preset` 參數傳入舊有名稱如 `backend-api`、`web`、`desktop`、`research`。`backend-api` 將自動探測目標目錄之檔案並轉導為 `backend-python` 或 `backend-node`。)*
 
@@ -66,7 +66,7 @@ Agent 會自動讀取配置並就地生成完整的規範體系與客製化 Scop
 
 ```powershell
 # 一次完成：建立第一個 commit、用 gh 建立 GitHub repo、推送第一個 main
-.\init-project.ps1 -Archetype minimal -ProjectName "Tool" -TargetDir "C:\path\to\Tool" -Publish private
+.\Initialize-Project.ps1 -Archetype minimal -ProjectName "Tool" -TargetDir "C:\path\to\Tool" -Publish private
 ```
 
 - 第一個 commit 訊息固定為 `chore(setup): scaffold project from the <archetype> template`（`setup` 是所有 archetype 的預設 scope），並經 `commit-msg` hook 驗證。
@@ -242,7 +242,7 @@ PR 階段的 Enforcement 不是全部相同：
 
 ### 11. `nuclei-scan.yml` (輕量 CVE 與安全性設定巡檢)
 * **觸發時機**：**每月哈希錯峰排程 (Hash-based Jitter Schedule)** 或手動執行 (`workflow_dispatch`)。
-* **錯峰排程 (Jitter) 機制**：`init-project.ps1` 依據專案名稱哈希自動注入獨立的每月執行日（1..28）、時（1..4 UTC）、分（0..58），徹底杜絕多專案在同日同時段併發衝擊 Runner 額度與目標伺服器 (Self-DDoS)。
+* **錯峰排程 (Jitter) 機制**：`Initialize-Project.ps1` 依據專案名稱哈希自動注入獨立的每月執行日（1..28）、時（1..4 UTC）、分（0..58），徹底杜絕多專案在同日同時段併發衝擊 Runner 額度與目標伺服器 (Self-DDoS)。
 * **極速掃描與額度保護**：鎖定 `critical,high` 與 `cve,misconfig` 標籤，單次掃描約 40 秒，消耗額度極低。
 * **警示整合**：掃描結果自動輸出為 SARIF 格式並上傳至 GitHub Code Scanning Alerts。
 

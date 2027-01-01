@@ -96,7 +96,7 @@ tool-scripts/
 │   ├── image-to-pdf/           # 圖片轉 PDF 工具
 │   ├── mhtml-to-pdf/           # MHTML 轉 PDF 工具 (Google 簡報)
 │   ├── pdf-merger/             # PDF 合併工具
-│   ├── pdf-to-markdown/        # PDF 轉 Markdown（含表格與圖檔）
+│   ├── pdf-to-md/        # PDF 轉 Markdown（含表格與圖檔）
 │   ├── pdf-to-pptx/            # PDF 轉可編輯 PowerPoint 工具 (平面化頁面支援 OCR)
 │   ├── photo-splitter/         # 學生照片自動分割工具
 │   ├── ppt-to-pdf/             # PPT 轉 PDF 工具
@@ -113,13 +113,13 @@ tool-scripts/
 │   ├── link-tracer/            # 可疑連結逐站拆解工具 (本機網頁操作，產出分析報告)
 │   ├── cylab-challenge-exporter/ # CyLab Security Academy 題目匯出與刷題進度產生器
 │   ├── burpsuite-pro-installer/ # Burp Suite Pro 一鍵自動化安裝與 JDK 21 隔離啟動器
-│   ├── ghidra-bootstrapper/    # Ghidra 12.2 + OpenJDK 25 LTS 無黑窗靜音引導器
-│   ├── ida-pro-bootstrapper/   # IDA Pro 9.1 .conda + idapyswitch + idalib 與補丁工具箱
+│   ├── ghidra-installer/    # Ghidra 12.2 + OpenJDK 25 LTS 無黑窗靜音引導器
+│   ├── ida-pro-installer/   # IDA Pro 9.1 .conda + idapyswitch + idalib 與補丁工具箱
 │   ├── windows-endpoint-triage/ # Windows 本機端點快速應急鑑識與威脅獵捕工具
 │   └── sqlmap-installer/       # 原生 Windows 環境 sqlmap 一鍵安裝與系統 PATH 設定工具
 └── text/                       # 文字轉換與編碼
     ├── md-to-ieee-docx/        # Markdown 轉 IEEE 雙欄論文格式 Word (.docx) 工具
-    ├── markdown-toolkit/       # Markdown 綜合處理工具箱（TXT/HTML轉檔、代碼提取、目錄生成）
+    ├── md-toolkit/       # Markdown 綜合處理工具箱（TXT/HTML轉檔、代碼提取、目錄生成）
     ├── zh-text-converter/      # 中文簡繁轉換工具
     ├── base64-converter/       # Base64 編解碼工具
     └── hex-to-ascii/           # Hex 轉 ASCII 轉換工具
@@ -158,7 +158,7 @@ tool-scripts/
 - **Image Downloader & PDF Converter** ([media/image-downloader/](media/image-downloader/)) - 批次下載網路圖片並自動合併為 PDF 文件。支援自動偵測與智能排序功能。 → [詳細說明](media/image-downloader/README.md)
 - **MHTML 轉 PDF 轉檔工具** ([media/mhtml-to-pdf/](media/mhtml-to-pdf/)) - 將 Google 簡報匯出的 MHTML 檔案轉換為零留白 16:9 PDF。支援 GUI 選擇器與離線模式。 → [詳細說明](media/mhtml-to-pdf/README.md)
 - **PDF 合併工具** ([media/pdf-merger/](media/pdf-merger/)) - 將多個 PDF 檔案按自定義順序合併為單一文件的簡單工具。 → [詳細說明](media/pdf-merger/README.md)
-- **PDF 轉 Markdown 工具** ([media/pdf-to-markdown/](media/pdf-to-markdown/)) - 將 PDF（特別是學術論文）轉為 Markdown，含表格與剪裁出的圖檔。 → [詳細說明](media/pdf-to-markdown/README.zh-TW.md)
+- **PDF 轉 Markdown 工具** ([media/pdf-to-md/](media/pdf-to-md/)) - 將 PDF（特別是學術論文）轉為 Markdown，含表格與剪裁出的圖檔。 → [詳細說明](media/pdf-to-md/README.zh-TW.md)
 - **PDF 轉可編輯 PowerPoint 工具** ([media/pdf-to-pptx/](media/pdf-to-pptx/)) - 把 PDF 每頁重建成可編輯投影片：文字框、原生形狀與去背圖片；平面化或掃描的頁面以 OCR 辨識文字，並把背景拆成色塊與圖片圖層。 → [詳細說明](media/pdf-to-pptx/README.zh-TW.md)
 - **圖片轉 PDF 工具** ([media/image-to-pdf/](media/image-to-pdf/)) - 將指定目錄中的所有圖片自動合併為一個 PDF 文件。 → [詳細說明](media/image-to-pdf/README.md)
 - **PPT 轉 PDF 工具** ([media/ppt-to-pdf/](media/ppt-to-pdf/)) - 批次將 PowerPoint 簡報 (.pptx) 轉換為 PDF 格式。 → [詳細說明](media/ppt-to-pdf/README.md)
@@ -177,15 +177,15 @@ tool-scripts/
 - **可疑連結拆解工具 (Link Tracer)** ([security/link-tracer/](security/link-tracer/)) - 在本機網頁貼上可疑連結，逐站追蹤轉址、解開追蹤參數並列出可封鎖的網域，不執行對方頁面的程式。 → [詳細說明](security/link-tracer/README.zh-TW.md)
 - **CyLab 題目匯出與刷題進度產生器** ([security/cylab-challenge-exporter/](security/cylab-challenge-exporter/)) - 導出 CyLab Security Academy (picoCTF) 全站題目並生成進度勾選清單。 → [詳細說明](security/cylab-challenge-exporter/README.zh-TW.md)
 - **Burp Suite Pro 自動化安裝工具箱** ([security/burpsuite-pro-installer/](security/burpsuite-pro-installer/)) - 整合 `aria2c` 加速下載、JDK 21 隔離鎖定、純 GUI 無黑窗 `javaw.exe` 啟動與雙捷徑註冊。 → [詳細說明](security/burpsuite-pro-installer/README.zh-TW.md)
-- **Ghidra 12.2 + JDK 25 無黑窗引導器** ([security/ghidra-bootstrapper/](security/ghidra-bootstrapper/)) - 自動部署 Ghidra 12.2 與 Adoptium OpenJDK 25 LTS、設定 UTF-8 No BOM `launch.properties` 與靜音 VBS 雙捷徑。 → [詳細說明](security/ghidra-bootstrapper/README.zh-TW.md)
-- **IDA Pro 9.1 自動化維護工具箱** ([security/ida-pro-bootstrapper/](security/ida-pro-bootstrapper/)) - 具備登錄檔與全磁碟嗅探、獨立 `.conda` Python 3.11、`idapyswitch`、`idalib` 與授權補丁自動配置。 → [詳細說明](security/ida-pro-bootstrapper/README.zh-TW.md)
+- **Ghidra 12.2 + JDK 25 無黑窗引導器** ([security/ghidra-installer/](security/ghidra-installer/)) - 自動部署 Ghidra 12.2 與 Adoptium OpenJDK 25 LTS、設定 UTF-8 No BOM `launch.properties` 與靜音 VBS 雙捷徑。 → [詳細說明](security/ghidra-installer/README.zh-TW.md)
+- **IDA Pro 9.1 自動化維護工具箱** ([security/ida-pro-installer/](security/ida-pro-installer/)) - 具備登錄檔與全磁碟嗅探、獨立 `.conda` Python 3.11、`idapyswitch`、`idalib` 與授權補丁自動配置。 → [詳細說明](security/ida-pro-installer/README.zh-TW.md)
 - **Windows 本機端點快速應急鑑識工具** ([security/windows-endpoint-triage/](security/windows-endpoint-triage/)) - 專為 DFIR 與威脅獵捕設計之 Windows 原生 PowerShell 應急鑑識工具組，涵蓋即時鑑識、常駐守護自動快照、事後歷史數位跡證倒查與三大類開機自啟項目（註冊表/服務/排程）原生管理，自動產出獨立 HTML 鑑識報告。 → [詳細說明](security/windows-endpoint-triage/README.zh-TW.md)
 - **CTF 工作區一鍵安裝包** - 已移到 [sec-range-kit](https://github.com/Youchenjiang/sec-range-kit/tree/main/rangekit/ctf/installer)。
 - **sqlmap 自動安裝工具 (Windows)** ([security/sqlmap-installer/](security/sqlmap-installer/)) - 原生 Windows 環境一鍵安裝 sqlmap，具備自動 UAC 提權、智慧 Python 3 偵測、Git/ZIP 雙模式下載、wrapper 產生與系統 `PATH` 註冊。 → [詳細說明](security/sqlmap-installer/README.zh-TW.md)
 
 ### 📝 文字轉換與編碼
 - **MD 轉 IEEE 雙欄論文 Word (MD to IEEE DOCX)** ([text/md-to-ieee-docx/](text/md-to-ieee-docx/)) - 將 Markdown 轉換為 IEEE 雙欄論文排版 `.docx`（標楷體＋Times New Roman 9.5pt、學術三線表、寬表與寬圖自動跨欄）。 → [詳細說明](text/md-to-ieee-docx/README.zh-TW.md)
-- **Markdown 工具箱 (Markdown Toolkit)** ([text/markdown-toolkit/](text/markdown-toolkit/)) - 輕量、零依賴的 Markdown 綜合處理工具箱（TXT/HTML 轉檔、智慧斷句排版、代碼區塊提取、目錄生成）。 → [詳細說明](text/markdown-toolkit/README.zh-TW.md)
+- **Markdown 工具箱 (Markdown Toolkit)** ([text/md-toolkit/](text/md-toolkit/)) - 輕量、零依賴的 Markdown 綜合處理工具箱（TXT/HTML 轉檔、智慧斷句排版、代碼區塊提取、目錄生成）。 → [詳細說明](text/md-toolkit/README.zh-TW.md)
 - **文字轉換工具 (簡繁中文)** ([text/zh-text-converter/](text/zh-text-converter/)) - 可選擇性的中文簡繁轉換工具組，提供轉換前審核工作流程與 JSON 設定。 → [詳細說明](text/zh-text-converter/README.md)
 - **Base64 轉換工具** ([text/base64-converter/](text/base64-converter/)) - 支援字串與檔案的 Base64 編解碼工具。 → [詳細說明](text/base64-converter/README.md)
 - **Hex 轉 ASCII 轉換工具** ([text/hex-to-ascii/](text/hex-to-ascii/)) - 將十六進位字串轉換為對應的 ASCII 文本。 → [詳細說明](text/hex-to-ascii/README.md)

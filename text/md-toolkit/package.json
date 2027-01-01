@@ -1,5 +1,5 @@
 {
-  "name": "markdown-toolkit",
+  "name": "md-toolkit",
   "version": "1.0.0",
   "description": "Unified toolkit for Markdown conversions, parsing, code block extraction, and formatting",
   "main": "src/index.js",

@@ -18,28 +18,28 @@ A Node.js utility script to dynamically crawl `thehackernews.com`, follow pagina
  
 | File / Directory | Description |
 |---|---|
-| `hacker_news_scraper.js` | Main scraper script with automatic pagination |
-| `scrape_article.js` | Single article fetching utility |
-| `translate_news.js` | Article content translation utility to Traditional Chinese |
-| `create_digest.js` | Consolidates article directory into a single Markdown digest |
-| `score_news.js` | Four-dimensional weighted scoring (Breadth, Novelty, Exploitability, Severity) & ranking |
+| `hacker-news-scraper.js` | Main scraper script with automatic pagination |
+| `scrape-article.js` | Single article fetching utility |
+| `translate-news.js` | Article content translation utility to Traditional Chinese |
+| `create-digest.js` | Consolidates article directory into a single Markdown digest |
+| `score-news.js` | Four-dimensional weighted scoring (Breadth, Novelty, Exploitability, Severity) & ranking |
 
 ## Usage
 
 ### 1. Scrape Recent Articles
 ```bash
-node hacker_news_scraper.js
+node hacker-news-scraper.js
 ```
 The downloaded Markdown files will be saved in `news_output/` named as `YYYY-MM-DD - Sanitized_Title.md`.
 
 ### 2. Generate Consolidated Digest
 ```bash
-node create_digest.js news_output/ digest.md
+node create-digest.js news_output/ digest.md
 ```
 
 ### 3. Calculate Scores & Ranking
 ```bash
-node score_news.js
+node score-news.js
 ```
 
 ## License

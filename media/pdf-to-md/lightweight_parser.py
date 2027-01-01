@@ -883,7 +883,7 @@ ROW_MAX_LEADING = 16  # 列距超過此值代表表格結束
 
 
 def _rows_near_caption(page, cap: Any, below: bool) -> List[List[str]]:
-    """依字的位置把標題旁的文字切成列與欄（沿用原 markdown-toolkit 的間距判斷法，只用在標題附近）"""
+    """依字的位置把標題旁的文字切成列與欄（沿用原 md-toolkit 的間距判斷法，只用在標題附近）"""
     zone = _figure_zone(cap, page.rect.width)
     words = [w for w in page.get_text("words")
              if w[0] >= zone[0] - FIG_ZONE_TOLERANCE and w[2] <= zone[1] + FIG_ZONE_TOLERANCE

@@ -102,7 +102,7 @@ tool-scripts/
 │   ├── image-to-pdf/           # Simple image to PDF converter
 │   ├── mhtml-to-pdf/           # MHTML to PDF converter (Google Slides)
 │   ├── pdf-merger/             # PDF file merging utility
-│   ├── pdf-to-markdown/        # PDF to Markdown with tables and figures
+│   ├── pdf-to-md/        # PDF to Markdown with tables and figures
 │   ├── pdf-to-pptx/            # PDF to editable PowerPoint converter (OCR for flattened pages)
 │   ├── photo-splitter/         # Student photo extraction/splitting tool
 │   ├── ppt-to-pdf/             # PowerPoint to PDF converter
@@ -119,13 +119,13 @@ tool-scripts/
 │   ├── link-tracer/            # Suspicious link tracer with a local page and readable report
 │   ├── cylab-challenge-exporter/ # CyLab Security Academy challenge exporter & checklist generator
 │   ├── burpsuite-pro-installer/ # Burp Suite Pro automated installer & JDK 21 pinned launcher
-│   ├── ghidra-bootstrapper/    # Ghidra 12.2 + OpenJDK 25 LTS zero-console bootstrapper
-│   ├── ida-pro-bootstrapper/   # IDA Pro 9.1 .conda + idapyswitch + idalib & patch bootstrapper
+│   ├── ghidra-installer/    # Ghidra 12.2 + OpenJDK 25 LTS zero-console bootstrapper
+│   ├── ida-pro-installer/   # IDA Pro 9.1 .conda + idapyswitch + idalib & patch bootstrapper
 │   ├── windows-endpoint-triage/ # Windows native endpoint emergency forensic triage & threat hunting tool
 │   └── sqlmap-installer/       # Automated native Windows sqlmap installer & PATH configurator
 └── text/                       # Text transformation & encoding
     ├── md-to-ieee-docx/        # Markdown to IEEE two-column academic Word (.docx) builder
-    ├── markdown-toolkit/       # Markdown conversion, formatting, code extraction & TOC toolkit
+    ├── md-toolkit/       # Markdown conversion, formatting, code extraction & TOC toolkit
     ├── zh-text-converter/      # Chinese Simplified ↔ Traditional converter
     ├── base64-converter/       # Base64 encoding/decoding utility
     └── hex-to-ascii/           # Hexadecimal to ASCII converter
@@ -164,7 +164,7 @@ Practical script tools categorized by function:
 - **Image Downloader & PDF Converter** ([media/image-downloader/](media/image-downloader/)) - Batch download web images and automatically merge them into a PDF document. Supports smart sorting. → [Details](media/image-downloader/README.md)
 - **MHTML to PDF Converter** ([media/mhtml-to-pdf/](media/mhtml-to-pdf/)) - Convert Google Slides MHTML exports into zero-whitespace 16:9 PDFs. Features GUI file picker and offline mode. → [Details](media/mhtml-to-pdf/README.md)
 - **PDF Merger** ([media/pdf-merger/](media/pdf-merger/)) - Simple utility to merge multiple PDF files into a single document with customizable order. → [Details](media/pdf-merger/README.md)
-- **PDF to Markdown Converter** ([media/pdf-to-markdown/](media/pdf-to-markdown/)) - Convert PDFs, especially academic papers, into Markdown with tables and cropped figures. → [Details](media/pdf-to-markdown/README.md)
+- **PDF to Markdown Converter** ([media/pdf-to-md/](media/pdf-to-md/)) - Convert PDFs, especially academic papers, into Markdown with tables and cropped figures. → [Details](media/pdf-to-md/README.md)
 - **PDF to Editable PPTX** ([media/pdf-to-pptx/](media/pdf-to-pptx/)) - Rebuild PDF pages as editable PowerPoint slides: text boxes, native shapes and clipped pictures; flattened or scanned pages go through OCR and are split into shape and picture layers. → [Details](media/pdf-to-pptx/README.md)
 - **Image to PDF** ([media/image-to-pdf/](media/image-to-pdf/)) - Convert a directory of images into a single PDF document. → [Details](media/image-to-pdf/README.md)
 - **PPT to PDF** ([media/ppt-to-pdf/](media/ppt-to-pdf/)) - Batch convert PowerPoint presentations (.pptx) to PDF format. → [Details](media/ppt-to-pdf/README.md)
@@ -183,15 +183,15 @@ Practical script tools categorized by function:
 - **Link Tracer** ([security/link-tracer/](security/link-tracer/)) - Paste a suspicious link into a local page and get a report of every redirect, decoded tracking values and domains to block, without running any page code. → [Details](security/link-tracer/README.md)
 - **CyLab Challenge Exporter** ([security/cylab-challenge-exporter/](security/cylab-challenge-exporter/)) - Export all challenges from CyLab Security Academy (picoCTF) and generate progress checklists. → [Details](security/cylab-challenge-exporter/README.md)
 - **Burp Suite Pro Installer** ([security/burpsuite-pro-installer/](security/burpsuite-pro-installer/)) - Automated Burp Suite Pro setup with aria2c acceleration, JDK 21 isolation, zero-console `javaw.exe` launcher, and dual shortcuts. → [Details](security/burpsuite-pro-installer/README.md)
-- **Ghidra 12.2 Bootstrapper** ([security/ghidra-bootstrapper/](security/ghidra-bootstrapper/)) - Automated Ghidra 12.2 + Adoptium OpenJDK 25 LTS installer with UTF-8 No BOM `launch.properties`, zero-console VBS wrapper, and dual shortcuts. → [Details](security/ghidra-bootstrapper/README.md)
-- **IDA Pro 9.1 Bootstrapper** ([security/ida-pro-bootstrapper/](security/ida-pro-bootstrapper/)) - Automated IDA Pro 9.1 setup with registry/multi-drive discovery, isolated `.conda` Python 3.11, `idapyswitch`, `idalib`, and dual shortcuts. → [Details](security/ida-pro-bootstrapper/README.md)
+- **Ghidra 12.2 Bootstrapper** ([security/ghidra-installer/](security/ghidra-installer/)) - Automated Ghidra 12.2 + Adoptium OpenJDK 25 LTS installer with UTF-8 No BOM `launch.properties`, zero-console VBS wrapper, and dual shortcuts. → [Details](security/ghidra-installer/README.md)
+- **IDA Pro 9.1 Bootstrapper** ([security/ida-pro-installer/](security/ida-pro-installer/)) - Automated IDA Pro 9.1 setup with registry/multi-drive discovery, isolated `.conda` Python 3.11, `idapyswitch`, `idalib`, and dual shortcuts. → [Details](security/ida-pro-installer/README.md)
 - **Windows Endpoint Forensic Triage** ([security/windows-endpoint-triage/](security/windows-endpoint-triage/)) - Native Windows PowerShell incident response triage suite covering live triage, automated watcher daemon with incident snapshots, retrospective historical forensics, and native 3-pillar autostart item management. → [Details](security/windows-endpoint-triage/README.md)
 - **CTF Workspace Installer** - moved to [sec-range-kit](https://github.com/Youchenjiang/sec-range-kit/tree/main/rangekit/ctf/installer).
 - **sqlmap Installer (Windows)** ([security/sqlmap-installer/](security/sqlmap-installer/)) - Automated native Windows installer for sqlmap with UAC elevation, smart Python 3 detection, Git/ZIP fallback, wrapper generation, and system `PATH` registration. → [Details](security/sqlmap-installer/README.md)
 
 ### 📝 Text & Encoding
 - **MD to IEEE DOCX** ([text/md-to-ieee-docx/](text/md-to-ieee-docx/)) - Convert Markdown documents into IEEE two-column academic paper Word (`.docx`) files with `DFKai-SB` + `Times New Roman` typography and three-line tables. → [Details](text/md-to-ieee-docx/README.md)
-- **Markdown Toolkit** ([text/markdown-toolkit/](text/markdown-toolkit/)) - Lightweight utility toolkit for Markdown conversions (TXT/HTML to MD), quote-safe paragraph formatting, code block extraction, and TOC generation. → [Details](text/markdown-toolkit/README.md)
+- **Markdown Toolkit** ([text/md-toolkit/](text/md-toolkit/)) - Lightweight utility toolkit for Markdown conversions (TXT/HTML to MD), quote-safe paragraph formatting, code block extraction, and TOC generation. → [Details](text/md-toolkit/README.md)
 - **Text Converter (Simplified ↔ Traditional Chinese)** ([text/zh-text-converter/](text/zh-text-converter/)) - Selective Chinese text conversion toolkit with review-before-convert workflow. → [Details](text/zh-text-converter/README.md)
 - **Base64 Converter** ([text/base64-converter/](text/base64-converter/)) - Utility for encoding and decoding strings or files to/from Base64 format. → [Details](text/base64-converter/README.md)
 - **Hex to ASCII** ([text/hex-to-ascii/](text/hex-to-ascii/)) - Convert hexadecimal strings to their ASCII text equivalents. → [Details](text/hex-to-ascii/README.md)

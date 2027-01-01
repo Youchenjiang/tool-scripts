@@ -2,7 +2,7 @@
 # @tool-id: remote-desktop
 # @version: 1.1.0
 # @use: Downloader, PathScanner, Shortcut, Tui
-# @embed: privacy-ctl.ps1
+# @embed: Set-DisplayPrivacy.ps1
 # Remote Desktop Bootstrapper (Tailscale + Sunshine + Moonlight + VDD + MultiMonitorTool)
 # ==============================================================================
 [CmdletBinding()]
@@ -1284,7 +1284,7 @@ function Unregister-MonitorRestoreHotkey {
     if (Test-Path $scPath) { Remove-Item $scPath -Force -ErrorAction SilentlyContinue }
 }
 
-# privacy-ctl.ps1 starts its watchdog through this on-demand task so the watchdog
+# Set-DisplayPrivacy.ps1 starts its watchdog through this on-demand task so the watchdog
 # runs outside Sunshine's process tree and survives Sunshine stopping or crashing.
 function Register-PrivacyWatchdogTask {
     param([string]$CtlPath, [string]$ConfigPath)
@@ -1522,7 +1522,7 @@ function Set-SunshinePrivacyMode {
         $privacyOnBat  = Join-Path $global:ToolsDir "privacy-on.bat"
         $privacyOffBat = Join-Path $global:ToolsDir "privacy-off.bat"
         $privacyRestoreBat = Join-Path $global:ToolsDir "privacy-restore.bat"
-        $privacyCtlDst = Join-Path $global:ToolsDir "privacy-ctl.ps1"
+        $privacyCtlDst = Join-Path $global:ToolsDir "Set-DisplayPrivacy.ps1"
         $privacyCfgDst = Join-Path $global:ToolsDir "privacy-config.json"
         $ahkScript     = Join-Path $global:ToolsDir "right-click-helper.ahk"
         $sunshineLog   = Join-Path (Split-Path -Parent $st.AppsJsonPath) "sunshine.log"
@@ -1542,17 +1542,17 @@ function Set-SunshinePrivacyMode {
         $vddPnp = Get-PnpDevice -Class Display -PresentOnly -ErrorAction SilentlyContinue | Where-Object { ($_.FriendlyName -match "MttVDD|Virtual Display Driver") -and ($_.FriendlyName -notmatch "GameViewer") } | Select-Object -First 1
         $vddPnpId = if ($vddPnp) { $vddPnp.InstanceId } else { "" }
 
-        # Running from the repo (install.ps1 as a file with privacy-ctl.ps1 beside it) copies
+        # Running from the repo (install.ps1 as a file with Set-DisplayPrivacy.ps1 beside it) copies
         # that sidecar. Only a single-file release (irm | iex, polyglot .bat, or a lone .ps1)
-        # defines Write-EmbeddedFile: the bundler (@embed) adds it with privacy-ctl.ps1 as
+        # defines Write-EmbeddedFile: the bundler (@embed) adds it with Set-DisplayPrivacy.ps1 as
         # plain text, so this repo file carries no embedded content at all.
-        $privacyCtlSrc = if ($PSScriptRoot) { Join-Path $PSScriptRoot "privacy-ctl.ps1" } else { "" }
+        $privacyCtlSrc = if ($PSScriptRoot) { Join-Path $PSScriptRoot "Set-DisplayPrivacy.ps1" } else { "" }
         if ($privacyCtlSrc -and (Test-Path $privacyCtlSrc)) {
             Copy-Item $privacyCtlSrc $privacyCtlDst -Force
         } elseif (Get-Command Write-EmbeddedFile -ErrorAction SilentlyContinue) {
-            Write-EmbeddedFile -Name 'privacy-ctl.ps1' -Path $privacyCtlDst
+            Write-EmbeddedFile -Name 'Set-DisplayPrivacy.ps1' -Path $privacyCtlDst
         } else {
-            Write-TuiErr "找不到 privacy-ctl.ps1：腳本旁沒有該檔，此版本也未內嵌。"
+            Write-TuiErr "找不到 Set-DisplayPrivacy.ps1：腳本旁沒有該檔，此版本也未內嵌。"
             return
         }
 
@@ -1922,7 +1922,7 @@ function Invoke-DisplayAndPrivacyMenu {
         @{ Key = "5"; Label = "立即還原實體螢幕 (強制停用虛擬螢幕)"; Color = "Green"; Action = {
             $offBat = Join-Path $global:ToolsDir "privacy-restore.bat"
             if (-not (Test-Path $offBat)) { $offBat = Join-Path $global:ToolsDir "privacy-off.bat" }
-            $ctlPs1 = Join-Path $global:ToolsDir "privacy-ctl.ps1"
+            $ctlPs1 = Join-Path $global:ToolsDir "Set-DisplayPrivacy.ps1"
             if (Test-Path $ctlPs1) {
                 # Run the restore action directly: privacy-restore.bat is the hotkey and
                 # logon entry, which defers to a running watchdog; this menu item always restores.
@@ -1958,10 +1958,10 @@ function Invoke-DisplayAndPrivacyMenu {
             Write-TuiInfo "已送出實體螢幕還原指令！"
         } }
         @{ Key = "6"; Label = "儲存目前螢幕排列 (作為還原依據)"; Color = "Cyan"; Action = {
-            $ctl = Join-Path $global:ToolsDir "privacy-ctl.ps1"
+            $ctl = Join-Path $global:ToolsDir "Set-DisplayPrivacy.ps1"
             $ctlCfg = Join-Path $global:ToolsDir "privacy-config.json"
             if (-not (Test-Path $ctl) -or -not (Test-Path $ctlCfg)) {
-                Write-TuiErr "尚未啟用防窺模式，找不到 privacy-ctl.ps1 或 privacy-config.json。"
+                Write-TuiErr "尚未啟用防窺模式，找不到 Set-DisplayPrivacy.ps1 或 privacy-config.json。"
                 return
             }
             if (-not (Grant-DirWriteAccess @($global:ToolsDir))) { return }

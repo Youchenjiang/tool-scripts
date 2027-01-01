@@ -1,9 +1,9 @@
 @echo off
 setlocal EnableDelayedExpansion
 
-:: install_sqlmap.bat
+:: install.bat
 :: Automatically installs sqlmap and adds it to the system PATH
-:: Usage: install_sqlmap.bat [install_directory]
+:: Usage: install.bat [install_directory]
 :: Run as Administrator
 
 set "DEFAULT_DIR=C:\Tools\sqlmap"

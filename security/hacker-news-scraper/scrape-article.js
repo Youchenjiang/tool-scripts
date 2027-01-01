@@ -286,7 +286,7 @@ function cleanHtmlToMarkdown(html) {
 async function main() {
   let url = process.argv[2];
   if (!url) {
-    console.error('Usage: node scrape_article.js <URL>');
+    console.error('Usage: node scrape-article.js <URL>');
     process.exit(1);
   }
   if (url.startsWith('http://')) {

@@ -2,7 +2,7 @@
  * HyRead 電子書文字抓取工具
  * 
  * 使用方式：
- *   node hyread_scraper.js [options]
+ *   node hyread-scraper.js [options]
  * 
  * 前置條件：
  *   1. Chrome 以 --remote-debugging-port=9222 啟動

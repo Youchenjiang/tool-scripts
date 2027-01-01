@@ -7,7 +7,7 @@
 ## 📂 檔案結構
 
 請確保以下檔案置於同一個資料夾下：
-* `run_report.js`：核心自動化統計腳本。
+* `run-report.js`：核心自動化統計腳本。
 * `index.html`：`eeclass` 下載時自動產生的學生成績索引網頁。
 * `[學生學號 (姓名)]/`：各學生的作業繳交子資料夾（包含 `content.html` 與上傳的實體附件）。
 * `README.md`：本說明文件。
@@ -23,7 +23,7 @@
 2. **開啟終端機**：在 `hw_68801` 資料夾路徑下開啟命令提示字元 (CMD) 或 PowerShell。
 3. **執行統計指令**：
    ```bash
-   node run_report.js
+   node run-report.js
    ```
 4. **取得報表**：執行完成後（約 3 ~ 5 秒），同目錄下會更新 **`submission_report.csv`** 統計表。
 

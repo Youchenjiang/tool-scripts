@@ -14,5 +14,5 @@ A Node.js tool designed to accelerate the statistics and review of student homew
 
 ## Usage
 1. Place the extracted eeclass folders in the same directory.
-2. Run `node run_report.js`.
+2. Run `node run-report.js`.
 3. A `submission_report.csv` will be generated automatically.

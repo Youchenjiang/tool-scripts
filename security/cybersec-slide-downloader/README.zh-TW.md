@@ -23,7 +23,7 @@
 1. 在此目錄下開啟終端機。
 2. 執行下載腳本：
    ```bash
-   node download_slides.js
+   node download-slides.js
    ```
    此腳本將自動下載新簡報，接著呼叫 Python 分類器將新簡報歸檔並更新目錄索引。
 3. (可選) 手動執行分類與重新索引：

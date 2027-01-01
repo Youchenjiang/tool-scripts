@@ -1,5 +1,5 @@
 # 圖表定位的回歸測試：以 PyMuPDF 產生合成頁面，重現 2026-11 修正的各種剪裁錯誤。
-# 用法：python media/pdf-to-markdown/test_figure_regions.py
+# 用法：python media/pdf-to-md/test_figure_regions.py
 import os
 import sys
 import unittest

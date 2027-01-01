@@ -10,10 +10,10 @@
 
 ```powershell
 # 使用預設 Steam 遊戲路徑執行
-.\check_mods.ps1
+.\Test-BannerlordMods.ps1
 
 # 指定自訂遊戲模組路徑
-.\check_mods.ps1 -BasePath "E:\Games\Mount & Blade II Bannerlord\Modules"
+.\Test-BannerlordMods.ps1 -BasePath "E:\Games\Mount & Blade II Bannerlord\Modules"
 ```
 
 ---

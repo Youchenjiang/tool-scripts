@@ -21,7 +21,7 @@ irm https://github.com/Youchenjiang/tool-scripts/releases/latest/download/remote
 
 ## 防窺模式
 
-在安裝選單執行「啟用 / 重設防窺模式」。它會在 Sunshine 的 `Desktop`（以及選用的 `Desktop (Tablet)`）卡片加上 prep-cmd，並把 `privacy-ctl.ps1` 與 `privacy-config.json` 部署到工具資料夾。腳本更新後，要再執行一次這個選單項目才會重新部署。
+在安裝選單執行「啟用 / 重設防窺模式」。它會在 Sunshine 的 `Desktop`（以及選用的 `Desktop (Tablet)`）卡片加上 prep-cmd，並把 `Set-DisplayPrivacy.ps1` 與 `privacy-config.json` 部署到工具資料夾。腳本更新後，要再執行一次這個選單項目才會重新部署。
 
 | 事件 | 行為 |
 |---|---|
@@ -45,7 +45,7 @@ irm https://github.com/Youchenjiang/tool-scripts/releases/latest/download/remote
 `monitors-normal.cfg` 是存下來的本機排列（左右位置、解析度、主螢幕）。啟用防窺模式時會存一次，之後只有接著的螢幕組合改變時才會自動更新。如果只是在 Windows 設定裡調整同一組螢幕的位置，請用安裝選單的「儲存目前螢幕排列」或下面的指令重新儲存：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File C:\MyAPP\Tools\Remote\privacy-ctl.ps1 -Action save-layout
+powershell -ExecutionPolicy Bypass -File C:\MyAPP\Tools\Remote\Set-DisplayPrivacy.ps1 -Action save-layout
 ```
 
 預設在連線結束後只把 VDD 從桌面卸下（裝置保持啟用），下次連入約一秒就能接回。若想改回停用整個 VDD 裝置（重連較慢，但 VDD 會從系統中消失），在 `privacy-config.json` 加上 `"vddOff": "device"`。

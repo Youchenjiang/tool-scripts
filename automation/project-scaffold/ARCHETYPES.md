@@ -1,6 +1,6 @@
 # 範本（Archetype）現況與修正計劃
 
-`init-project.ps1` 開專案時要選一個範本。這份文件說明六個範本目前是什麼、有什麼問題，
+`Initialize-Project.ps1` 開專案時要選一個範本。這份文件說明六個範本目前是什麼、有什麼問題，
 以及接下來按什麼順序修。
 
 ## 一、現況：六個範本實際產出什麼
@@ -70,7 +70,7 @@
 
 **第 0 階段：止血（先讓規則一致，不動架構）**
 
-1. `lint_commits.py` 的分類字改成 placeholder，由 `init-project.ps1` 依範本注入，與 `policy.yml`
+1. `lint_commits.py` 的分類字改成 placeholder，由 `Initialize-Project.ps1` 依範本注入，與 `policy.yml`
    用同一份來源。
 2. 從注入清單與 `lint_commits.py` 預設值中移除舊專案名稱（`tapster`、`fluent`、`launcher`、
    `tray`、`macro`、`ctfd`、`labs`、`challenge`、`plugin`、`deepsource`、`links`、`memory`、
@@ -135,7 +135,7 @@
 ## 五、進度追蹤
 
 - [x] **第 0 階段：止血（已完成）**
-  - [x] `lint_commits.py` 分類字改為 placeholder，由 `init-project.ps1` 依範本動態注入，與 `policy.yml` 完全同源。
+  - [x] `lint_commits.py` 分類字改為 placeholder，由 `Initialize-Project.ps1` 依範本動態注入，與 `policy.yml` 完全同源。
   - [x] 徹底清理 `lint_commits.py` 與各範本殘留的舊專案名稱（`tapster`, `fluent`, `ctfd` 等）。
   - [x] `pr_verification.py` 移除寫死的 `Build Clickra.*` 等專屬 checks，改為通用門禁並支援 `PR_REQUIRED_CHECKS` 環境變數。
   - [x] 實作 `-Flow` 參數與互動式工作流程選擇（開 PR vs 免開 PR 直推）。
@@ -146,7 +146,7 @@
   - [x] 針對全部 6 種 Archetype 自動執行測試，斷言 `tools/project.json` 內容與 `presets.json` 100% 精準吻合。
 - [x] **第 2 階段：產品 CI（已完成）**
   - [x] 新增 `ci.yml` 範本，統一固定 required check 名稱為 `Continuous Integration`。
-  - [x] `init-project.ps1` 依範本之 `build` 欄位動態注入對應之建置/測試步驟（`npm` / `dotnet` / `python` / baseline）。
+  - [x] `Initialize-Project.ps1` 依範本之 `build` 欄位動態注入對應之建置/測試步驟（`npm` / `dotnet` / `python` / baseline）。
   - [x] 設計防禦機制，剛初始化或無程式碼之專案保證綠燈通過，不因無測試而紅燈。
   - [x] 針對 6 大 Archetype 全數通過 YAML 解析與指令映射驗證。
 - [x] **第 3 階段：push 前檢查補齊（已完成）**
@@ -165,4 +165,4 @@
 
 - 不新增範本，也不為單一範本寫專屬工具分支。
 - 不改 Clickra 本身。
-- 不改已經產生出去的專案；它們要重跑 `init-project.ps1 -Force` 才會拿到新設定。
+- 不改已經產生出去的專案；它們要重跑 `Initialize-Project.ps1 -Force` 才會拿到新設定。

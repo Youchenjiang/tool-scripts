@@ -5,7 +5,7 @@ A reusable framework for patching and hooking Android APKs using Frida Gadget.
 ## Directory Structure
 *   **`apks/`**: **Input Folder**. Drop your target APKs here.
 *   **`build/`**: **Output Folder**. Patched APKs will appear here.
-*   **`tools/`**: Dependencies (apktool, etc.). `apktool.jar` (about 24 MB) is not stored in the repository: `patch-apk.ps1` downloads the pinned 2.10.0 build from the official Apktool releases on first run and checks its SHA-256. Run `tools\get-apktool.ps1` to fetch it ahead of time.
+*   **`tools/`**: Dependencies (apktool, etc.). `apktool.jar` (about 24 MB) is not stored in the repository: `Edit-Apk.ps1` downloads the pinned 2.10.0 build from the official Apktool releases on first run and checks its SHA-256. Run `tools\Get-Apktool.ps1` to fetch it ahead of time.
 *   **`docs/`**: Documentation (`walkthrough.md`).
 *   **`scripts/`**: Helper scripts.
 
@@ -14,7 +14,7 @@ A reusable framework for patching and hooking Android APKs using Frida Gadget.
 1.  **Prepare**: Drop your target APK into the `apks/` folder.
 2.  **Patch**: Run the patch script:
     ```powershell
-    .\patch-apk.ps1
+    .\Edit-Apk.ps1
     ```
     *   It will automatically find the APK in `apks/` and save the patched version to `build/`.
 3.  **Install**:

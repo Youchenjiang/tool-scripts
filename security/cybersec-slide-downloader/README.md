@@ -23,7 +23,7 @@ A Node.js and Python toolset to dynamically scrape, batch-download, and automati
 1. Open a terminal in this directory.
 2. Run the downloader:
    ```bash
-   node download_slides.js
+   node download-slides.js
    ```
    This will download any new slides, automatically run the Python classifier, and update the index.
 3. (Optional) Rerun the classifier manually at any time:

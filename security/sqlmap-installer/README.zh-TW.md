@@ -15,10 +15,10 @@
 
 ```bat
 :: 互動式安裝（預設路徑 C:\Tools\sqlmap，可直接按 Enter）
-install_sqlmap.bat
+install.bat
 
 :: 指定安裝目錄
-install_sqlmap.bat D:\Tools\sqlmap
+install.bat D:\Tools\sqlmap
 ```
 
 安裝完成後，重開一個終端機即可執行：

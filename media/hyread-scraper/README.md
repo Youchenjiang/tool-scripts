@@ -40,31 +40,31 @@ google-chrome --remote-debugging-port=9222
 ### 3. Run the scraper
 
 ```bash
-node hyread_scraper.js --port=9222 --output=./output
+node hyread-scraper.js --port=9222 --output=./output
 ```
 
 ### 4. Use debug tools
 
 ```bash
 # Test connection
-node hyread_debug.js connect
+node hyread-debug.js connect
 
 # List all frames
-node hyread_debug.js frames
+node hyread-debug.js frames
 
 # List TOC buttons
-node hyread_debug.js toc
+node hyread-debug.js toc
 
 # Extract specific chapter
-node hyread_debug.js extract "Chapter 1"
+node hyread-debug.js extract "Chapter 1"
 ```
 
 ## File Description
 
 | File | Description |
 |------|-------------|
-| `hyread_scraper.js` | Main scraping script |
-| `hyread_debug.js` | Debug utility script |
+| `hyread-scraper.js` | Main scraping script |
+| `hyread-debug.js` | Debug utility script |
 | `txt-to-md.js` | TXT to Markdown converter |
 
 ## Output Format

@@ -1,7 +1,7 @@
 # ==============================================================================
 # 🚀 Continuous Integration (CI) Pipeline
 #
-# Automatically tailored to the project archetype by init-project.ps1 based on
+# Automatically tailored to the project archetype by Initialize-Project.ps1 based on
 # build commands (lint / test / build) in presets.json and tools/project.json.
 # ==============================================================================
 

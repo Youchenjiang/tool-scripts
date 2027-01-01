@@ -23,12 +23,12 @@ if (-not $OutputDir) {
 $ToolAliases = @{
     "burp"   = "security\burpsuite-pro-installer\install.ps1"
     "burpsuite-pro-installer" = "security\burpsuite-pro-installer\install.ps1"
-    "ida"    = "security\ida-pro-bootstrapper\install.ps1"
-    "ida-pro-bootstrapper" = "security\ida-pro-bootstrapper\install.ps1"
-    "ghidra" = "security\ghidra-bootstrapper\install.ps1"
-    "ghidra-bootstrapper" = "security\ghidra-bootstrapper\install.ps1"
-    "remote" = "automation\remote-desktop-bootstrapper\install.ps1"
-    "remote-desktop" = "automation\remote-desktop-bootstrapper\install.ps1"
+    "ida"    = "security\ida-pro-installer\install.ps1"
+    "ida-pro-installer" = "security\ida-pro-installer\install.ps1"
+    "ghidra" = "security\ghidra-installer\install.ps1"
+    "ghidra-installer" = "security\ghidra-installer\install.ps1"
+    "remote" = "automation\remote-desktop-installer\install.ps1"
+    "remote-desktop" = "automation\remote-desktop-installer\install.ps1"
 }
 
 function Get-PsModuleDependencies {

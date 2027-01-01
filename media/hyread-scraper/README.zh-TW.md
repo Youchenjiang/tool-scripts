@@ -40,31 +40,31 @@ google-chrome --remote-debugging-port=9222
 ### 3. 執行抓取腳本
 
 ```bash
-node hyread_scraper.js --port=9222 --output=./output
+node hyread-scraper.js --port=9222 --output=./output
 ```
 
 ### 4. 使用除錯工具
 
 ```bash
 # 測試連線
-node hyread_debug.js connect
+node hyread-debug.js connect
 
 # 列出所有 frames
-node hyread_debug.js frames
+node hyread-debug.js frames
 
 # 列出 TOC 按鈕
-node hyread_debug.js toc
+node hyread-debug.js toc
 
 # 提取指定章節
-node hyread_debug.js extract "第一章"
+node hyread-debug.js extract "第一章"
 ```
 
 ## 檔案說明
 
 | 檔案 | 說明 |
 |------|------|
-| `hyread_scraper.js` | 主要抓取腳本 |
-| `hyread_debug.js` | 除錯工具腳本 |
+| `hyread-scraper.js` | 主要抓取腳本 |
+| `hyread-debug.js` | 除錯工具腳本 |
 | `txt-to-md.js` | TXT 轉 Markdown 工具 |
 
 ## 輸出格式

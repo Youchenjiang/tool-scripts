@@ -3,7 +3,7 @@ const path = require('path');
 
 // ============================================================
 // 新聞彙整器：把一個新聞輸出目錄（英文或 [zh-TW]）整理成單一總表 Markdown
-// 用法: node create_digest.js <輸入目錄> [輸出檔案] [AI摘要JSON]
+// 用法: node create-digest.js <輸入目錄> [輸出檔案] [AI摘要JSON]
 //   AI摘要JSON: 可選，[{url, summary}] 格式；提供時以 AI 摘要取代導言摘要
 // ============================================================
 
@@ -96,7 +96,7 @@ async function main() {
     console.log(`[Digest] Loaded ${aiSummaries.size} AI summaries.`);
   }
   if (!inputDir || !fs.existsSync(inputDir)) {
-    console.error('Usage: node create_digest.js <input-directory> [output-file]');
+    console.error('Usage: node create-digest.js <input-directory> [output-file]');
     console.error('Input directory does not exist.');
     process.exit(1);
   }

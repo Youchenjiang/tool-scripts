@@ -2,7 +2,7 @@
 """
 CyLab Security Academy / picoCTF Challenge Processor & Checklist Generator
 
-This script processes exported JSON data from export_challenges.js,
+This script processes exported JSON data from export-challenges.js,
 generates detailed statistics, and builds a Markdown checklist for tracking progress.
 
 Usage:
@@ -116,7 +116,7 @@ def process_and_generate_markdown(challenges: List[Dict[str, Any]], output_path:
 
 def main():
     parser = argparse.ArgumentParser(description="Process CyLab Security Academy exported challenges JSON.")
-    parser.add_argument("-i", "--input", help="Path to input JSON file exported by export_challenges.js")
+    parser.add_argument("-i", "--input", help="Path to input JSON file exported by export-challenges.js")
     parser.add_argument("-o", "--output", default="challenges_checklist.md", help="Output Markdown checklist path (default: challenges_checklist.md)")
     parser.add_argument("-c", "--cookie", help="Optional Session cookie string to attempt direct online fetching")
 
@@ -139,7 +139,7 @@ def main():
                 challenges = json.load(f)
         else:
             print("❌ Error: Please specify an input JSON file using --input <file.json> or provide --cookie.")
-            print("   (Run export_challenges.js in your browser console first to generate the JSON file).")
+            print("   (Run export-challenges.js in your browser console first to generate the JSON file).")
             sys.exit(1)
 
     if not challenges:

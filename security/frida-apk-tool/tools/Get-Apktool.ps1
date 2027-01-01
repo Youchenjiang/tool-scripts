@@ -5,7 +5,7 @@
 .DESCRIPTION
     apktool.jar (about 24 MB) is not stored in the repository. This script fetches
     the pinned release from the official Apktool GitHub releases and checks its
-    SHA-256 before putting it in place. patch-apk.ps1 runs it on first use.
+    SHA-256 before putting it in place. Edit-Apk.ps1 runs it on first use.
 
 .PARAMETER Force
     Replace an existing apktool.jar with the pinned build.

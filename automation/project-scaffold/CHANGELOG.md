@@ -97,7 +97,7 @@
 * **`pre-push` 放行 Bootstrap 推送** (`templates/git/hooks/pre-push`)：
   1. 只在推送目標為 `main`/`master`、遠端該分支不存在，且 `git ls-remote --heads` 顯示遠端**完全沒有分支**時放行；查詢失敗一律視為非空並攔截。
   2. 略過 PR 說明檢查（尚無 PR），但 `lint_commits.py --range <pushed oid>` 檢查所有 commit，專案測試照跑。
-* **`scaffold_engine.py --publish private|public`**（`init-project.ps1 -Publish`）：以固定訊息 `chore(setup): scaffold project from the <archetype> template` 建立第一個 commit、以 `gh repo create` 建立 repo（`origin` 已存在則略過），再以 `refs/heads/main:refs/heads/main` 推送。
+* **`scaffold_engine.py --publish private|public`**（`Initialize-Project.ps1 -Publish`）：以固定訊息 `chore(setup): scaffold project from the <archetype> template` 建立第一個 commit、以 `gh repo create` 建立 repo（`origin` 已存在則略過），再以 `refs/heads/main:refs/heads/main` 推送。
 * **腳手架結束印出下一步**：手動 commit／建 repo／第一次推送的指令，`pr` 流程另建議開啟 GitHub Ruleset 保護 `main`。
 * **測試**：`tests/test_pre_push_hook.py`（空遠端放行、壞 commit 仍被 lint 攔下、遠端已有其他分支或已有 `main` 時攔截）與 `tests/test_publish.py`（所有 archetype 的訊息合規、端到端 publish 推到本機 bare repo）。
 
@@ -114,7 +114,7 @@
   - 為所有新專案預載標準 ADR 目錄：`docs/adr/README.md`、`template.md` 與種子決策 `0001-record-architecture-decisions.md`。
   - ADR 範本強制規定必須具備「負面約束紅線」、「2~3 種備選方案優缺點評估」與「最終 Trade-off 妥協代價」。
   - 與 `deliberation-gate.md` 聯動，要求 Agent 在確認架構方向後主動將方案優缺點分析沉澱至 `docs/adr/`。
-  - `init-project.ps1` 自動裝配 ADR 結構，並於重複執行時安全保留既有決策檔案。
+  - `Initialize-Project.ps1` 自動裝配 ADR 結構，並於重複執行時安全保留既有決策檔案。
 * **全專案 Archetype 預設裝配**：
   - 更新 `presets.json`，將 `deliberation-gate.md` 與 ADR 體系普及至全部 6 種專案雛型（`web-spa`, `backend-api`, `desktop-app`, `sec-research`, `minimal`, `script-tool`）。
 
@@ -145,7 +145,7 @@
   - 新增 `nuclei-scan.yml`，針對 CVE 與危險設定進行高精準弱點掃描（耗時約 40 秒）。
   - 自動輸出 SARIF 格式無縫對接 GitHub Code Scanning 警示。
 * **Hash-Based Jitter 錯峰排程機制** (`166e5d2`)：
-  - 於 `init-project.ps1` 實作依專案名稱字串哈希 (`GetHashCode()`) 演算法。
+  - 於 `Initialize-Project.ps1` 實作依專案名稱字串哈希 (`GetHashCode()`) 演算法。
   - 自動為不同專案生成隨機但確定性的排程（每月第 1~28 天、UTC 1~4 點、0~58 分；每週 1~7 天不同時段），杜絕多專案併發衝撞。
 
 ---
@@ -156,7 +156,7 @@
 * **雙層架構全面重構** (`b12836e`, `46a70fa`)：
   - 抽象出基礎專案雛型：`web-spa`, `backend-api`, `desktop-app`, `sec-research`, `minimal`。
   - 抽象出可選擴充模組：`strict-linting`, `chained-prs`, `sec-enterprise`。
-  - `init-project.ps1` 支援互動式選單、參數指定與動態白名單 Scope 注入 (`8efc0e3`)。
+  - `Initialize-Project.ps1` 支援互動式選單、參數指定與動態白名單 Scope 注入 (`8efc0e3`)。
 * **工程規範與防搭便車稽核器 (`lint_commits.py`)** (`b48f633`, `0dbf263`)：
   - 檢驗 Conventional Commits、字元上限 $\le 72$、禁句點、禁模糊字詞。
   - 採用 `git diff-tree` 實作 **Anti-Free-Riding**：嚴格禁止在單一 Commit 內混雜治理文件（`MEMORY.md`, `.agent/*`）與核心代碼。
@@ -187,7 +187,7 @@
 > **核心痛點**：新專案啟動時需重複配置 Git Hooks、Agent 規範、CI 政策與權限邊界。
 
 * **初始化引擎**：
-  - 推出 PowerShell 自動化部署腳本 `init-project.ps1`。
+  - 推出 PowerShell 自動化部署腳本 `Initialize-Project.ps1`。
   - 支援 Windows / Linux CRLF 相容處理。
 * **Agent 三階網關與記憶協議**：
   - 建立 `core.md`（只讀、本地編輯、分支變更、PR 合併四階授權隔離）。

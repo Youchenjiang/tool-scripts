@@ -22,7 +22,7 @@
 ## 環境需求
 
 * [Node.js](https://nodejs.org/) v16.0.0 以上版本。
-* PDF 轉 Markdown 請用 [media/pdf-to-markdown](../../media/pdf-to-markdown/README.zh-TW.md)。
+* PDF 轉 Markdown 請用 [media/pdf-to-md](../../media/pdf-to-md/README.zh-TW.md)。
 
 ---
 

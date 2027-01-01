@@ -325,7 +325,7 @@ async function run() {
     fs.writeFileSync(csvPath, csvContent, "utf-8");
     console.log(`\n統計完成！`);
     console.log(`CSV 報告已生成於: ${csvPath}`);
-    console.log(`全體 42 名學生統計結果已寫入。請在 6/20 取得最終繳交檔案後直接執行: node run_report.js`);
+    console.log(`全體 42 名學生統計結果已寫入。請在 6/20 取得最終繳交檔案後直接執行: node run-report.js`);
 }
 
 run();

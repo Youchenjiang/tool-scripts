@@ -2,7 +2,7 @@
  * HyRead 除錯工具
  * 
  * 用法：
- *   node hyread_debug.js <command> [options]
+ *   node hyread-debug.js <command> [options]
  * 
  * Commands：
  *   connect     - 測試 Chrome 連線
@@ -238,7 +238,7 @@ const commands = {
 if (commands[command]) {
   commands[command]().catch(e => console.error('錯誤:', e.message));
 } else {
-  console.log('用法：node hyread_debug.js <command> [options]');
+  console.log('用法：node hyread-debug.js <command> [options]');
   console.log('\nCommands:');
   console.log('  connect     - 測試 Chrome 連線');
   console.log('  pages       - 列出所有頁面');

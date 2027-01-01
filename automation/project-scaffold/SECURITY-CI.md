@@ -62,7 +62,7 @@ To prevent private repositories from exhausting the 2,000 ~ 3,000 monthly free r
 
 Hardcoded cron schedules (e.g. `0 0 1 * *`) cause **Self-DDoS**, target server saturation, and GitHub Actions concurrency bottlenecks across multiple repositories.
 
-`init-project.ps1` hashes the project name during initialization to generate a unique, non-overlapping cron schedule:
+`Initialize-Project.ps1` hashes the project name during initialization to generate a unique, non-overlapping cron schedule:
 * **Monthly Audits (Nuclei)**: Distributed between **Days 1 to 28**, during off-peak **UTC 01:00 ~ 04:00**, with randomized minutes (0..58).
 * **Weekly Audits (CodeQL)**: Distributed across **Days of the week (Sun..Sat)** during off-peak hours.
 

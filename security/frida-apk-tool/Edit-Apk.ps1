@@ -39,7 +39,7 @@ $env:PATH += ";$(Join-Path $SdkPath "platform-tools")"
 # apktool.jar is not stored in the repository; fetch the pinned build on first use.
 $ApktoolJar = Join-Path $ToolsDir "apktool.jar"
 if (-not (Test-Path $ApktoolJar)) {
-    & (Join-Path $ToolsDir "get-apktool.ps1")
+    & (Join-Path $ToolsDir "Get-Apktool.ps1")
     if (-not (Test-Path $ApktoolJar)) {
         Write-Error "apktool.jar is missing and could not be downloaded."
         exit 1

@@ -15,10 +15,10 @@ Automated native Windows installer for [sqlmap](https://github.com/sqlmapproject
 
 ```bat
 :: Interactive (prompts for install directory; defaults to C:\Tools\sqlmap)
-install_sqlmap.bat
+install.bat
 
 :: Specify custom install directory
-install_sqlmap.bat D:\Tools\sqlmap
+install.bat D:\Tools\sqlmap
 ```
 
 After installation, open a new terminal and run:

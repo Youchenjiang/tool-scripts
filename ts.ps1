@@ -42,10 +42,10 @@ foreach ($mod in @("Downloader", "JavaEnv", "CondaEnv", "Shortcut", "Tui")) {
 $Categories = @("ai", "automation", "data", "media", "security", "text")
 $ToolAliases = @{
     "burp"           = "security\burpsuite-pro-installer"
-    "ida"            = "security\ida-pro-bootstrapper"
-    "ghidra"         = "security\ghidra-bootstrapper"
-    "remote"         = "automation\remote-desktop-bootstrapper"
-    "remote-desktop" = "automation\remote-desktop-bootstrapper"
+    "ida"            = "security\ida-pro-installer"
+    "ghidra"         = "security\ghidra-installer"
+    "remote"         = "automation\remote-desktop-installer"
+    "remote-desktop" = "automation\remote-desktop-installer"
 }
 
 function Resolve-ToolDirectory {

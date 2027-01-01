@@ -10,10 +10,10 @@ A PowerShell utility for Mount & Blade II: Bannerlord players and modders to ins
 
 ```powershell
 # Run with default Steam directory
-.\check_mods.ps1
+.\Test-BannerlordMods.ps1
 
 # Specify custom game modules directory
-.\check_mods.ps1 -BasePath "E:\Games\Mount & Blade II Bannerlord\Modules"
+.\Test-BannerlordMods.ps1 -BasePath "E:\Games\Mount & Blade II Bannerlord\Modules"
 ```
 
 ---
