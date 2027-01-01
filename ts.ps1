@@ -6,7 +6,7 @@
 # Commands:
 #   ts [menu]                    - Interactive master console
 #   ts doctor | check            - Full environment & tool health check
-#   ts list | ls                 - List all tools across 6 categories
+#   ts list | ls                 - List all tools in every category
 #   ts install | run <tool>      - Run any PS1/Python/Node tool with auto sandbox
 #   ts pack <tool|--all> [-Out]  - Bundle into single-file .ps1 + polyglot .bat
 # ==============================================================================
@@ -39,13 +39,13 @@ foreach ($mod in @("Downloader", "JavaEnv", "CondaEnv", "Shortcut", "Tui")) {
 }
 #endregion CommonLibLoader
 
-$Categories = @("ai", "automation", "data", "media", "security", "text")
+$Categories = @("documents", "web", "teaching", "setup", "security", "dev", "automation")   # automation: unfinished tools only
 $ToolAliases = @{
-    "burp"           = "security\burpsuite-pro-installer"
-    "ida"            = "security\ida-pro-installer"
-    "ghidra"         = "security\ghidra-installer"
-    "remote"         = "automation\remote-desktop-installer"
-    "remote-desktop" = "automation\remote-desktop-installer"
+    "burp"           = "setup\burpsuite-pro-installer"
+    "ida"            = "setup\ida-pro-installer"
+    "ghidra"         = "setup\ghidra-installer"
+    "remote"         = "setup\remote-desktop-installer"
+    "remote-desktop" = "setup\remote-desktop-installer"
 }
 
 function Resolve-ToolDirectory {
@@ -205,7 +205,7 @@ function Invoke-TsDoctor {
 }
 
 function Invoke-TsList {
-    Write-TuiBanner -Title "tool-scripts 全倉庫工具清單 (6 大領域)"
+    Write-TuiBanner -Title "tool-scripts 全倉庫工具清單 (依用途分類)"
     foreach ($cat in $Categories) {
         $catDir = Join-Path $RepoRoot $cat
         if (-not (Test-Path $catDir)) { continue }
@@ -273,14 +273,14 @@ switch ($Command.ToLower()) {
             @{ Key = "4"; Label = "啟動 Ghidra 12.2 工具箱"; Color = "White"; Action = { Invoke-ToolRunner -ToolName "ghidra" | Out-Null }; NoPause = $true },
             @{ Key = "5"; Label = "啟動 遠端桌面工具箱 (Tailscale + Sunshine + Moonlight)"; Color = "Green"; Action = { Invoke-ToolRunner -ToolName "remote" | Out-Null }; NoPause = $true },
             @{ Key = "6"; Label = "一鍵熔合打包全部單檔至 dist\ (ts pack --all)"; Color = "Yellow"; Action = { & (Join-Path $RepoRoot "common\engine\bundle.ps1") -All -OutputDir (Join-Path $RepoRoot "dist") } },
-            @{ Key = "7"; Label = "列出全倉庫 6 大領域所有工具 (ts list)"; Color = "Gray"; Action = { Invoke-TsList } }
+            @{ Key = "7"; Label = "列出全倉庫 依用途分類所有工具 (ts list)"; Color = "Gray"; Action = { Invoke-TsList } }
         )
     }
     default {
         Write-TuiBanner -Title "tool-scripts Master CLI (ts)"
         Write-Host "  ts                     開啟互動式總控台選單" -ForegroundColor Cyan
         Write-Host "  ts doctor              全機環境健檢 (JDK 21/25, Conda, aria2c, 捷徑)" -ForegroundColor Cyan
-        Write-Host "  ts list                列出全倉庫 6 大領域所有工具 (PS1 / Python / Node.js)" -ForegroundColor White
+        Write-Host "  ts list                列出全倉庫 依用途分類所有工具 (PS1 / Python / Node.js)" -ForegroundColor White
         Write-Host "  ts run <tool> [args]   啟動任何 PS1/Python/Node 工具 (自動建置 .conda/npm)" -ForegroundColor Green
         Write-Host "  ts pack <tool|--all>   熔合打包為單一 .ps1 + 雙棲 .bat (免 zip)" -ForegroundColor Yellow
         Write-Host ""

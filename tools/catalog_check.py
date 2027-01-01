@@ -7,11 +7,15 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CATEGORIES = ("ai", "automation", "data", "media", "security", "text")
+CATEGORIES = ("documents", "web", "teaching", "setup", "security", "dev", "automation")
 ENTRY_NAMES = ("main.py", "app.py", "run.py")
 # Unfinished work that predates the rules; remove a line once the tool is tidied
 EXEMPT = {"automation/ta-course-recorder", "automation/ncu-accounting-portal"}
 # Same format under different spellings, so pdf2md, pdf-to-md and pdf-to-markdown all collide
+# Spellings that were unified; the value is what to write instead
+BANNED_WORDS = {"markdown": "md", "bootstrapper": "installer"}
+JS_NAME = re.compile(r"[a-z0-9]+([-.][a-z0-9]+)*\.m?js")
+PS_NAME = re.compile(r"[A-Z][A-Za-z]+-[A-Z][A-Za-z0-9]*\.ps1")
 FORMATS = {"md": "markdown", "pptx": "ppt", "htm": "html", "jpg": "image", "jpeg": "image", "png": "image", "img": "image"}
 FORMAT = r"(pdf|md|markdown|txt|html?|mhtml|docx|pptx?|img|image|jpe?g|png|epub|csv|json)"
 CONVERSION = re.compile(rf"(?<![a-z0-9]){FORMAT}(?:2|[-_]to[-_]){FORMAT}(?![a-z0-9])", re.IGNORECASE)
@@ -57,6 +61,24 @@ def tool_dirs():
                 yield f"{category}/{name}", name, os.path.join(base, name)
 
 
+def naming_problems(rel, path):
+    """Script and folder naming beyond the conversion rules."""
+    found = []
+    names = [os.path.basename(path)]
+    for root, dirs, files in os.walk(path):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS | {"templates"}]
+        names += files
+        for name in files:
+            if name.endswith((".js", ".mjs")) and not JS_NAME.fullmatch(name):
+                found.append(f"{rel}: '{name}' must be lower-case words joined by '-'")
+            if name.endswith(".ps1") and name != "install.ps1" and not PS_NAME.fullmatch(name):
+                found.append(f"{rel}: '{name}' must be named Verb-Noun")
+    for word, instead in BANNED_WORDS.items():
+        found += [f"{rel}: '{n}' must say '{instead}', not '{word}'" for n in names
+                  if word in n.lower() and not n.lower().endswith(".md")]
+    return found
+
+
 def check():
     problems, names, conversions = [], {}, {}
     for rel, name, path in tool_dirs():
@@ -67,6 +89,7 @@ def check():
         if name in names:
             problems.append(f"{rel}: same tool name as {names[name]}")
         names[name] = rel
+        problems += naming_problems(rel, path)
         labels = labels_in(name, path)
         for label in sorted(set(labels)):
             if any(NUMERAL.search(m.group(0)) for m in CONVERSION.finditer(label)):

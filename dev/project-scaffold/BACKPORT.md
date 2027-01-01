@@ -143,9 +143,9 @@ Template tests assume a scaffolded layout (`tools/` and `tests/` siblings), so t
 run against a throwaway copy:
 
 ```bash
-T=automation/project-scaffold/.verify-tmp
+T=dev/project-scaffold/.verify-tmp
 rm -rf "$T" && mkdir -p "$T"
-for d in tools tests git github; do cp -r automation/project-scaffold/templates/$d "$T/$d"; done
+for d in tools tests git github; do cp -r dev/project-scaffold/templates/$d "$T/$d"; done
 (cd "$T" && python -m unittest discover -s tests -v)
 rm -rf "$T"
 ```

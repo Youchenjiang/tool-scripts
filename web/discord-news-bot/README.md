@@ -1,6 +1,6 @@
 # Discord 自動新聞推送 Bot
 
-定時抓取 The Hacker News，由 AI 依 Discord 頻道中設定的規則篩選，再將符合條件的資安新聞用 Discord Embed 推送到指定頻道。Bot 也會定期從官方結構化來源尋找新的資安競賽、社群與研討會活動；非 CTF 活動在發現後公告，CTF 則整理成每週週報。專案沿用 `Script-List/security/hacker-news-scraper` 的 Blogger JSON Feed 抓取方式，以及 `loss-found-app-bot` 的 `discord.js` Bot／slash command 架構。
+定時抓取 The Hacker News，由 AI 依 Discord 頻道中設定的規則篩選，再將符合條件的資安新聞用 Discord Embed 推送到指定頻道。Bot 也會定期從官方結構化來源尋找新的資安競賽、社群與研討會活動；非 CTF 活動在發現後公告，CTF 則整理成每週週報。專案沿用 `Script-List/web/hacker-news-scraper` 的 Blogger JSON Feed 抓取方式，以及 `loss-found-app-bot` 的 `discord.js` Bot／slash command 架構。
 
 互動式規則設定的使用流程、欄位與判斷契約請見 [Discord AI 新聞規則設定規格](./docs/ai-rule-setup-spec.md)。
 
@@ -117,7 +117,7 @@ PUBLISH_INITIAL_ARTICLES=false
 
 `PUBLISH_INITIAL_ARTICLES=false` 只會在空白狀態庫的第一次檢查生效：Bot 會將現有文章標記為已看過但不推送，後續新文章仍會正常發送，可避免搬遷時重複推送。
 
-在 Northflank 可建立 PostgreSQL addon，透過 Secret Group 將 addon 的內部連線 URI alias 為 `DATABASE_URL`。Bot Service 不需要公開 port；Build Context 設為 `/automation/discord-news-bot`，啟動指令使用 `npm start`。
+在 Northflank 可建立 PostgreSQL addon，透過 Secret Group 將 addon 的內部連線 URI alias 為 `DATABASE_URL`。Bot Service 不需要公開 port；Build Context 設為 `/web/discord-news-bot`，啟動指令使用 `npm start`。
 
 ## 運作方式
 

@@ -57,7 +57,7 @@ python scaffold_engine.py --archetype backend-python --project-name "MyApi" --ta
 
 ### 3. 直接對 Agent 下指令
 在新專案開啟對話時，直接告訴 Agent：
-> *「請使用 `Script-List/automation/project-scaffold` 的 `web-spa` archetype（啟用 `strict-linting` 與 `chained-prs`）初始化這個專案」*
+> *「請使用 `Script-List/dev/project-scaffold` 的 `web-spa` archetype（啟用 `strict-linting` 與 `chained-prs`）初始化這個專案」*
 
 Agent 會自動讀取配置並就地生成完整的規範體系與客製化 Scopes。
 

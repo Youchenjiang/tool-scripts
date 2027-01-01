@@ -1,5 +1,5 @@
 ﻿#!/usr/bin/env python3
-"""automation/project-scaffold/tests/test_scaffold_e2e.py
+"""dev/project-scaffold/tests/test_scaffold_e2e.py
 
 End-to-end integration tests for Youchen project scaffolding engine.
 Validates zero cross-ecosystem contamination, archetype coverage, Jitter determinism, and test passing.

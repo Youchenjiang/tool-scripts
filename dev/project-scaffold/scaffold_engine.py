@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""automation/project-scaffold/scaffold_engine.py
+"""dev/project-scaffold/scaffold_engine.py
 
 Core cross-platform scaffolding engine for Youchen projects.
 Standard library only (0 external dependencies). Enforces strict ecosystem isolation.

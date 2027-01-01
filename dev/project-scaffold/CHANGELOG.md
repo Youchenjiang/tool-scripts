@@ -1,6 +1,6 @@
 # 📜 Project Scaffold 演進與變更歷史 (Changelog & Architecture Evolution)
 
-本文件完整記錄 `automation/project-scaffold` 從建立至今的架構演進脈絡。專案腳手架遵循「漸進式增強（Progressive Enhancement）」與「防禦性工程（Defensive Engineering）」原則，經歷了從最初的一鍵模板生成，逐步進化為支援雙層架構、企業安全管線、CI 錯峰保護、現代化環境治理，乃至認知層級的「寬進嚴出思考協議（Deliberation Gate）」。
+本文件完整記錄 `dev/project-scaffold` 從建立至今的架構演進脈絡。專案腳手架遵循「漸進式增強（Progressive Enhancement）」與「防禦性工程（Defensive Engineering）」原則，經歷了從最初的一鍵模板生成，逐步進化為支援雙層架構、企業安全管線、CI 錯峰保護、現代化環境治理，乃至認知層級的「寬進嚴出思考協議（Deliberation Gate）」。
 
 ---
 

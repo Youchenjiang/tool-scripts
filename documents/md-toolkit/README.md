@@ -21,7 +21,7 @@ A lightweight, dependency-free utility toolkit for Markdown conversions, parsing
 
 ## Installation & Setup
 
-Node.js (16+) with zero npm dependencies. For PDF to Markdown, use [media/pdf-to-md](../../media/pdf-to-md/README.md).
+Node.js (16+) with zero npm dependencies. For PDF to Markdown, use [documents/pdf-to-md](../../documents/pdf-to-md/README.md).
 
 ---
 

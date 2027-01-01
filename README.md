@@ -75,128 +75,128 @@ tool-scripts/
 │   └── lib/{ps,py,js}/         # Shared PowerShell, Python & Node.js helpers
 ├── LICENSE
 ├── .gitignore
-├── ai/                         # Artificial Intelligence & LLM tools
-│   ├── openai-chat/        # OpenAI Chat CLI with custom personas
-│   └── a2-reproduction/        # Agentic Android Analysis reproduction
-├── automation/                 # Workflow & GUI automation
-│   ├── code-split/             # Codebase text splitting utility
-│   ├── git-branch-split/       # Split a mixed git branch into topic branches by file path
-│   ├── discord-news-bot/       # Scheduled Discord news notification bot
-│   ├── tapster/                # Lightweight input automation utility (typer, key hold, clicker)
-│   ├── github-stars-sync/      # GitHub Star Lists Sync Utility
-│   ├── url-health-checker/     # Concurrent URL availability and HTTP status checker
-│   ├── bannerlord-mod-checker/ # Mount & Blade II Bannerlord localization checker
-│   ├── project-scaffold/       # Project scaffolding and engineering standard initializer
-│   ├── slide-deck-auditor/     # Presentation layout & semantic linter (dead space, letterbox, color semantics)
-│   ├── pdf-printer/     # Low-level Windows CLI direct print tool (bypasses browser OOM)
-│   └── explorer-hang-fixer/      # Windows File Explorer freeze/deadlock one-click recovery tool
-├── data/                       # Data verification & extraction
-│   ├── exam-seating-planner/   # Exam seat arrangement & projection seating chart generator
-│   ├── grade-auto-recorder/    # Student grading, suffix conflict resolver & Excel exporter
-│   ├── homework-submission-analyzer/ # Homework submission analysis utility
-│   └── image-text-verifier/    # Questionnaire image to CSV verification tool
-├── media/                      # Media & Document converters
-│   ├── aac-to-mp3/             # AAC/M4A to MP3 batch audio converter
-│   ├── hyread-scraper/         # HyRead eBook text scraper & converter
-│   ├── image-downloader/   # Web image downloader and PDF merger
-│   ├── image-to-pdf/           # Simple image to PDF converter
-│   ├── mhtml-to-pdf/           # MHTML to PDF converter (Google Slides)
-│   ├── pdf-merger/             # PDF file merging utility
-│   ├── pdf-to-md/        # PDF to Markdown with tables and figures
-│   ├── pdf-to-pptx/            # PDF to editable PowerPoint converter (OCR for flattened pages)
-│   ├── photo-splitter/         # Student photo extraction/splitting tool
-│   ├── ppt-to-pdf/             # PowerPoint to PDF converter
-│   └── pdf-contrast-enhancer/  # Scanned PDF handwriting contrast & signature darkener
-├── security/                   # Security & Analysis tools
-│   ├── android-intent-dast-suite/ # Android Intent Redirection DAST scanner & testbed suite
-│   ├── password-security-checker/ # HIBP breach and strength checker
-│   ├── pdf-password-cracker/   # High-performance PDF password recovery & crypto tool
-│   ├── frida-apk-tool/         # Android APK patching with Frida hooks
-│   ├── cybersec-slide-downloader/ # CYBERSEC 2026 slide downloader
-│   ├── hacker-news-scraper/    # The Hacker News 3-week article scraper & digest builder
-│   ├── local-https-cert-helper/ # Local HTTPS self-signed certificate helper
-│   ├── domain-cert-auditor/    # Automated domain asset and SSL/TLS certificate security auditor
-│   ├── link-tracer/            # Suspicious link tracer with a local page and readable report
-│   ├── cylab-challenge-exporter/ # CyLab Security Academy challenge exporter & checklist generator
-│   ├── burpsuite-pro-installer/ # Burp Suite Pro automated installer & JDK 21 pinned launcher
-│   ├── ghidra-installer/    # Ghidra 12.2 + OpenJDK 25 LTS zero-console bootstrapper
-│   ├── ida-pro-installer/   # IDA Pro 9.1 .conda + idapyswitch + idalib & patch bootstrapper
-│   ├── windows-endpoint-triage/ # Windows native endpoint emergency forensic triage & threat hunting tool
-│   └── sqlmap-installer/       # Automated native Windows sqlmap installer & PATH configurator
-└── text/                       # Text transformation & encoding
-    ├── md-to-ieee-docx/        # Markdown to IEEE two-column academic Word (.docx) builder
-    ├── md-toolkit/       # Markdown conversion, formatting, code extraction & TOC toolkit
-    ├── zh-text-converter/      # Chinese Simplified ↔ Traditional converter
-    ├── base64-converter/       # Base64 encoding/decoding utility
-    └── hex-to-ascii/           # Hexadecimal to ASCII converter
+├── documents/                  # Documents and format conversion
+│   ├── pdf-printer/                # Low-level Windows CLI direct print tool (bypasses browser OOM)
+│   ├── image-text-verifier/        # Questionnaire image to CSV verification tool
+│   ├── aac-to-mp3/                 # AAC/M4A to MP3 batch audio converter
+│   ├── image-to-pdf/               # Simple image to PDF converter
+│   ├── mhtml-to-pdf/               # MHTML to PDF converter (Google Slides)
+│   ├── pdf-merger/                 # PDF file merging utility
+│   ├── pdf-to-md/                  # PDF to Markdown with tables and figures
+│   ├── pdf-to-pptx/                # PDF to editable PowerPoint converter (OCR for flattened pages)
+│   ├── ppt-to-pdf/                 # PowerPoint to PDF converter
+│   ├── pdf-contrast-enhancer/      # Scanned PDF handwriting contrast & signature darkener
+│   ├── md-to-ieee-docx/            # Markdown to IEEE two-column academic Word (.docx) builder
+│   ├── md-toolkit/                 # Markdown conversion, formatting, code extraction & TOC toolkit
+│   ├── zh-text-converter/          # Chinese Simplified ↔ Traditional converter
+│   ├── base64-converter/           # Base64 encoding/decoding utility
+│   └── hex-to-ascii/               # Hexadecimal to ASCII converter
+├── web/                        # Fetching, syncing and notifications
+│   ├── discord-news-bot/           # Scheduled Discord news notification bot
+│   ├── github-stars-sync/          # GitHub Star Lists Sync Utility
+│   ├── url-health-checker/         # Concurrent URL availability and HTTP status checker
+│   ├── hyread-scraper/             # HyRead eBook text scraper & converter
+│   ├── image-downloader/           # Web image downloader and PDF merger
+│   ├── cybersec-slide-downloader/  # CYBERSEC 2026 slide downloader
+│   ├── hacker-news-scraper/        # The Hacker News 3-week article scraper & digest builder
+│   └── cylab-challenge-exporter/   # CyLab Security Academy challenge exporter & checklist generator
+├── teaching/                   # Teaching assistant work
+│   ├── exam-seating-planner/       # Exam seat arrangement & projection seating chart generator
+│   ├── grade-auto-recorder/        # Student grading, suffix conflict resolver & Excel exporter
+│   ├── homework-submission-analyzer/# Homework submission analysis utility
+│   └── photo-splitter/             # Student photo extraction/splitting tool
+├── setup/                      # Installers and system care
+│   ├── tapster/                    # Lightweight input automation utility (typer, key hold, clicker)
+│   ├── bannerlord-mod-checker/     # Mount & Blade II Bannerlord localization checker
+│   ├── explorer-hang-fixer/        # Windows File Explorer freeze/deadlock one-click recovery tool
+│   ├── burpsuite-pro-installer/    # Burp Suite Pro automated installer & JDK 21 pinned launcher
+│   ├── ghidra-installer/           # Ghidra 12.2 + OpenJDK 25 LTS zero-console bootstrapper
+│   ├── ida-pro-installer/          # IDA Pro 9.1 .conda + idapyswitch + idalib & patch bootstrapper
+│   ├── remote-desktop-installer/   # Remote desktop privacy and virtual display installer
+│   └── sqlmap-installer/           # Automated native Windows sqlmap installer & PATH configurator
+├── security/                   # Security and analysis
+│   ├── a2-reproduction/            # Agentic Android Analysis reproduction
+│   ├── android-intent-dast-suite/  # Android Intent Redirection DAST scanner & testbed suite
+│   ├── password-security-checker/  # HIBP breach and strength checker
+│   ├── pdf-password-cracker/       # High-performance PDF password recovery & crypto tool
+│   ├── frida-apk-tool/             # Android APK patching with Frida hooks
+│   ├── local-https-cert-helper/    # Local HTTPS self-signed certificate helper
+│   ├── domain-cert-auditor/        # Automated domain asset and SSL/TLS certificate security auditor
+│   ├── link-tracer/                # Suspicious link tracer with a local page and readable report
+│   └── windows-endpoint-triage/    # Windows native endpoint emergency forensic triage & threat hunting tool
+└── dev/                        # Development helpers
+    ├── openai-chat/                # OpenAI Chat CLI with custom personas
+    ├── code-split/                 # Codebase text splitting utility
+    ├── git-branch-split/           # Split a mixed git branch into topic branches by file path
+    ├── project-scaffold/           # Project scaffolding and engineering standard initializer
+    └── slide-deck-auditor/         # Presentation layout & semantic linter (dead space, letterbox, color semantics)
 ```
 
 ## 🛠️ Available Tools
 
 Practical script tools categorized by function:
 
-### 🤖 AI & LLM
-- **OpenAI Chat CLI** ([ai/openai-chat/](ai/openai-chat/)) - Command-line interface for OpenAI Chat API with customizable conversation styles. Features include Zhuge Liang persona, multi-language support, and history management. → [Details](ai/openai-chat/README.md)
-- **A2: Agentic Android Analysis** ([ai/a2-reproduction/](ai/a2-reproduction/)) - Reproduction of the A2 framework for automated mobile app vulnerability discovery and validation using multi-agent systems. → [Details](ai/a2-reproduction/README.md)
+### 📄 Documents & Format Conversion
+- **Direct PDF Printer** ([documents/pdf-printer/](documents/pdf-printer/)) - Low-level Windows .NET sequential direct print tool that bypasses Chromium print preview memory crashes and spooler OOM. → [Details](documents/pdf-printer/README.md)
+- **Image-Text Verifier** ([documents/image-text-verifier/](documents/image-text-verifier/)) - Extract answers from scanned questionnaire images and automatically verify/fix them against an existing CSV dataset with targeted risk management. → [Details](documents/image-text-verifier/README.md)
+- **AAC to MP3 Converter** ([documents/aac-to-mp3/](documents/aac-to-mp3/)) - High-performance multithreaded audio converter to batch convert AAC, M4A, and ADTS audio files into high-quality MP3s with metadata preservation. → [Details](documents/aac-to-mp3/README.md)
+- **MHTML to PDF Converter** ([documents/mhtml-to-pdf/](documents/mhtml-to-pdf/)) - Convert Google Slides MHTML exports into zero-whitespace 16:9 PDFs. Features GUI file picker and offline mode. → [Details](documents/mhtml-to-pdf/README.md)
+- **PDF Merger** ([documents/pdf-merger/](documents/pdf-merger/)) - Simple utility to merge multiple PDF files into a single document with customizable order. → [Details](documents/pdf-merger/README.md)
+- **PDF to Markdown Converter** ([documents/pdf-to-md/](documents/pdf-to-md/)) - Convert PDFs, especially academic papers, into Markdown with tables and cropped figures. → [Details](documents/pdf-to-md/README.md)
+- **PDF to Editable PPTX** ([documents/pdf-to-pptx/](documents/pdf-to-pptx/)) - Rebuild PDF pages as editable PowerPoint slides: text boxes, native shapes and clipped pictures; flattened or scanned pages go through OCR and are split into shape and picture layers. → [Details](documents/pdf-to-pptx/README.md)
+- **Image to PDF** ([documents/image-to-pdf/](documents/image-to-pdf/)) - Convert a directory of images into a single PDF document. → [Details](documents/image-to-pdf/README.md)
+- **PPT to PDF** ([documents/ppt-to-pdf/](documents/ppt-to-pdf/)) - Batch convert PowerPoint presentations (.pptx) to PDF format. → [Details](documents/ppt-to-pdf/README.md)
+- **PDF Contrast Enhancer** ([documents/pdf-contrast-enhancer/](documents/pdf-contrast-enhancer/)) - Enhance handwritten signatures and text contrast in scanned PDFs with automatic background whitening and gamma curve darkening. → [Details](documents/pdf-contrast-enhancer/README.md)
+- **MD to IEEE DOCX** ([documents/md-to-ieee-docx/](documents/md-to-ieee-docx/)) - Convert Markdown documents into IEEE two-column academic paper Word (`.docx`) files with `DFKai-SB` + `Times New Roman` typography and three-line tables. → [Details](documents/md-to-ieee-docx/README.md)
+- **Markdown Toolkit** ([documents/md-toolkit/](documents/md-toolkit/)) - Lightweight utility toolkit for Markdown conversions (TXT/HTML to MD), quote-safe paragraph formatting, code block extraction, and TOC generation. → [Details](documents/md-toolkit/README.md)
+- **Text Converter (Simplified ↔ Traditional Chinese)** ([documents/zh-text-converter/](documents/zh-text-converter/)) - Selective Chinese text conversion toolkit with review-before-convert workflow. → [Details](documents/zh-text-converter/README.md)
+- **Base64 Converter** ([documents/base64-converter/](documents/base64-converter/)) - Utility for encoding and decoding strings or files to/from Base64 format. → [Details](documents/base64-converter/README.md)
+- **Hex to ASCII** ([documents/hex-to-ascii/](documents/hex-to-ascii/)) - Convert hexadecimal strings to their ASCII text equivalents. → [Details](documents/hex-to-ascii/README.md)
 
-### ⚙️ Automation
-- **Code Split Utility** ([automation/code-split/](automation/code-split/)) - A tool to filter, chunk, and split large codebase files into smaller text files for context window-limited AI models. → [Details](automation/code-split/README.md)
-- **Git Branch Split** ([automation/git-branch-split/](automation/git-branch-split/)) - Split a branch that mixes several topics into one branch per topic, verify nothing was lost, and scan the history for risky files before publishing. → [Details](automation/git-branch-split/README.md)
-- **Discord News Bot** ([automation/discord-news-bot/](automation/discord-news-bot/)) - Periodically fetch The Hacker News and push unseen articles to a Discord channel, with persistent deduplication, configurable scheduling, embeds, and slash commands. → [Details](automation/discord-news-bot/README.md)
-- **Tapster (Input Automation Helper)** ([automation/tapster/](automation/tapster/)) - Lightweight input automation utility supporting auto typing, key holding, mouse auto-clicking, and macro replay with GUI & CLI. → [Details](automation/tapster/README.md)
-- **GitHub Star Lists Sync Utility** ([automation/github-stars-sync/](automation/github-stars-sync/)) - Synchronize starred repositories into custom categorized GitHub Star Lists based on Markdown headings. → [Details](automation/github-stars-sync/README.md)
-- **URL Health Checker** ([automation/url-health-checker/](automation/url-health-checker/)) - High-performance concurrent URL availability and HTTP status verification in Python. → [Details](automation/url-health-checker/README.md)
-- **Bannerlord Mod Localization Checker** ([automation/bannerlord-mod-checker/](automation/bannerlord-mod-checker/)) - Inspect localization status across all Mount & Blade II game modules. → [Details](automation/bannerlord-mod-checker/README.md)
-- **Project Scaffolding System** ([automation/project-scaffold/](automation/project-scaffold/)) - Automated engineering standards, git hooks, and three-stage security CI covering PR gates, post-merge validation, SBOM, DefectDojo, Dependency-Track, Greenbone, Faraday, and Wazuh. → [Details](automation/project-scaffold/README.md) · [Security CI](automation/project-scaffold/SECURITY-CI.md)
-- **Slide Deck Auditor** ([automation/slide-deck-auditor/](automation/slide-deck-auditor/)) - Automated static analysis tool for presentations and cards, eliminating dead-space voids, letterbox borders, inverted defense colors, and AI fluff. → [Details](automation/slide-deck-auditor/README.md)
-- **Direct PDF Printer** ([automation/pdf-printer/](automation/pdf-printer/)) - Low-level Windows .NET sequential direct print tool that bypasses Chromium print preview memory crashes and spooler OOM. → [Details](automation/pdf-printer/README.md)
-- **Fix Explorer Hang** ([automation/explorer-hang-fixer/](automation/explorer-hang-fixer/)) - One-click Windows 10/11 File Explorer (`explorer.exe`) freeze and deadlock recovery tool (resets Home/Quick Access, clears destination caches, and restarts Explorer). → [Details](automation/explorer-hang-fixer/README.md)
+### 🌐 Fetch, Sync & Notify
+- **Discord News Bot** ([web/discord-news-bot/](web/discord-news-bot/)) - Periodically fetch The Hacker News and push unseen articles to a Discord channel, with persistent deduplication, configurable scheduling, embeds, and slash commands. → [Details](web/discord-news-bot/README.md)
+- **GitHub Star Lists Sync Utility** ([web/github-stars-sync/](web/github-stars-sync/)) - Synchronize starred repositories into custom categorized GitHub Star Lists based on Markdown headings. → [Details](web/github-stars-sync/README.md)
+- **URL Health Checker** ([web/url-health-checker/](web/url-health-checker/)) - High-performance concurrent URL availability and HTTP status verification in Python. → [Details](web/url-health-checker/README.md)
+- **HyRead eBook Scraper** ([web/hyread-scraper/](web/hyread-scraper/)) - Extract text content from HyRead eBook platform via Chrome DevTools Protocol (CDP) iframe piercing and convert to Markdown. → [Details](web/hyread-scraper/README.md)
+- **Image Downloader & PDF Converter** ([web/image-downloader/](web/image-downloader/)) - Batch download web images and automatically merge them into a PDF document. Supports smart sorting. → [Details](web/image-downloader/README.md)
+- **CYBERSEC 2026 Slide Downloader** ([web/cybersec-slide-downloader/](web/cybersec-slide-downloader/)) - Node.js utility to fetch and download all presentation slides from the CYBERSEC 2026 conference backend. → [Details](web/cybersec-slide-downloader/README.md)
+- **Hacker News Scraper** ([web/hacker-news-scraper/](web/hacker-news-scraper/)) - Node.js scraper utility to batch download the last 3 weeks of articles from The Hacker News as Markdown. → [Details](web/hacker-news-scraper/README.md)
+- **CyLab Challenge Exporter** ([web/cylab-challenge-exporter/](web/cylab-challenge-exporter/)) - Export all challenges from CyLab Security Academy (picoCTF) and generate progress checklists. → [Details](web/cylab-challenge-exporter/README.md)
 
-### 📊 Data & Verification
-- **Exam Seating Planner** ([data/exam-seating-planner/](data/exam-seating-planner/)) - Arranges exam seats in real room layouts (grid rooms or irregular rooms read from a PowerPoint drawing), with exact seat spacing, required rooms and consecutive-ID separation, then generates projection-ready seating chart slides. → [Details](data/exam-seating-planner/README.md)
-- **Student Grade Auto-Recorder** ([data/grade-auto-recorder/](data/grade-auto-recorder/)) - Automated student grading assistant supporting multi-column paste, smart last-two-digit conflict resolution, over-quota sanity check, and styled Excel report generation. → [Details](data/grade-auto-recorder/README.md)
-- **Homework Submission Analyzer** ([data/homework-submission-analyzer/](data/homework-submission-analyzer/)) - A Node.js utility for eeclass assignments that automatically parses PDF certificates, matches names, and generates a CSV report. → [Details](data/homework-submission-analyzer/README.md)
-- **Image-Text Verifier** ([data/image-text-verifier/](data/image-text-verifier/)) - Extract answers from scanned questionnaire images and automatically verify/fix them against an existing CSV dataset with targeted risk management. → [Details](data/image-text-verifier/README.md)
+### 🎓 Teaching Assistant
+- **Exam Seating Planner** ([teaching/exam-seating-planner/](teaching/exam-seating-planner/)) - Arranges exam seats in real room layouts (grid rooms or irregular rooms read from a PowerPoint drawing), with exact seat spacing, required rooms and consecutive-ID separation, then generates projection-ready seating chart slides. → [Details](teaching/exam-seating-planner/README.md)
+- **Student Grade Auto-Recorder** ([teaching/grade-auto-recorder/](teaching/grade-auto-recorder/)) - Automated student grading assistant supporting multi-column paste, smart last-two-digit conflict resolution, over-quota sanity check, and styled Excel report generation. → [Details](teaching/grade-auto-recorder/README.md)
+- **Homework Submission Analyzer** ([teaching/homework-submission-analyzer/](teaching/homework-submission-analyzer/)) - A Node.js utility for eeclass assignments that automatically parses PDF certificates, matches names, and generates a CSV report. → [Details](teaching/homework-submission-analyzer/README.md)
+- **Photo Splitter** ([teaching/photo-splitter/](teaching/photo-splitter/)) - Extract individual student portraits from group photos using face detection and roster mapping. → [Details](teaching/photo-splitter/README.md)
 
-### 📁 Media & Documents
-- **AAC to MP3 Converter** ([media/aac-to-mp3/](media/aac-to-mp3/)) - High-performance multithreaded audio converter to batch convert AAC, M4A, and ADTS audio files into high-quality MP3s with metadata preservation. → [Details](media/aac-to-mp3/README.md)
-- **HyRead eBook Scraper** ([media/hyread-scraper/](media/hyread-scraper/)) - Extract text content from HyRead eBook platform via Chrome DevTools Protocol (CDP) iframe piercing and convert to Markdown. → [Details](media/hyread-scraper/README.md)
-- **Image Downloader & PDF Converter** ([media/image-downloader/](media/image-downloader/)) - Batch download web images and automatically merge them into a PDF document. Supports smart sorting. → [Details](media/image-downloader/README.md)
-- **MHTML to PDF Converter** ([media/mhtml-to-pdf/](media/mhtml-to-pdf/)) - Convert Google Slides MHTML exports into zero-whitespace 16:9 PDFs. Features GUI file picker and offline mode. → [Details](media/mhtml-to-pdf/README.md)
-- **PDF Merger** ([media/pdf-merger/](media/pdf-merger/)) - Simple utility to merge multiple PDF files into a single document with customizable order. → [Details](media/pdf-merger/README.md)
-- **PDF to Markdown Converter** ([media/pdf-to-md/](media/pdf-to-md/)) - Convert PDFs, especially academic papers, into Markdown with tables and cropped figures. → [Details](media/pdf-to-md/README.md)
-- **PDF to Editable PPTX** ([media/pdf-to-pptx/](media/pdf-to-pptx/)) - Rebuild PDF pages as editable PowerPoint slides: text boxes, native shapes and clipped pictures; flattened or scanned pages go through OCR and are split into shape and picture layers. → [Details](media/pdf-to-pptx/README.md)
-- **Image to PDF** ([media/image-to-pdf/](media/image-to-pdf/)) - Convert a directory of images into a single PDF document. → [Details](media/image-to-pdf/README.md)
-- **PPT to PDF** ([media/ppt-to-pdf/](media/ppt-to-pdf/)) - Batch convert PowerPoint presentations (.pptx) to PDF format. → [Details](media/ppt-to-pdf/README.md)
-- **Photo Splitter** ([media/photo-splitter/](media/photo-splitter/)) - Extract individual student portraits from group photos using face detection and roster mapping. → [Details](media/photo-splitter/README.md)
-- **PDF Contrast Enhancer** ([media/pdf-contrast-enhancer/](media/pdf-contrast-enhancer/)) - Enhance handwritten signatures and text contrast in scanned PDFs with automatic background whitening and gamma curve darkening. → [Details](media/pdf-contrast-enhancer/README.md)
+### 🔧 Setup & System Care
+- **Remote Desktop Privacy Installer** ([setup/remote-desktop-installer/](setup/remote-desktop-installer/)) - Remote desktop privacy and virtual display installer. → [Details](setup/remote-desktop-installer/README.md)
+- **Tapster (Input Automation Helper)** ([setup/tapster/](setup/tapster/)) - Lightweight input automation utility supporting auto typing, key holding, mouse auto-clicking, and macro replay with GUI & CLI. → [Details](setup/tapster/README.md)
+- **Bannerlord Mod Localization Checker** ([setup/bannerlord-mod-checker/](setup/bannerlord-mod-checker/)) - Inspect localization status across all Mount & Blade II game modules. → [Details](setup/bannerlord-mod-checker/README.md)
+- **Fix Explorer Hang** ([setup/explorer-hang-fixer/](setup/explorer-hang-fixer/)) - One-click Windows 10/11 File Explorer (`explorer.exe`) freeze and deadlock recovery tool (resets Home/Quick Access, clears destination caches, and restarts Explorer). → [Details](setup/explorer-hang-fixer/README.md)
+- **Burp Suite Pro Installer** ([setup/burpsuite-pro-installer/](setup/burpsuite-pro-installer/)) - Automated Burp Suite Pro setup with aria2c acceleration, JDK 21 isolation, zero-console `javaw.exe` launcher, and dual shortcuts. → [Details](setup/burpsuite-pro-installer/README.md)
+- **Ghidra 12.2 Bootstrapper** ([setup/ghidra-installer/](setup/ghidra-installer/)) - Automated Ghidra 12.2 + Adoptium OpenJDK 25 LTS installer with UTF-8 No BOM `launch.properties`, zero-console VBS wrapper, and dual shortcuts. → [Details](setup/ghidra-installer/README.md)
+- **IDA Pro 9.1 Bootstrapper** ([setup/ida-pro-installer/](setup/ida-pro-installer/)) - Automated IDA Pro 9.1 setup with registry/multi-drive discovery, isolated `.conda` Python 3.11, `idapyswitch`, `idalib`, and dual shortcuts. → [Details](setup/ida-pro-installer/README.md)
+- **sqlmap Installer (Windows)** ([setup/sqlmap-installer/](setup/sqlmap-installer/)) - Automated native Windows installer for sqlmap with UAC elevation, smart Python 3 detection, Git/ZIP fallback, wrapper generation, and system `PATH` registration. → [Details](setup/sqlmap-installer/README.md)
 
-### 🛡️ Security
+### 🛡️ Security Analysis
+- **A2: Agentic Android Analysis** ([security/a2-reproduction/](security/a2-reproduction/)) - Reproduction of the A2 framework for automated mobile app vulnerability discovery and validation using multi-agent systems. → [Details](security/a2-reproduction/README.md)
 - **Android Intent DAST Suite** ([security/android-intent-dast-suite/](security/android-intent-dast-suite/)) - Dynamic application security testing scanner, automated verification scripts, and companion vulnerable/attacker testbed apps for Android Intent Redirection vulnerabilities. → [Details](security/android-intent-dast-suite/README.md)
 - **Password Security Checker** ([security/password-security-checker/](security/password-security-checker/)) - PowerShell tool to check if passwords have been exposed in data breaches using HIBP API. → [Details](security/password-security-checker/README.md)
 - **PDF Password Cracker** ([security/pdf-password-cracker/](security/pdf-password-cracker/)) - High-performance Python tool for cracking Standard Security Handler (R2-R4, 40/128-bit RC4) password-protected PDFs. → [Details](security/pdf-password-cracker/README.md)
 - **Frida APK Tool** ([security/frida-apk-tool/](security/frida-apk-tool/)) - Toolkit for patching Android APKs with Frida hooks for dynamic analysis and instrumentation. → [Details](security/frida-apk-tool/README.md)
-- **CYBERSEC 2026 Slide Downloader** ([security/cybersec-slide-downloader/](security/cybersec-slide-downloader/)) - Node.js utility to fetch and download all presentation slides from the CYBERSEC 2026 conference backend. → [Details](security/cybersec-slide-downloader/README.md)
-- **Hacker News Scraper** ([security/hacker-news-scraper/](security/hacker-news-scraper/)) - Node.js scraper utility to batch download the last 3 weeks of articles from The Hacker News as Markdown. → [Details](security/hacker-news-scraper/README.md)
 - **Local HTTPS Certificate Helper** ([security/local-https-cert-helper/](security/local-https-cert-helper/)) - OpenSSL tool to quickly generate local Root CA and server certificates, with a Node.js test server. → [Details](security/local-https-cert-helper/README.md)
 - **Domain Certificate & Attack Surface Auditor** ([security/domain-cert-auditor/](security/domain-cert-auditor/)) - Automated security audit and external attack surface management (EASM) tool to enumerate subdomains, detect expired or soon-to-expire SSL/TLS certificates, and flag unencrypted plaintext HTTP transmissions. → [Details](security/domain-cert-auditor/README.md)
 - **Link Tracer** ([security/link-tracer/](security/link-tracer/)) - Paste a suspicious link into a local page and get a report of every redirect, decoded tracking values and domains to block, without running any page code. → [Details](security/link-tracer/README.md)
-- **CyLab Challenge Exporter** ([security/cylab-challenge-exporter/](security/cylab-challenge-exporter/)) - Export all challenges from CyLab Security Academy (picoCTF) and generate progress checklists. → [Details](security/cylab-challenge-exporter/README.md)
-- **Burp Suite Pro Installer** ([security/burpsuite-pro-installer/](security/burpsuite-pro-installer/)) - Automated Burp Suite Pro setup with aria2c acceleration, JDK 21 isolation, zero-console `javaw.exe` launcher, and dual shortcuts. → [Details](security/burpsuite-pro-installer/README.md)
-- **Ghidra 12.2 Bootstrapper** ([security/ghidra-installer/](security/ghidra-installer/)) - Automated Ghidra 12.2 + Adoptium OpenJDK 25 LTS installer with UTF-8 No BOM `launch.properties`, zero-console VBS wrapper, and dual shortcuts. → [Details](security/ghidra-installer/README.md)
-- **IDA Pro 9.1 Bootstrapper** ([security/ida-pro-installer/](security/ida-pro-installer/)) - Automated IDA Pro 9.1 setup with registry/multi-drive discovery, isolated `.conda` Python 3.11, `idapyswitch`, `idalib`, and dual shortcuts. → [Details](security/ida-pro-installer/README.md)
 - **Windows Endpoint Forensic Triage** ([security/windows-endpoint-triage/](security/windows-endpoint-triage/)) - Native Windows PowerShell incident response triage suite covering live triage, automated watcher daemon with incident snapshots, retrospective historical forensics, and native 3-pillar autostart item management. → [Details](security/windows-endpoint-triage/README.md)
 - **CTF Workspace Installer** - moved to [sec-range-kit](https://github.com/Youchenjiang/sec-range-kit/tree/main/rangekit/ctf/installer).
-- **sqlmap Installer (Windows)** ([security/sqlmap-installer/](security/sqlmap-installer/)) - Automated native Windows installer for sqlmap with UAC elevation, smart Python 3 detection, Git/ZIP fallback, wrapper generation, and system `PATH` registration. → [Details](security/sqlmap-installer/README.md)
 
-### 📝 Text & Encoding
-- **MD to IEEE DOCX** ([text/md-to-ieee-docx/](text/md-to-ieee-docx/)) - Convert Markdown documents into IEEE two-column academic paper Word (`.docx`) files with `DFKai-SB` + `Times New Roman` typography and three-line tables. → [Details](text/md-to-ieee-docx/README.md)
-- **Markdown Toolkit** ([text/md-toolkit/](text/md-toolkit/)) - Lightweight utility toolkit for Markdown conversions (TXT/HTML to MD), quote-safe paragraph formatting, code block extraction, and TOC generation. → [Details](text/md-toolkit/README.md)
-- **Text Converter (Simplified ↔ Traditional Chinese)** ([text/zh-text-converter/](text/zh-text-converter/)) - Selective Chinese text conversion toolkit with review-before-convert workflow. → [Details](text/zh-text-converter/README.md)
-- **Base64 Converter** ([text/base64-converter/](text/base64-converter/)) - Utility for encoding and decoding strings or files to/from Base64 format. → [Details](text/base64-converter/README.md)
-- **Hex to ASCII** ([text/hex-to-ascii/](text/hex-to-ascii/)) - Convert hexadecimal strings to their ASCII text equivalents. → [Details](text/hex-to-ascii/README.md)
-
----
+### 💻 Development Helpers
+- **OpenAI Chat CLI** ([dev/openai-chat/](dev/openai-chat/)) - Command-line interface for OpenAI Chat API with customizable conversation styles. Features include Zhuge Liang persona, multi-language support, and history management. → [Details](dev/openai-chat/README.md)
+- **Code Split Utility** ([dev/code-split/](dev/code-split/)) - A tool to filter, chunk, and split large codebase files into smaller text files for context window-limited AI models. → [Details](dev/code-split/README.md)
+- **Git Branch Split** ([dev/git-branch-split/](dev/git-branch-split/)) - Split a branch that mixes several topics into one branch per topic, verify nothing was lost, and scan the history for risky files before publishing. → [Details](dev/git-branch-split/README.md)
+- **Project Scaffolding System** ([dev/project-scaffold/](dev/project-scaffold/)) - Automated engineering standards, git hooks, and three-stage security CI covering PR gates, post-merge validation, SBOM, DefectDojo, Dependency-Track, Greenbone, Faraday, and Wazuh. → [Details](dev/project-scaffold/README.md) · [Security CI](dev/project-scaffold/SECURITY-CI.md)
+- **Slide Deck Auditor** ([dev/slide-deck-auditor/](dev/slide-deck-auditor/)) - Automated static analysis tool for presentations and cards, eliminating dead-space voids, letterbox borders, inverted defense colors, and AI fluff. → [Details](dev/slide-deck-auditor/README.md)
 
 ## 🚀 Quick Start
 

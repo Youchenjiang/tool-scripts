@@ -1,7 +1,7 @@
 /**
  * TXT 轉 Markdown 工具（增強版）
  * 
- * 此工具已模組化並收納於 text/md-toolkit。
+ * 此工具已模組化並收納於 documents/md-toolkit。
  * 本檔案作為向下相容代理與便捷 CLI 入口。
  * 
  * 用法：
@@ -14,7 +14,7 @@ const {
   splitLongParagraphs,
   parseSections,
   convertTxtToMarkdown
-} = require('../../text/md-toolkit/src/txt-to-md');
+} = require('../../documents/md-toolkit/src/txt-to-md');
 
 function parseArgs(args) {
   const result = {};

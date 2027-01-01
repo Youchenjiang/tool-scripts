@@ -14,21 +14,21 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $PsLibDir = Join-Path $RepoRoot "common\lib\ps"
 $PyLibDir = Join-Path $RepoRoot "common\lib\py"
-$Categories = @("ai", "automation", "data", "media", "security", "text")
+$Categories = @("documents", "web", "teaching", "setup", "security", "dev", "automation")   # automation: unfinished tools only
 
 if (-not $OutputDir) {
     $OutputDir = Join-Path $RepoRoot "dist"
 }
 
 $ToolAliases = @{
-    "burp"   = "security\burpsuite-pro-installer\install.ps1"
-    "burpsuite-pro-installer" = "security\burpsuite-pro-installer\install.ps1"
-    "ida"    = "security\ida-pro-installer\install.ps1"
-    "ida-pro-installer" = "security\ida-pro-installer\install.ps1"
-    "ghidra" = "security\ghidra-installer\install.ps1"
-    "ghidra-installer" = "security\ghidra-installer\install.ps1"
-    "remote" = "automation\remote-desktop-installer\install.ps1"
-    "remote-desktop" = "automation\remote-desktop-installer\install.ps1"
+    "burp"   = "setup\burpsuite-pro-installer\install.ps1"
+    "burpsuite-pro-installer" = "setup\burpsuite-pro-installer\install.ps1"
+    "ida"    = "setup\ida-pro-installer\install.ps1"
+    "ida-pro-installer" = "setup\ida-pro-installer\install.ps1"
+    "ghidra" = "setup\ghidra-installer\install.ps1"
+    "ghidra-installer" = "setup\ghidra-installer\install.ps1"
+    "remote" = "setup\remote-desktop-installer\install.ps1"
+    "remote-desktop" = "setup\remote-desktop-installer\install.ps1"
 }
 
 function Get-PsModuleDependencies {
