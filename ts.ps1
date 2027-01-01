@@ -10,20 +10,10 @@
 #   ts install | run <tool>      - Run any PS1/Python/Node tool with auto sandbox
 #   ts pack <tool|--all> [-Out]  - Bundle into single-file .ps1 + polyglot .bat
 # ==============================================================================
-[CmdletBinding()]
-param(
-    [Parameter(Position = 0)]
-    [string]$Command = "menu",
-
-    [Parameter(Position = 1)]
-    [string]$Target = "",
-
-    [string]$Out = "",
-    [switch]$All,
-
-    [Parameter(ValueFromRemainingArguments = $true)]
-    [string[]]$ExtraArgs
-)
+# No param() block on purpose: PowerShell would bind a tool's short options (e.g. -o as -Out)
+$Command = if ($args.Count -gt 0) { [string]$args[0] } else { "menu" }
+$Target = if ($args.Count -gt 1) { [string]$args[1] } else { "" }
+$ExtraArgs = @(if ($args.Count -gt 2) { $args[2..($args.Count - 1)] })
 
 $OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -246,6 +236,15 @@ switch ($Command.ToLower()) {
         exit $code
     }
     "pack" {
+        # -Out and -All belong to pack only, so they are read here
+        $Out = ""
+        $All = $false
+        $Target = ""
+        for ($i = 1; $i -lt $args.Count; $i++) {
+            if ($args[$i] -eq "-Out") { $Out = [string]$args[++$i] }
+            elseif ($args[$i] -eq "-All") { $All = $true }
+            elseif (-not $Target) { $Target = [string]$args[$i] }
+        }
         $bundler = Join-Path $RepoRoot "common\engine\bundle.ps1"
         $outDir = if ($Out) { $Out } else { Join-Path $RepoRoot "dist" }
         if ($All -or -not $Target -or $Target -eq "--all" -or $Target -eq "all") {
