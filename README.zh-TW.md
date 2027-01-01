@@ -139,7 +139,7 @@ tool-scripts/
 - **Discord 新聞推送機器人** ([automation/discord-news-bot/](automation/discord-news-bot/)) - 定時抓取 The Hacker News 並將未推送過的文章送到指定 Discord 頻道，支援持久化去重、排程設定、Embed 與 slash commands。 → [詳細說明](automation/discord-news-bot/README.md)
 - **Tapster (輸入自動化工具)** ([automation/tapster/](automation/tapster/)) - 輕量化輸入自動化工具，支援自動打字、按鍵長按、滑鼠連點與錄製重播，提供 GUI 與 CLI。 → [詳細說明](automation/tapster/README.zh-TW.md)
 - **GitHub 收藏清單同步工具** ([automation/github-stars-sync/](automation/github-stars-sync/)) - 根據 Markdown 的分類標題，自動將專案收藏並分類至 GitHub 星標收藏清單（Star Lists）中。 → [詳細說明](automation/github-stars-sync/README.zh-TW.md)
-- **網址存活與狀態碼檢測工具** ([automation/url-health-checker/](automation/url-health-checker/)) - 高併發檢測 URL 連線狀態、轉址與 HTTP Code 的 Python & PowerShell 工具。 → [詳細說明](automation/url-health-checker/README.zh-TW.md)
+- **網址存活與狀態碼檢測工具** ([automation/url-health-checker/](automation/url-health-checker/)) - 高併發檢測 URL 連線狀態、轉址與 HTTP Code 的 Python 工具。 → [詳細說明](automation/url-health-checker/README.zh-TW.md)
 - **騎馬與砍殺 2 模組漢化語系檢查工具** ([automation/bannerlord-mod-checker/](automation/bannerlord-mod-checker/)) - 自動掃描 Bannerlord Modules 目錄，檢測各 Mod 是否具備中文本地化檔案。 → [詳細說明](automation/bannerlord-mod-checker/README.zh-TW.md)
 - **工程規範一鍵腳手架** ([automation/project-scaffold/](automation/project-scaffold/)) - 一鍵裝配 Agent/Git 規範與三層安全 CI，涵蓋 PR Gate、Merge 後驗證、SBOM、DefectDojo、Dependency-Track、Greenbone、Faraday 與 Wazuh。 → [詳細說明](automation/project-scaffold/README.zh-TW.md) · [安全 CI 架構](automation/project-scaffold/SECURITY-CI.zh-TW.md)
 - **投影片排版與語意自動審查工具** ([automation/slide-deck-auditor/](automation/slide-deck-auditor/)) - 專門檢測投影片與 UI 卡片的死空間（電梯井陷阱）、黑邊無效截圖、資安紅色語意倒置與空泛 AI 宣傳詞的靜態審查 CLI。 → [詳細說明](automation/slide-deck-auditor/README.zh-TW.md)

@@ -135,8 +135,6 @@ def print_results_table(results: List[Dict[str, str]]):
         code = r['status_code']
         res_type = r['result_type']
         url = r['original_url']
-        if len(url) > 35:
-            url = url[:32] + "..."
 
         detail = r['error_msg'] if r['error_msg'] else r['status_text']
         if r['final_url'] != "-":
@@ -188,6 +186,8 @@ def main():
         target_urls = args.urls
     elif args.file:
         target_urls = load_urls_from_file(args.file)
+    elif os.path.exists("urls.txt"):
+        target_urls = load_urls_from_file("urls.txt")
 
     if not target_urls:
         print("[警告] 沒有提供任何有效的 URL 進行檢測。")
