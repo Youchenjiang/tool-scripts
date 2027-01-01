@@ -84,7 +84,10 @@ function Get-ToolRuntimeInfo {
 
     $pyFiles = Get-ChildItem -Path $ToolDir -Filter "*.py" -File -ErrorAction SilentlyContinue
     if ($pyFiles -and $pyFiles.Count -gt 0) {
-        $entry = $pyFiles | Where-Object { $_.Name -in @("main.py", "app.py", "run.py") } | Select-Object -First 1
+        # A script named after its folder wins, so helper modules beside it are never picked
+        $named = "$((Split-Path $ToolDir -Leaf) -replace '-', '_').py"
+        $entry = $pyFiles | Where-Object { $_.Name -eq $named } | Select-Object -First 1
+        if (-not $entry) { $entry = $pyFiles | Where-Object { $_.Name -in @("main.py", "app.py", "run.py") } | Select-Object -First 1 }
         if (-not $entry) { $entry = $pyFiles | Select-Object -First 1 }
         return @{ Runtime = "python"; Entry = $entry.FullName; Badge = "Python" }
     }
