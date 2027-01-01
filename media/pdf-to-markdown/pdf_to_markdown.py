@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# @use-local: lightweight_parser
 """
 PDF to Markdown Extraction Tool
 Converts a PDF (tuned for academic papers) into Markdown with tables and cropped figures.
@@ -11,6 +12,8 @@ import re
 import sys
 from typing import Optional
 
+from lightweight_parser import convert_pdf_to_clean_markdown
+
 
 def convert_pdf_to_markdown(
     pdf_path: str,
@@ -18,12 +21,6 @@ def convert_pdf_to_markdown(
     assets_dir: Optional[str] = None,
     include_metadata: bool = True
 ) -> str:
-    try:
-        from lightweight_parser import convert_pdf_to_clean_markdown
-    except ImportError as e:
-        print(f"[Error] {e}. Install dependencies using: pip install -r requirements.txt", file=sys.stderr)
-        sys.exit(1)
-
     if not os.path.isfile(pdf_path):
         print(f"[Error] File not found: {pdf_path}", file=sys.stderr)
         sys.exit(1)

@@ -206,7 +206,21 @@ function Invoke-BundlePyTool {
         $pyModules = $Matches[1] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
     }
 
+    # "# @use-local:" names modules beside the entry script; the entry imports them at top level
+    $localModules = @()
+    if ($rawText -match '(?m)^#\s*@use-local:\s*(.+)$') {
+        $localModules = @($Matches[1] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    }
+
     $inlinedBuilder = New-Object System.Text.StringBuilder
+    foreach ($mod in $localModules) {
+        $modPath = Join-Path $toolDir "$mod.py"
+        if (-not (Test-Path $modPath)) { throw "Local Python module not found: $modPath" }
+        $null = $inlinedBuilder.AppendLine("# --- BEGIN INLINED LOCAL MODULE ($mod) ---")
+        $null = $inlinedBuilder.AppendLine([System.IO.File]::ReadAllText($modPath, [System.Text.Encoding]::UTF8).TrimEnd())
+        $null = $inlinedBuilder.AppendLine("# --- END INLINED LOCAL MODULE ($mod) ---")
+        $null = $inlinedBuilder.AppendLine("")
+    }
     if ($pyModules.Count -gt 0) {
         $null = $inlinedBuilder.AppendLine("# --- BEGIN INLINED COMMON PYTHON HELPERS ($($pyModules -join ', ')) ---")
         foreach ($mod in $pyModules) {
@@ -220,6 +234,9 @@ function Invoke-BundlePyTool {
     }
 
     $cleanedSource = [regex]::Replace($rawText, '(?m)^from\s+py\.\w+\s+import\s+.*$', '')
+    foreach ($mod in $localModules) {
+        $cleanedSource = [regex]::Replace($cleanedSource, "(?m)^from\s+$mod\s+import\s+.*$", '')
+    }
     $loaderPattern = '(?s)#\s*region CommonPyLoader.*?#\s*endregion CommonPyLoader'
     $inlinedText = $inlinedBuilder.ToString().TrimEnd()
     if ($cleanedSource -match $loaderPattern) {
@@ -303,7 +320,7 @@ if ($All) {
             $pyFiles = Get-ChildItem -Path $_.FullName -Filter "*.py" -File -ErrorAction SilentlyContinue
             if (-not $pyFiles -or $pyFiles.Count -eq 0) { return }
             $tagged = $pyFiles | Where-Object {
-                ([System.IO.File]::ReadAllText($_.FullName, [System.Text.Encoding]::UTF8)) -match '(?m)^#\s*@use-py:'
+                ([System.IO.File]::ReadAllText($_.FullName, [System.Text.Encoding]::UTF8)) -match '(?m)^#\s*@use-(py|local):'
             } | Select-Object -First 1
             if ($tagged) {
                 Invoke-BundlePyTool -EntryScriptPath $tagged.FullName -DestDir $OutputDir
@@ -324,7 +341,8 @@ if ($All) {
             if (Test-Path $dir -PathType Container) {
                 $psEntry = Join-Path $dir "install.ps1"
                 if (Test-Path $psEntry) { $resolvedPath = $psEntry; break }
-                $pyEntry = Get-ChildItem -Path $dir -Filter "*.py" -File | Select-Object -First 1
+                $named = "$($Tool -replace '-', '_').py"
+                $pyEntry = Get-ChildItem -Path $dir -Filter "*.py" -File | Sort-Object { $_.Name -ne $named }, Name | Select-Object -First 1
                 if ($pyEntry) { $resolvedPath = $pyEntry.FullName; break }
             }
         }
