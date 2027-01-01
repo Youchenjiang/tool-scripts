@@ -38,6 +38,18 @@ Figures are located by their captions (`Figure 1`, `Fig. 1`), so uncaptioned ima
 
 ---
 
+## More options
+
+```bash
+python pdf_to_markdown.py papers/ -r -o notes/   # every PDF in a folder
+python pdf_to_markdown.py lecture.pdf --all-images --inline-images --page-markers
+python pdf_to_markdown.py locked.pdf --password secret --title "My title" --no-tables
+```
+
+When a `TABLE N` caption has no detected table, it is rebuilt from word positions and marked; check those against the PDF.
+
+---
+
 ## Files
 
 | File | Purpose |

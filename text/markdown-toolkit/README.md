@@ -8,10 +8,6 @@ A lightweight, dependency-free utility toolkit for Markdown conversions, parsing
   - Smart paragraph splitting on punctuation while protecting Chinese / English quotes (`「...」`, `"..."`).
   - Automatic chapter and section detection.
   - Generates YAML frontmatter, book metadata, and Table of Contents (TOC).
-- 📄 **PDF to Markdown (`pdf2md`)**:
-  - Page-by-page text extraction and formatting (`## Page X`).
-  - Automatic PDF metadata extraction (title, author, page count) into YAML frontmatter.
-  - Supports single file and directory batch conversion.
 - 🌐 **HTML to Markdown (`html-to-md`)**:
   - Strips noisy scripts, styles, and unwanted UI elements.
   - Converts headings, links, bold/italics, code blocks, lists, blockquotes, and images with captions.
@@ -25,12 +21,7 @@ A lightweight, dependency-free utility toolkit for Markdown conversions, parsing
 
 ## Installation & Setup
 
-Node.js (16+) with zero npm dependencies. For PDF conversion:
-
-```bash
-cd text/markdown-toolkit
-pip install -r requirements.txt
-```
+Node.js (16+) with zero npm dependencies. For PDF to Markdown, use [media/pdf-to-markdown](../../media/pdf-to-markdown/README.md).
 
 ---
 
@@ -41,9 +32,6 @@ pip install -r requirements.txt
 ```bash
 # TXT to Markdown
 node bin/cli.js txt-to-md --input=book.txt --output=book.md --title="Book Title" --author="Author"
-
-# PDF to Markdown
-node bin/cli.js pdf2md --input=document.pdf --output=document.md
 
 # HTML to Markdown
 node bin/cli.js html-to-md --input=article.html --output=article.md

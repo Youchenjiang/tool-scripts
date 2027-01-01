@@ -38,6 +38,18 @@ python pdf_to_markdown.py document.pdf --no-metadata
 
 ---
 
+## 其他選項
+
+```bash
+python pdf_to_markdown.py papers/ -r -o notes/   # 整個資料夾
+python pdf_to_markdown.py lecture.pdf --all-images --inline-images --page-markers
+python pdf_to_markdown.py locked.pdf --password secret --title "自訂標題" --no-tables
+```
+
+有 `TABLE N` 標題但沒偵測到表格時，會依文字位置重建並加註記，請對照原 PDF。
+
+---
+
 ## 檔案
 
 | 檔案 | 用途 |

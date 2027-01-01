@@ -877,15 +877,74 @@ def _format_single_block(
     return None, False, False
 
 
+ROW_CELL_GAP = 8      # 同一列內，字距超過此值視為換欄（PDF point）
+ROW_LINE_TOL = 3      # 垂直位置相差在此值內視為同一列
+ROW_MAX_LEADING = 16  # 列距超過此值代表表格結束
+
+
+def _rows_near_caption(page, cap: Any, below: bool) -> List[List[str]]:
+    """依字的位置把標題旁的文字切成列與欄（沿用原 markdown-toolkit 的間距判斷法，只用在標題附近）"""
+    zone = _figure_zone(cap, page.rect.width)
+    words = [w for w in page.get_text("words")
+             if w[0] >= zone[0] - FIG_ZONE_TOLERANCE and w[2] <= zone[1] + FIG_ZONE_TOLERANCE
+             and (w[1] >= cap[3] - 1 if below else w[3] <= cap[1] + 1)]
+    lines: List[List[Any]] = []
+    for w in sorted(words, key=lambda w: (w[3], w[0])):
+        if lines and abs(w[3] - lines[-1][0][3]) <= ROW_LINE_TOL:
+            lines[-1].append(w)
+        else:
+            lines.append([w])
+    if not below:
+        lines.reverse()
+    rows: List[List[str]] = []
+    edge = cap[3] if below else cap[1]
+    for line in lines:
+        line.sort(key=lambda w: w[0])
+        if abs((line[0][1] if below else line[0][3]) - edge) > ROW_MAX_LEADING * (1 if rows else 3):
+            break
+        cells, end = [line[0][4]], line[0][2]
+        for w in line[1:]:
+            if w[0] - end > ROW_CELL_GAP:
+                cells.append(w[4])
+            else:
+                cells[-1] += " " + w[4]
+            end = w[2]
+        if len(cells) < 2:
+            if len(rows) >= 2:
+                break
+            rows = []  # 標題的續行，不算表格列
+        else:
+            rows.append(cells)
+        edge = line[0][3] if below else line[0][1]
+    if not below:
+        rows.reverse()
+    return rows if len(rows) >= 2 else []
+
+
+# 標題編號後面接冒號、句點、換行或大寫字，才是表格標題；「Table 3 shows …」是內文
+REGEX_TABLE_HEADING = r'^(TABLE|Table)\s+[0-9IVXLCDM]+\b\s*([.:|]|\n|[A-Z]|$)'
+
+
+def _fallback_table(page, cap: Any) -> str:
+    """有 Table 標題但沒偵測到表格時，以文字位置重建；原文仍保留在下方"""
+    rows = _rows_near_caption(page, cap, True) or _rows_near_caption(page, cap, False)
+    if not rows:
+        return ""
+    width = max(len(r) for r in rows)
+    rows = [[c.replace("|", "\\|") for c in r] + [""] * (width - len(r)) for r in rows]
+    body = format_matrix_to_markdown_table(rows[0], rows[1:])
+    return "> 下表由文字位置重建，欄位可能錯置，請對照原 PDF。\n\n" + body
+
+
 def _process_page_blocks(
     page, doc, page_idx: int, clean_title: str,
-    assets_dir: str, rel_assets_dir: str
+    assets_dir: str, rel_assets_dir: str, detect_tables: bool = True
 ) -> Tuple[List[str], int, int]:
     """解析單一頁面的區塊內容，處理表格、圖表、標題與常規段落"""
     page_md: List[str] = []
     tables_count, figures_count = 0, 0
 
-    native_tables = _extract_native_tables(page)
+    native_tables = _extract_native_tables(page) if detect_tables else []
     v_blocks = _filter_valid_blocks(page, page.rect.width, page.rect.height)
     rem_blocks = _filter_table_overlap(v_blocks, native_tables)
 
@@ -914,6 +973,12 @@ def _process_page_blocks(
             tables_count += 1
         if snippet:
             page_md.extend([snippet, ""])
+        if detect_tables and re.match(REGEX_TABLE_HEADING, b[4].strip()) and not any(
+                abs(b[3] - t['bbox'].y0) < 60 or abs(b[1] - t['bbox'].y1) < 60 for t in native_tables):
+            rebuilt = _fallback_table(page, b)
+            if rebuilt:
+                page_md.extend([rebuilt, ""])
+                tables_count += 1
 
     return page_md, tables_count, figures_count
 
@@ -932,11 +997,17 @@ def _safe_write_text_file(target_file_path: str, content: str) -> None:
 def convert_pdf_to_clean_markdown(
     pdf_path: str,
     output_md_path: Optional[str] = None,
-    assets_dir: Optional[str] = None
+    assets_dir: Optional[str] = None,
+    password: Optional[str] = None,
+    title: Optional[str] = None,
+    page_markers: bool = False,
+    detect_tables: bool = True
 ) -> Tuple[str, Dict[str, Any]]:
     """通用、純 Python / PyMuPDF 幾何版面解析核心"""
     pdf_path = validate_safe_path(pdf_path)
     doc = fitz.open(win_path(pdf_path))
+    if doc.needs_pass and not doc.authenticate(password or ""):
+        raise ValueError(f"PDF 受密碼保護，請以 --password 提供正確密碼: {pdf_path}")
     base_name = Path(pdf_path).stem
 
     if not output_md_path:
@@ -953,8 +1024,8 @@ def convert_pdf_to_clean_markdown(
     rel_assets_dir = os.path.relpath(assets_dir, os.path.dirname(output_md_path)).replace("\\", "/")
 
     meta = doc.metadata or {}
-    clean_title = (meta.get("title") or "").strip()
-    if not clean_title or len(clean_title) < 5 or clean_title.startswith(("V_M_", "B_", "paper_")):
+    clean_title = (title or meta.get("title") or "").strip()
+    if not title and (not clean_title or len(clean_title) < 5 or clean_title.startswith(("V_M_", "B_", "paper_"))):
         clean_title = re.sub(r'^\(\d{4}\)\s*', '', base_name).strip()
 
     metadata = {
@@ -962,6 +1033,7 @@ def convert_pdf_to_clean_markdown(
         "author": meta.get("author") or None,
         "creator": meta.get("creator") or None,
         "pages": len(doc),
+        "source": Path(pdf_path).name,
     }
     clean_meta = {k: v for k, v in metadata.items() if v is not None}
     md_lines = [
@@ -983,8 +1055,10 @@ def convert_pdf_to_clean_markdown(
         if page_idx == 0 and "Proceedings of the" in page.get_text():
             continue
         p_md, p_tbl, p_fig = _process_page_blocks(
-            page, doc, page_idx, clean_title, assets_dir, rel_assets_dir
+            page, doc, page_idx, clean_title, assets_dir, rel_assets_dir, detect_tables
         )
+        if page_markers:
+            md_lines.extend([f"## Page {page_idx + 1}", ""])
         md_lines.extend(p_md)
         total_tables += p_tbl
         total_figures += p_fig

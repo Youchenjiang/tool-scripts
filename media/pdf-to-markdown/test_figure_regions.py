@@ -264,5 +264,22 @@ class WholeWordClipTest(unittest.TestCase):
         self.assertGreaterEqual(clip.x1, words["Detected"][2])
         self.assertGreater(clip.x0, words["far"][2])
 
+class FallbackTableTest(unittest.TestCase):
+    def test_rows_are_rebuilt_below_a_caption(self):
+        doc = fitz.open()
+        page = doc.new_page(width=PAGE_W, height=PAGE_H)
+        page.insert_text((60, 100), "TABLE I", fontsize=10)
+        for i, row in enumerate((("Name", "Top1"), ("Chart", "16"), ("Lang", "44"))):
+            for x, cell in zip((60, 160), row):
+                page.insert_text((x, 118 + 12 * i), cell, fontsize=9)
+        cap = next(b for b in page.get_text("blocks") if b[4].startswith("TABLE"))
+        table = lp._fallback_table(page, cap)
+        self.assertIn("| Name | Top1 |", table)
+        self.assertIn("| Lang | 44 |", table)
+
+    def test_prose_mentioning_a_table_is_not_a_heading(self):
+        self.assertIsNone(lp.re.match(lp.REGEX_TABLE_HEADING, "Table VII details the results."))
+
+
 if __name__ == "__main__":
     unittest.main()

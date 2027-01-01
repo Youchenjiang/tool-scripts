@@ -17,8 +17,5 @@
     "toc-generator"
   ],
   "author": "Youchen Jiang",
-  "license": "MIT",
-  "dependencies": {
-    "pdfjs-dist": "^4.10.38"
-  }
+  "license": "MIT"
 }
