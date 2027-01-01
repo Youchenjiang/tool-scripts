@@ -18,12 +18,8 @@
 python pdf_printer.py "目標文件.pdf"
 ```
 
-### 方式 3：PowerShell 命令列執行
-```powershell
-powershell -ExecutionPolicy Bypass -File direct_print.ps1 -PdfPath "目標文件.pdf"
+### 選項
+```bash
+python pdf_printer.py a.pdf b.pdf --printer "印表機名稱" --dpi 300
 ```
-
-指定特定印表機：
-```powershell
-powershell -ExecutionPolicy Bypass -File direct_print.ps1 -PdfPath "目標文件.pdf" -PrinterName "HP LaserJet MFP M227fdw"
-```
+沒給 `--printer` 時用系統預設印表機；沒給檔案時會詢問。

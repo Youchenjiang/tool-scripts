@@ -9,7 +9,7 @@ echo ========================================================
 if "%~1"=="" (
     echo 請將 PDF 檔案拖曳至本批次檔圖示上，或傳入檔案路徑。
 ) else (
-    python "%~dp0direct_print.py" %*
+    python "%~dp0pdf_printer.py" %*
 )
 
 echo.

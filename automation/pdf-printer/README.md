@@ -18,12 +18,8 @@ Simply **drag and drop any PDF file onto `print.bat`** to immediately dispatch i
 python pdf_printer.py "path/to/document.pdf"
 ```
 
-### Method 3: PowerShell
-```powershell
-powershell -ExecutionPolicy Bypass -File direct_print.ps1 -PdfPath "path/to/document.pdf"
+### Options
+```bash
+python pdf_printer.py a.pdf b.pdf --printer "Printer name" --dpi 300
 ```
-
-Specify a custom printer:
-```powershell
-powershell -ExecutionPolicy Bypass -File direct_print.ps1 -PdfPath "path/to/document.pdf" -PrinterName "HP LaserJet MFP M227fdw"
-```
+Without `--printer` the system default printer is used; without a file it asks for one.
