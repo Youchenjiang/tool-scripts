@@ -1,6 +1,6 @@
 # PDF to Markdown Converter
 
-A lightweight Python command-line utility to extract text and metadata from PDF files into structured Markdown.
+Converts a PDF into Markdown, tuned for two-column academic papers: headings, reading order, tables, and figures cropped to PNG files.
 
 [繁體中文版](README.zh-TW.md)
 
@@ -9,7 +9,7 @@ A lightweight Python command-line utility to extract text and metadata from PDF 
 ## Installation
 
 ```bash
-pip install pypdf
+pip install -r requirements.txt
 ```
 
 ---
@@ -17,15 +17,33 @@ pip install pypdf
 ## Usage
 
 ```bash
-# Convert a PDF document (outputs document.md by default)
+# Outputs document.md, with figures in assets/document/ next to it
 python pdf_to_markdown.py document.pdf
 
-# Specify custom output path
-python pdf_to_markdown.py document.pdf -o output_notes.md
+# Choose the output file; figures follow it (assets/<pdf name>/)
+python pdf_to_markdown.py document.pdf -o notes/document.md
 
-# Omit page number subheadings
-python pdf_to_markdown.py document.pdf --no-pages
+# Choose the figure folder
+python pdf_to_markdown.py document.pdf -o notes/document.md --assets-dir notes/figures
+
+# Omit the YAML front matter
+python pdf_to_markdown.py document.pdf --no-metadata
 ```
+
+If an `assets` folder already exists one level above the output folder, figures go there instead.
+
+Figures are located by their captions (`Figure 1`, `Fig. 1`), so uncaptioned images are skipped and a crop can be slightly off. Check the images before relying on them.
+
+---
+
+## Files
+
+| File | Purpose |
+| --- | --- |
+| `pdf_to_markdown.py` | Command-line entry point |
+| `lightweight_parser.py` | PyMuPDF layout parser |
+| `evaluator.py` | Quality checks for the generated Markdown |
+| `test_figure_regions.py` | Figure-cropping regression tests on synthetic pages: `python test_figure_regions.py` |
 
 ---
 

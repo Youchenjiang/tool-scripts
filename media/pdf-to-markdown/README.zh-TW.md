@@ -1,6 +1,6 @@
-# PDF 轉 Markdown 文字萃取工具 (PDF to Markdown)
+# PDF 轉 Markdown 工具 (PDF to Markdown)
 
-輕量化的 Python 命令列小工具，可自動解析 PDF 檔案並將頁面內文與 Metadata 轉換為結構化的 Markdown 文件。
+將 PDF 轉為 Markdown，針對雙欄學術論文調校：標題層級、閱讀順序、表格，以及依圖說剪裁出的 PNG 圖檔。
 
 [English Version](README.md)
 
@@ -9,7 +9,7 @@
 ## 安裝需求
 
 ```bash
-pip install pypdf
+pip install -r requirements.txt
 ```
 
 ---
@@ -17,15 +17,33 @@ pip install pypdf
 ## 使用方式
 
 ```bash
-# 轉換 PDF 文件（預設自動儲存為 document.md）
+# 輸出 document.md，圖檔放在旁邊的 assets/document/
 python pdf_to_markdown.py document.pdf
 
-# 自訂輸出路徑
-python pdf_to_markdown.py document.pdf -o output_notes.md
+# 指定輸出檔；圖檔跟著輸出位置（assets/<PDF 檔名>/）
+python pdf_to_markdown.py document.pdf -o notes/document.md
 
-# 忽略頁碼標題 (## Page N)
-python pdf_to_markdown.py document.pdf --no-pages
+# 指定圖檔資料夾
+python pdf_to_markdown.py document.pdf -o notes/document.md --assets-dir notes/figures
+
+# 不輸出開頭的 YAML 中繼資料
+python pdf_to_markdown.py document.pdf --no-metadata
 ```
+
+若輸出資料夾的上一層已經有 `assets` 資料夾，圖檔會放到那裡。
+
+圖是依圖說（`Figure 1`、`Fig. 1`）定位的，沒有圖說的影像不會抽出，剪裁也可能有偏差，引用前請看過圖檔。
+
+---
+
+## 檔案
+
+| 檔案 | 用途 |
+| --- | --- |
+| `pdf_to_markdown.py` | 命令列入口 |
+| `lightweight_parser.py` | PyMuPDF 版面解析器 |
+| `evaluator.py` | 檢查產出的 Markdown 品質 |
+| `test_figure_regions.py` | 以合成頁面做圖表剪裁回歸測試：`python test_figure_regions.py` |
 
 ---
 
