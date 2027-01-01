@@ -12,6 +12,8 @@ Converts a PDF into Markdown, tuned for two-column academic papers: headings, re
 pip install -r requirements.txt
 ```
 
+PyMuPDF is held below 2: version 2.3 cuts some figures short and loses some tables. Some tables are missed on 1.x too, so check them against the PDF.
+
 ---
 
 ## Usage

@@ -12,6 +12,8 @@
 pip install -r requirements.txt
 ```
 
+PyMuPDF 限定在 2 以下：2.3 版會把部分圖切短，也會漏掉部分表格。1.x 版一樣有漏抓的表格，引用前請對照 PDF。
+
 ---
 
 ## 使用方式
