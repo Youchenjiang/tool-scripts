@@ -69,7 +69,7 @@ function New-ProjectCondaEnv {
     }
 
     Write-Host "  -> 正在建立隔離 .conda 環境：$PrefixPath (Python $PythonVersion)..." -ForegroundColor Cyan
-    & $condaExe create -p $PrefixPath "python=$PythonVersion" -y
+    & $condaExe create -p $PrefixPath "python=$PythonVersion" -y | Out-Host
 
     if (Test-Path $pythonExe) {
         Write-Host "  [+] 成功建立 .conda (Python $PythonVersion)！" -ForegroundColor Green
