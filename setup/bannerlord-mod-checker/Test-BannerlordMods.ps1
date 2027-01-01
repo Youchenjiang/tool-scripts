@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Mount & Blade II: Bannerlord Mod 繁簡語言包檢查工具
 .DESCRIPTION
