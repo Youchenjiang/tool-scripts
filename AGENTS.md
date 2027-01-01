@@ -93,6 +93,11 @@ For any non-trivial feature, architectural redesign, or new dependency introduct
 - **How to Push Back**: Politely articulate the risk or cost, provide concrete rationale, and present a cleaner, simpler alternative path before proceeding.
 
 
+## 🗂️ Tool Catalog Rules
+
+- Before adding a tool or feature, search every category for one that already does it; extend that one. When merging two, keep the strengths of both.
+- Naming and entry scripts follow `docs/adr/0004-tool-naming-and-deduplication.md`; run `python tools/catalog_check.py` before committing.
+
 ## 🧠 Persistent Memory Protocol
 
 Every agent session must maintain continuity across sessions via `MEMORY.md`:

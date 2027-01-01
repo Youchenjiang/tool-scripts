@@ -27,7 +27,7 @@
   ],
   "build": {
     "lint": "",
-    "test": "",
+    "test": "python tools/catalog_check.py",
     "build": ""
   },
   "release": {
