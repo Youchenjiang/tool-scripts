@@ -4,8 +4,8 @@
  * Markdown Toolkit CLI
  * 
  * Commands:
- *   txt2md       Convert TXT files / ebooks to structured Markdown
- *   html2md      Convert HTML files / markup to clean Markdown
+ *   txt-to-md       Convert TXT files / ebooks to structured Markdown
+ *   html-to-md      Convert HTML files / markup to clean Markdown
  *   extract-code Extract fenced code blocks from Markdown files
  *   toc          Generate or update Table of Contents in Markdown files
  */
@@ -61,21 +61,21 @@ Markdown Toolkit CLI
   node bin/cli.js <command> [options]
 
 指令 (Commands):
-  txt2md        將純文字 TXT 檔轉換為排版精美的 Markdown
+  txt-to-md        將純文字 TXT 檔轉換為排版精美的 Markdown
   pdf2md        將 PDF 文件逐頁解析並轉換為 Markdown（含頁碼與 metadata）
-  html2md       將網頁 HTML 清洗並轉換為乾淨的 Markdown
+  html-to-md       將網頁 HTML 清洗並轉換為乾淨的 Markdown
   extract-code  從 Markdown 筆記中提取所有程式碼區塊存成檔案
   toc           自動為 Markdown 檔案產製或更新目錄（Table of Contents）
 
 範例 (Examples):
   # 1. TXT 轉 Markdown
-  node bin/cli.js txt2md --input=book.txt --output=book.md --title="書名" --author="作者"
+  node bin/cli.js txt-to-md --input=book.txt --output=book.md --title="書名" --author="作者"
 
   # 2. PDF 轉 Markdown
   node bin/cli.js pdf2md --input=document.pdf --output=document.md
 
   # 3. HTML 轉 Markdown
-  node bin/cli.js html2md --input=article.html --output=article.md
+  node bin/cli.js html-to-md --input=article.html --output=article.md
 
   # 4. 提取 Markdown 程式碼區塊
   node bin/cli.js extract-code --input=notes.md --output-dir=./extracted_code
@@ -99,12 +99,12 @@ async function main() {
   const output = options.output || options.o || positional[1];
 
   switch (command) {
-    case 'txt2md': {
+    case 'txt-to-md': {
       if (!input) {
         console.error('錯誤：請指定輸入檔案 --input=<path>');
         process.exit(1);
       }
-      const res = toolkit.txt2md(input, output, {
+      const res = toolkit.txtToMd(input, output, {
         title: options.title,
         author: options.author,
         publisher: options.publisher,
@@ -181,12 +181,12 @@ async function main() {
       break;
     }
 
-    case 'html2md': {
+    case 'html-to-md': {
       if (!input) {
         console.error('錯誤：請指定輸入檔案 --input=<path>');
         process.exit(1);
       }
-      const res = toolkit.html2md(input, output);
+      const res = toolkit.htmlToMd(input, output);
       console.log(`✔ 轉換成功：${res.outputPath}`);
       console.log(`  總字數：${res.characterCount} 字`);
       break;

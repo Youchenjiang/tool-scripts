@@ -65,7 +65,7 @@ node hyread_debug.js extract "第一章"
 |------|------|
 | `hyread_scraper.js` | 主要抓取腳本 |
 | `hyread_debug.js` | 除錯工具腳本 |
-| `txt2md.js` | TXT 轉 Markdown 工具 |
+| `txt-to-md.js` | TXT 轉 Markdown 工具 |
 
 ## 輸出格式
 
@@ -76,10 +76,10 @@ node hyread_debug.js extract "第一章"
 
 ## TXT 轉 Markdown
 
-使用 `txt2md.js` 將抓取的 TXT 轉換為格式化的 Markdown：
+使用 `txt-to-md.js` 將抓取的 TXT 轉換為格式化的 Markdown：
 
 ```bash
-node txt2md.js \
+node txt-to-md.js \
   --input=book.txt \
   --output=book.md \
   --title="書名" \

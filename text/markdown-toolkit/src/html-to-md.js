@@ -112,7 +112,7 @@ function cleanHtmlToMarkdown(html, options = {}) {
   return text + '\n';
 }
 
-function html2md(inputPath, outputPath, options = {}) {
+function htmlToMd(inputPath, outputPath, options = {}) {
   const html = fs.readFileSync(inputPath, 'utf8');
   const markdown = cleanHtmlToMarkdown(html, options);
 
@@ -129,6 +129,6 @@ function html2md(inputPath, outputPath, options = {}) {
 
 module.exports = {
   cleanHtmlToMarkdown,
-  html2md,
+  htmlToMd,
   decodeHtmlEntities,
 };

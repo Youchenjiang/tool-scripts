@@ -4,7 +4,7 @@
 
 ## 主要功能
 
-- 📖 **純文字轉 Markdown (`txt2md`)**：
+- 📖 **純文字轉 Markdown (`txt-to-md`)**：
   - 智慧斷句與段落排版，**嚴格保護引號（「...」）內的對話不被拆散**。
   - 自動識別章節標題（如 `========== 第一章 ==========`、`第X章`、`Chapter X`）。
   - 自動生成 YAML Frontmatter 元資料、書籍資訊與章節目錄（TOC）。
@@ -12,7 +12,7 @@
   - 逐頁解析 PDF 內容並格式化為 Markdown 頁面區塊（`## Page X`）。
   - 自動擷取 PDF 詮釋資料（標題、作者、頁數）並生成 Frontmatter。
   - 支援單檔轉換與資料夾批次遞迴處理。
-- 🌐 **HTML 轉 Markdown (`html2md`)**：
+- 🌐 **HTML 轉 Markdown (`html-to-md`)**：
   - 自動過濾 `script`、`style` 等網頁雜訊。
   - 保留標題、連結、粗體、斜體、代碼區塊、清單、引用區塊與圖片語法（`![alt](src)`）。
 - 💻 **Markdown 程式碼區塊提取 (`extract-code`)**：
@@ -36,13 +36,13 @@
 
 ```bash
 # 1. 純文字轉 Markdown 排版
-node bin/cli.js txt2md --input=book.txt --output=book.md --title="書名" --author="作者"
+node bin/cli.js txt-to-md --input=book.txt --output=book.md --title="書名" --author="作者"
 
 # 2. PDF 轉 Markdown
 node bin/cli.js pdf2md --input=document.pdf --output=document.md
 
 # 3. HTML 網頁轉 Markdown
-node bin/cli.js html2md --input=article.html --output=article.md
+node bin/cli.js html-to-md --input=article.html --output=article.md
 
 # 4. 提取 Markdown 筆記中的代碼區塊
 node bin/cli.js extract-code --input=notes.md --output-dir=./extracted_code
@@ -55,8 +55,8 @@ node bin/cli.js toc --input=document.md
 
 ```javascript
 const {
-  txt2md,
-  html2md,
+  txtToMd,
+  htmlToMd,
   cleanHtmlToMarkdown,
   extractCodeBlocks,
   insertOrUpdateToc
@@ -66,7 +66,7 @@ const {
 const md = cleanHtmlToMarkdown('<h1>標題</h1><p>內文...</p>');
 
 // 轉換 TXT 檔案
-txt2md('book.txt', 'book.md', { title: '書名', author: '作者' });
+txtToMd('book.txt', 'book.md', { title: '書名', author: '作者' });
 
 // 從 Markdown 提取所有程式碼檔案
 const result = extractCodeBlocks('notes.md', './output_dir');

@@ -4,7 +4,7 @@ A lightweight, dependency-free utility toolkit for Markdown conversions, parsing
 
 ## Features
 
-- 📖 **TXT to Markdown (`txt2md`)**:
+- 📖 **TXT to Markdown (`txt-to-md`)**:
   - Smart paragraph splitting on punctuation while protecting Chinese / English quotes (`「...」`, `"..."`).
   - Automatic chapter and section detection.
   - Generates YAML frontmatter, book metadata, and Table of Contents (TOC).
@@ -12,7 +12,7 @@ A lightweight, dependency-free utility toolkit for Markdown conversions, parsing
   - Page-by-page text extraction and formatting (`## Page X`).
   - Automatic PDF metadata extraction (title, author, page count) into YAML frontmatter.
   - Supports single file and directory batch conversion.
-- 🌐 **HTML to Markdown (`html2md`)**:
+- 🌐 **HTML to Markdown (`html-to-md`)**:
   - Strips noisy scripts, styles, and unwanted UI elements.
   - Converts headings, links, bold/italics, code blocks, lists, blockquotes, and images with captions.
 - 💻 **Code Block Extractor (`extract-code`)**:
@@ -40,13 +40,13 @@ pip install -r requirements.txt
 
 ```bash
 # TXT to Markdown
-node bin/cli.js txt2md --input=book.txt --output=book.md --title="Book Title" --author="Author"
+node bin/cli.js txt-to-md --input=book.txt --output=book.md --title="Book Title" --author="Author"
 
 # PDF to Markdown
 node bin/cli.js pdf2md --input=document.pdf --output=document.md
 
 # HTML to Markdown
-node bin/cli.js html2md --input=article.html --output=article.md
+node bin/cli.js html-to-md --input=article.html --output=article.md
 
 # Extract Code Blocks
 node bin/cli.js extract-code --input=notes.md --output-dir=./extracted_code
@@ -59,8 +59,8 @@ node bin/cli.js toc --input=document.md
 
 ```javascript
 const {
-  txt2md,
-  html2md,
+  txtToMd,
+  htmlToMd,
   cleanHtmlToMarkdown,
   extractCodeBlocks,
   insertOrUpdateToc
@@ -70,7 +70,7 @@ const {
 const markdown = cleanHtmlToMarkdown('<h1>Title</h1><p>Content</p>');
 
 // Convert TXT file
-txt2md('book.txt', 'book.md', { title: 'My Book', author: 'Author' });
+txtToMd('book.txt', 'book.md', { title: 'My Book', author: 'Author' });
 
 // Extract code blocks from Markdown
 const extracted = extractCodeBlocks('notes.md', './snippets');

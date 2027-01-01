@@ -11,8 +11,8 @@
   },
   "keywords": [
     "markdown",
-    "txt2md",
-    "html2md",
+    "txt-to-md",
+    "html-to-md",
     "code-extractor",
     "toc-generator"
   ],

@@ -5,12 +5,12 @@
  * 本檔案作為向下相容代理與便捷 CLI 入口。
  * 
  * 用法：
- *   node txt2md.js --input=book.txt --output=book.md --title="書名" --author="作者"
+ *   node txt-to-md.js --input=book.txt --output=book.md --title="書名" --author="作者"
  */
 
 const path = require('path');
 const {
-  txt2md,
+  txtToMd,
   splitLongParagraphs,
   parseSections,
   convertTxtToMarkdown
@@ -32,14 +32,14 @@ if (require.main === module) {
   const args = parseArgs(process.argv.slice(2));
 
   if (!args.input) {
-    console.log('用法：node txt2md.js --input=book.txt --output=book.md --title="書名" --author="作者"');
+    console.log('用法：node txt-to-md.js --input=book.txt --output=book.md --title="書名" --author="作者"');
     process.exit(1);
   }
 
   const inputPath = args.input;
   const outputPath = args.output || inputPath.replace(/\.txt$/, '.md');
 
-  txt2md(inputPath, outputPath, {
+  txtToMd(inputPath, outputPath, {
     title: args.title || path.basename(inputPath, '.txt'),
     author: args.author || '',
     publisher: args.publisher || '',
@@ -52,7 +52,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  txt2md,
+  txtToMd,
   splitLongParagraphs,
   parseSections,
   convertTxtToMarkdown

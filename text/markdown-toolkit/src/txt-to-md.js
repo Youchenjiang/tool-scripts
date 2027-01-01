@@ -205,7 +205,7 @@ function convertTxtToMarkdown(content, options = {}) {
 /**
  * File-based conversion helper
  */
-function txt2md(inputPath, outputPath, options = {}) {
+function txtToMd(inputPath, outputPath, options = {}) {
   const content = fs.readFileSync(inputPath, 'utf8');
   const effectiveTitle = options.title || path.basename(inputPath, path.extname(inputPath));
   const result = convertTxtToMarkdown(content, { ...options, title: effectiveTitle });
@@ -222,7 +222,7 @@ function txt2md(inputPath, outputPath, options = {}) {
 
 module.exports = {
   convertTxtToMarkdown,
-  txt2md,
+  txtToMd,
   splitLongParagraphs,
   parseSections,
 };

@@ -65,7 +65,7 @@ node hyread_debug.js extract "Chapter 1"
 |------|-------------|
 | `hyread_scraper.js` | Main scraping script |
 | `hyread_debug.js` | Debug utility script |
-| `txt2md.js` | TXT to Markdown converter |
+| `txt-to-md.js` | TXT to Markdown converter |
 
 ## Output Format
 
@@ -76,10 +76,10 @@ Extracted content is saved in two formats:
 
 ## TXT to Markdown
 
-Use `txt2md.js` to convert extracted TXT to formatted Markdown:
+Use `txt-to-md.js` to convert extracted TXT to formatted Markdown:
 
 ```bash
-node txt2md.js \
+node txt-to-md.js \
   --input=book.txt \
   --output=book.md \
   --title="Book Title" \

@@ -10,7 +10,7 @@ const tocGenerator = require('./toc-generator');
 
 module.exports = {
   // TXT -> MD
-  txt2md: txtToMd.txt2md,
+  txtToMd: txtToMd.txtToMd,
   convertTxtToMarkdown: txtToMd.convertTxtToMarkdown,
   splitLongParagraphs: txtToMd.splitLongParagraphs,
   parseSections: txtToMd.parseSections,
@@ -22,7 +22,7 @@ module.exports = {
   encodePng: pdfToMd.encodePng,
 
   // HTML -> MD
-  html2md: htmlToMd.html2md,
+  htmlToMd: htmlToMd.htmlToMd,
   cleanHtmlToMarkdown: htmlToMd.cleanHtmlToMarkdown,
   decodeHtmlEntities: htmlToMd.decodeHtmlEntities,
 
