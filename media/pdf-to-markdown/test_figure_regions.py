@@ -251,5 +251,18 @@ class FigureRegionTest(unittest.TestCase):
         self.assertTrue(lp._is_figure_caption("Figure 2"))
 
 
+class WholeWordClipTest(unittest.TestCase):
+    def test_edges_grow_to_include_cut_words_only(self):
+        doc = fitz.open()
+        page = doc.new_page(width=PAGE_W, height=PAGE_H)
+        page.insert_text((52, 95), "Application", fontsize=10)
+        page.insert_text((540, 95), "Detected", fontsize=10)
+        page.insert_text((10, 95), "far", fontsize=10)
+        words = {w[4]: w for w in page.get_text("words")}
+        clip = lp._widen_to_whole_words(page, fitz.Rect(60, 50, 560, 150), 0.0, PAGE_W)
+        self.assertLessEqual(clip.x0, words["Application"][0])
+        self.assertGreaterEqual(clip.x1, words["Detected"][2])
+        self.assertGreater(clip.x0, words["far"][2])
+
 if __name__ == "__main__":
     unittest.main()

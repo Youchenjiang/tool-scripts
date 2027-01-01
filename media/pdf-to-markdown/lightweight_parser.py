@@ -517,6 +517,23 @@ def _locate_in_zone(
     return (box, limit) if box is not None else None
 
 
+def _widen_to_whole_words(page, clip: Any, side_l: float, side_r: float) -> Any:
+    """剪裁左右緣若切過某個字，向外擴到整個字。
+
+    文字區塊可能被誤判的表格吃掉而沒算進圖的範圍，所以直接看頁面上的字。只做一輪，不沿著整行擴張。
+    """
+    x0, x1 = clip.x0, clip.x1
+    for w in page.get_text("words"):
+        wx0, wy0, wx1, wy1 = w[:4]
+        if wy1 <= clip.y0 or wy0 >= clip.y1:
+            continue
+        if wx0 < clip.x0 < wx1:
+            x0 = min(x0, max(side_l, wx0 - FIG_CLIP_PAD))
+        if wx0 < clip.x1 < wx1:
+            x1 = max(x1, min(side_r, wx1 + FIG_CLIP_PAD))
+    return fitz.Rect(x0, clip.y0, x1, clip.y1)
+
+
 def _locate_figure_region(
     page, ordered_blocks: List[Any], f_idx: int
 ) -> Optional[Tuple[Any, int, Set[int]]]:
@@ -606,6 +623,7 @@ def _locate_figure_region(
     else:
         clip = fitz.Rect(max(side_l, box.x0 - FIG_CLIP_PAD), max(0.0, box.y0 - FIG_CLIP_PAD),
                          min(side_r, box.x1 + FIG_CLIP_PAD), min(cap_y0 - 1, box.y1 + FIG_CLIP_PAD))
+    clip = _widen_to_whole_words(page, clip, side_l, side_r)
     # 只有「範圍內唯一一張、且完整落在範圍內」的內嵌影像幾乎佔滿範圍時，才直接取原始影像；
     # 向量圖裡的小圖示、多張影像拼成的圖、放置範圍大於可見範圍的影像都改用渲染
     xref = 0
