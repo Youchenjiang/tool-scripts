@@ -98,6 +98,8 @@ function Invoke-ToolRunner {
         [string[]]$ForwardArgs = @()
     )
 
+    # The exit code goes through a script variable: returning it would capture the tool's output
+    $script:ToolExitCode = 0
     $toolDir = Resolve-ToolDirectory -Name $ToolName
     if (-not $toolDir) {
         # Remote fallback when ts.ps1 is executed standalone via irm | iex
@@ -106,28 +108,28 @@ function Invoke-ToolRunner {
         if ($shortName -in @("burp", "ida", "ghidra")) {
             Write-TuiStep "正在從 GitHub Releases 載入 $shortName ..."
             Invoke-Expression (Invoke-RestMethod "$releaseBase/$shortName.ps1")
-            return 0
+            $script:ToolExitCode = 0; return
         }
         Write-TuiStep "正在嘗試從 GitHub Releases 下載 $ToolName.bat ..."
         $tmpBat = Join-Path $env:TEMP "$ToolName.bat"
         if (Invoke-ResilientDownload -Url "$releaseBase/$ToolName.bat" -OutFile $tmpBat -ForceStandard) {
             & $tmpBat @ForwardArgs
-            return $LASTEXITCODE
+            $script:ToolExitCode = $LASTEXITCODE; return
         }
         Write-TuiErr "找不到工具：$ToolName"
-        return 1
+        $script:ToolExitCode = 1; return
     }
 
     $info = Get-ToolRuntimeInfo -ToolDir $toolDir
     switch ($info.Runtime) {
         "ps1" {
             & $info.Entry @ForwardArgs
-            return $LASTEXITCODE
+            $script:ToolExitCode = $LASTEXITCODE; return
         }
         "python" {
             $prefix = Join-Path $toolDir ".conda"
             $pythonExe = New-ProjectCondaEnv -PrefixPath $prefix -PythonVersion "3.11"
-            if (-not $pythonExe) { return 1 }
+            if (-not $pythonExe) { $script:ToolExitCode = 1; return }
 
             $reqFile = Join-Path $toolDir "requirements.txt"
             $stamp = Join-Path $prefix ".ts-reqs-ok"
@@ -136,7 +138,7 @@ function Invoke-ToolRunner {
                 if ($needsInstall) {
                     Write-TuiStep "偵測到 requirements.txt，正在安裝相依套件至隔離 .conda..."
                     & $pythonExe -m pip install -r $reqFile --no-warn-script-location
-                    if ($LASTEXITCODE -ne 0) { Write-TuiErr "pip install 失敗。"; return 1 }
+                    if ($LASTEXITCODE -ne 0) { Write-TuiErr "pip install 失敗。"; $script:ToolExitCode = 1; return }
                     New-Item -ItemType File -Path $stamp -Force | Out-Null
                 }
             }
@@ -145,12 +147,12 @@ function Invoke-ToolRunner {
             $env:PYTHONPATH = if ($env:PYTHONPATH) { "$pyLibParent;$($env:PYTHONPATH)" } else { $pyLibParent }
             $env:PYTHONUTF8 = "1"
             & $pythonExe $info.Entry @ForwardArgs
-            return $LASTEXITCODE
+            $script:ToolExitCode = $LASTEXITCODE; return
         }
         "node" {
             if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
                 Write-TuiErr "未安裝 Node.js，無法執行此工具。"
-                return 1
+                $script:ToolExitCode = 1; return
             }
             $pkgJson = Join-Path $toolDir "package.json"
             if ((Test-Path $pkgJson) -and -not (Test-Path (Join-Path $toolDir "node_modules"))) {
@@ -158,13 +160,13 @@ function Invoke-ToolRunner {
                 Push-Location $toolDir
                 try { & npm install } finally { Pop-Location }
             }
-            if (-not $info.Entry) { Write-TuiErr "找不到 Node.js 進入點檔案。"; return 1 }
+            if (-not $info.Entry) { Write-TuiErr "找不到 Node.js 進入點檔案。"; $script:ToolExitCode = 1; return }
             & node $info.Entry @ForwardArgs
-            return $LASTEXITCODE
+            $script:ToolExitCode = $LASTEXITCODE; return
         }
         default {
             Write-TuiErr "無法識別此工具的執行環境：$toolDir"
-            return 1
+            $script:ToolExitCode = 1; return
         }
     }
 }
@@ -232,8 +234,8 @@ switch ($Command.ToLower()) {
     }
     { $_ -in @("install", "run") } {
         if (-not $Target) { Write-TuiErr "請指定工具名稱，例如: ts run pdf-contrast-enhancer"; exit 1 }
-        $code = Invoke-ToolRunner -ToolName $Target -ForwardArgs $ExtraArgs
-        exit $code
+        Invoke-ToolRunner -ToolName $Target -ForwardArgs $ExtraArgs
+        exit $script:ToolExitCode
     }
     "pack" {
         # -Out and -All belong to pack only, so they are read here
