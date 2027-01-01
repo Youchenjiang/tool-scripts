@@ -2,7 +2,7 @@ import requests
 # -*- coding: utf-8 -*-
 """
 # @tool-id: image-downloader
-# @use-py: cli_utils, tui
+# @use-py: cli_utils, tui, image_pdf
 """
 
 import os
@@ -13,12 +13,11 @@ _COMMON_LIB = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."
 if os.path.isdir(_COMMON_LIB) and _COMMON_LIB not in sys.path:
     sys.path.insert(0, _COMMON_LIB)
 from py.cli_utils import ensure_utf8_stdio
+from py.image_pdf import merge_images_to_pdf
 from py.tui import tui_banner, tui_err, tui_info, tui_prompt, tui_step
 # endregion CommonPyLoader
 
 ensure_utf8_stdio()
-from PIL import Image
-from natsort import natsorted # 用於自然的檔案排序
 
 # --- 預設設定 ---
 # 圖片總數 (僅用於手動模式)
@@ -127,32 +126,11 @@ def create_pdf(image_folder, output_pdf):
         image_folder: 圖片資料夾路徑
         output_pdf: 輸出 PDF 檔案名稱
     """
-    image_files = [f for f in os.listdir(image_folder) if f.endswith('.jpg')]
-    
-    # 使用 natsorted 確保檔案順序是 1.jpg, 2.jpg, ..., 10.jpg 而不是 1.jpg, 10.jpg, 2.jpg
-    image_files = natsorted(image_files)
-    
-    if not image_files:
-        print("在資料夾中找不到任何圖片，無法建立 PDF。")
-        return
-
     tui_step("開始將圖片合併為 PDF...")
-    
-    image_list = []
-    # 開啟第一張圖片
-    first_image_path = os.path.join(image_folder, image_files[0])
-    img1 = Image.open(first_image_path).convert('RGB')
-    
-    # 開啟剩餘的圖片並加入列表
-    for image_file in image_files[1:]:
-        image_path = os.path.join(image_folder, image_file)
-        img = Image.open(image_path).convert('RGB')
-        image_list.append(img)
-        
-    # 將所有圖片儲存成一個 PDF
-    img1.save(output_pdf, save_all=True, append_images=image_list)
-    
-    tui_info(f"成功建立 PDF: {output_pdf}")
+    if merge_images_to_pdf(image_folder, output_pdf, extensions=('.jpg',)):
+        tui_info(f"成功建立 PDF: {output_pdf}")
+    else:
+        print("在資料夾中找不到任何圖片，無法建立 PDF。")
 
 if __name__ == "__main__":
     tui_banner("圖片下載與 PDF 轉換工具", width=50)

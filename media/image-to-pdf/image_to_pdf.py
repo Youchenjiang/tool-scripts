@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 # @tool-id: image-to-pdf
-# @use-py: cli_utils, tui
+# @use-py: cli_utils, tui, image_pdf
 """
 
 import os
@@ -12,12 +12,11 @@ _COMMON_LIB = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."
 if os.path.isdir(_COMMON_LIB) and _COMMON_LIB not in sys.path:
     sys.path.insert(0, _COMMON_LIB)
 from py.cli_utils import ensure_utf8_stdio
+from py.image_pdf import IMAGE_EXTENSIONS, merge_images_to_pdf
 from py.tui import tui_banner, tui_err, tui_info, tui_prompt, tui_step, tui_warn
 # endregion CommonPyLoader
 
 ensure_utf8_stdio()
-from PIL import Image
-from natsort import natsorted
 
 DEFAULT_OUTPUT_PDF = "output.pdf"
 
@@ -32,42 +31,16 @@ def create_pdf(image_folder, output_pdf):
         tui_err(f"資料夾 '{image_folder}' 不存在。")
         return
 
-    # 支援的圖片格式
-    supported_extensions = ('.jpg', '.jpeg', '.png', '.bmp', '.gif')
-    image_files = [f for f in os.listdir(image_folder) if f.lower().endswith(supported_extensions)]
-    
-    # 使用 natsorted 確保檔案順序是自然排序
-    image_files = natsorted(image_files)
-    
-    if not image_files:
-        tui_warn(f"在 '{image_folder}' 中找不到任何支援的圖片 ({supported_extensions})。")
+    tui_step("開始合併圖片為 PDF...")
+    try:
+        count = merge_images_to_pdf(image_folder, output_pdf)
+    except Exception as e:
+        tui_err(f"建立 PDF 時發生錯誤: {e}")
         return
-
-    tui_step(f"找到 {len(image_files)} 張圖片，開始合併為 PDF...")
-    
-    image_list = []
-    first_image = None
-
-    for i, image_file in enumerate(image_files):
-        image_path = os.path.join(image_folder, image_file)
-        try:
-            img = Image.open(image_path).convert('RGB')
-            if first_image is None:
-                first_image = img
-            else:
-                image_list.append(img)
-            print(f"加入圖片: {image_file}")
-        except Exception as e:
-            print(f"無法讀取圖片 {image_file}: {e}")
-
-    if first_image:
-        try:
-            first_image.save(output_pdf, save_all=True, append_images=image_list)
-            tui_info(f"成功建立 PDF: {os.path.abspath(output_pdf)}")
-        except Exception as e:
-            tui_err(f"建立 PDF 時發生錯誤: {e}")
+    if count:
+        tui_info(f"成功建立 PDF（{count} 頁）: {os.path.abspath(output_pdf)}")
     else:
-        tui_warn("沒有成功讀取任何圖片，無法建立 PDF。")
+        tui_warn(f"在 '{image_folder}' 中找不到任何可讀的圖片 ({IMAGE_EXTENSIONS})。")
 
 if __name__ == "__main__":
     tui_banner("圖片合併 PDF 工具", width=50)
