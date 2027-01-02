@@ -269,7 +269,9 @@ class TACourseRecorder:
                     "reflection", f"本週{holiday_reason}，未能到課觀課，課堂進行情形未知。"
                 )
             else:
-                reflection_text = f"本週為{holiday_reason}，暫停一次課堂實體/線上觀課。"
+                reflection_text = week_cfg.get(
+                    "reflection", f"本週為{holiday_reason}，暫停一次課堂實體/線上觀課。"
+                )
         else:
             ws[c_obj] = record.get("objective", "")
             ws[c_plat] = record.get("platform", "")
@@ -285,6 +287,11 @@ class TACourseRecorder:
             ws[f"{m.get('col_post_content', 'J')}{crow}"] = post.get("content", "")
             ws[f"{m.get('col_post_eval', 'K')}{crow}"] = post.get("eval", "")
             reflection_text = record.get("reflection", "")
+
+        # Excel 列高上限 409.5pt：課中內容過長時加寬該欄，避免文字被截斷
+        col_in = m.get("col_in_content", "G")
+        if len(str(ws[f"{col_in}{crow}"].value or "")) > 120:
+            ws.column_dimensions[col_in].width = 34.0
 
         ref_cell = m.get("reflection", "F10")
         ws[ref_cell] = reflection_text
