@@ -1,0 +1,16 @@
+# Python 編譯快取
+__pycache__/
+*.pyc
+
+# 學生資料與輸出（公開倉庫，一律不納入版本控制）
+data/
+output/
+*.pdf
+*.docx
+*.xlsx
+*.png
+*.jpg
+*.jsonl
+
+# Office 暫存檔
+~$*
