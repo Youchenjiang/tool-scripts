@@ -147,7 +147,7 @@ or
 ```
 
 - **Allowed Types**: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `style`, `perf`, `security`
-- **Allowed Scopes**: `core`, `common`, `automation`, `data`, `media`, `text`, `security`, `ai`, `documents`, `web`, `teaching`, `dev`, `cli`, `test`, `deps`, `docs`, `ci`, `setup`, `catalog`, `agent`, `chore`
+- **Allowed Scopes**: `core`, `common`, `security`, `documents`, `web`, `teaching`, `dev`, `cli`, `docs`, `ci`, `setup`, `catalog`, `agent`
 - **Rules**:
   - Header length: Maximum 72 characters.
   - No trailing period (`.`) at the end of the subject.
