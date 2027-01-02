@@ -9,25 +9,17 @@
   "scopes": [
     "core",
     "common",
-    "automation",
-    "data",
-    "media",
-    "text",
     "security",
-    "ai",
     "documents",
     "web",
     "teaching",
     "dev",
     "cli",
-    "test",
-    "deps",
     "docs",
     "ci",
     "setup",
     "catalog",
-    "agent",
-    "chore"
+    "agent"
   ],
   "build": {
     "lint": "",

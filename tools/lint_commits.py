@@ -37,25 +37,17 @@ ALLOWED_TYPES = [
 ALLOWED_SCOPES = [
     "core",
     "common",
-    "automation",
-    "data",
-    "media",
-    "text",
     "security",
-    "ai",
     "documents",
     "web",
     "teaching",
     "dev",
     "cli",
-    "test",
-    "deps",
     "docs",
     "ci",
     "setup",
     "catalog",
     "agent",
-    "chore",
 ]
 # /* SCOPES_PLACEHOLDER_END */
 
