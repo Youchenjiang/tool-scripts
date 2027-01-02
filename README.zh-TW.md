@@ -95,6 +95,7 @@ tool-scripts/
 │   ├── hacker-news-scraper/        # Hacker News 新聞爬取器
 │   └── cylab-challenge-exporter/   # CyLab Security Academy 題目匯出與刷題進度產生器
 ├── teaching/                   # 助教與教學工作
+│   ├── assignment-grading-kit/     # eeclass 作業包整理、字型檢查與評分記錄工具組
 │   ├── exam-seating-planner/       # 考場座位安排與投影座位表產生工具
 │   ├── grade-auto-recorder/        # 學生成績登記、學號衝突消解與美化 Excel 導出工具
 │   ├── homework-submission-analyzer/# 學生作業繳交狀態自動統計工具
@@ -158,6 +159,7 @@ tool-scripts/
 - **CyLab 題目匯出與刷題進度產生器** ([web/cylab-challenge-exporter/](web/cylab-challenge-exporter/)) - 導出 CyLab Security Academy (picoCTF) 全站題目並生成進度勾選清單。 → [詳細說明](web/cylab-challenge-exporter/README.zh-TW.md)
 
 ### 🎓 助教工作
+- **助教評分工具組** ([teaching/assignment-grading-kit/](teaching/assignment-grading-kit/)) - 整理 eeclass 作業包（集中附件、每人一份提取文字）、檢查 PDF 字型、為每位學生存子代理覆核記錄並匯出成績表；附評分流程與子代理檢驗提示範本。 → [詳細說明](teaching/assignment-grading-kit/README.zh-TW.md)
 - **考場座位安排工具** ([teaching/exam-seating-planner/](teaching/exam-seating-planner/)) - 照實際教室格局（方格教室或從 PowerPoint 平面圖讀取的不規則教室）安排考試座位，精確控制座位間隔、指定教室與學號相鄰隔開，並產生可直接投影的座位表投影片。 → [詳細說明](teaching/exam-seating-planner/README.zh-TW.md)
 - **學生成績自動登記與衝突比對工具** ([teaching/grade-auto-recorder/](teaching/grade-auto-recorder/)) - 專為助教設計的自動化成績登記工具，支援多欄表格貼上、後兩碼重複自動消解、一人多次提交防呆警報與美化 Excel 報表自動導出。 → [詳細說明](teaching/grade-auto-recorder/README.md)
 - **學生作業狀態統計工具** ([teaching/homework-submission-analyzer/](teaching/homework-submission-analyzer/)) - 專為 eeclass 作業包設計，能自動解析 PDF 證書、比對姓名並輸出 CSV 統計報表的 Node.js 腳本。 → [詳細說明](teaching/homework-submission-analyzer/README.zh-TW.md)

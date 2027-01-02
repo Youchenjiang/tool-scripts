@@ -101,6 +101,7 @@ tool-scripts/
 │   ├── hacker-news-scraper/        # The Hacker News 3-week article scraper & digest builder
 │   └── cylab-challenge-exporter/   # CyLab Security Academy challenge exporter & checklist generator
 ├── teaching/                   # Teaching assistant work
+│   ├── assignment-grading-kit/     # eeclass package organiser, font check & grading records
 │   ├── exam-seating-planner/       # Exam seat arrangement & projection seating chart generator
 │   ├── grade-auto-recorder/        # Student grading, suffix conflict resolver & Excel exporter
 │   ├── homework-submission-analyzer/# Homework submission analysis utility
@@ -164,6 +165,7 @@ Practical script tools categorized by function:
 - **CyLab Challenge Exporter** ([web/cylab-challenge-exporter/](web/cylab-challenge-exporter/)) - Export all challenges from CyLab Security Academy (picoCTF) and generate progress checklists. → [Details](web/cylab-challenge-exporter/README.md)
 
 ### 🎓 Teaching Assistant
+- **Assignment Grading Kit** ([teaching/assignment-grading-kit/](teaching/assignment-grading-kit/)) - Organises eeclass assignment packages (collected attachments and per-student extracted text), checks PDF fonts, saves per-student subagent review records and exports the final grade sheet; includes the grading workflow and a subagent review prompt. → [Details](teaching/assignment-grading-kit/README.md)
 - **Exam Seating Planner** ([teaching/exam-seating-planner/](teaching/exam-seating-planner/)) - Arranges exam seats in real room layouts (grid rooms or irregular rooms read from a PowerPoint drawing), with exact seat spacing, required rooms and consecutive-ID separation, then generates projection-ready seating chart slides. → [Details](teaching/exam-seating-planner/README.md)
 - **Student Grade Auto-Recorder** ([teaching/grade-auto-recorder/](teaching/grade-auto-recorder/)) - Automated student grading assistant supporting multi-column paste, smart last-two-digit conflict resolution, over-quota sanity check, and styled Excel report generation. → [Details](teaching/grade-auto-recorder/README.md)
 - **Homework Submission Analyzer** ([teaching/homework-submission-analyzer/](teaching/homework-submission-analyzer/)) - A Node.js utility for eeclass assignments that automatically parses PDF certificates, matches names, and generates a CSV report. → [Details](teaching/homework-submission-analyzer/README.md)
