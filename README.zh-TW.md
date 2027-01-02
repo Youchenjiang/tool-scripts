@@ -125,7 +125,9 @@ tool-scripts/
     ├── code-split/                 # 程式碼分割打包工具
     ├── git-branch-split/           # 依檔案路徑把混裝分支拆成主題分支
     ├── project-scaffold/           # 工程規範與 CI/CD 一鍵腳手架
-    └── slide-deck-auditor/         # 投影片排版與語意自動審查工具 (防死空間/黑邊/倒置用色)
+    ├── slide-deck-auditor/         # 投影片排版與語意自動審查工具 (防死空間/黑邊/倒置用色)
+    ├── window-capturer/            # 依指定尺寸擷取程式視窗
+    └── app-startup-benchmark/      # 桌面程式啟動時間與記憶體量測
 ```
 
 ## 🛠️ 可用工具
@@ -195,6 +197,8 @@ tool-scripts/
 - **Git 混裝分支拆分工具** ([dev/git-branch-split/](dev/git-branch-split/)) - 把混了多個主題的分支拆成一個主題一條，驗證內容沒有遺漏，並在公開前掃描歷史中的敏感檔案。 → [詳細說明](dev/git-branch-split/README.zh-TW.md)
 - **工程規範一鍵腳手架** ([dev/project-scaffold/](dev/project-scaffold/)) - 一鍵裝配 Agent/Git 規範與三層安全 CI，涵蓋 PR Gate、Merge 後驗證、SBOM、DefectDojo、Dependency-Track、Greenbone、Faraday 與 Wazuh。 → [詳細說明](dev/project-scaffold/README.zh-TW.md) · [安全 CI 架構](dev/project-scaffold/SECURITY-CI.zh-TW.md)
 - **投影片排版與語意自動審查工具** ([dev/slide-deck-auditor/](dev/slide-deck-auditor/)) - 專門檢測投影片與 UI 卡片的死空間（電梯井陷阱）、黑邊無效截圖、資安紅色語意倒置與空泛 AI 宣傳詞的靜態審查 CLI。 → [詳細說明](dev/slide-deck-auditor/README.zh-TW.md)
+- **視窗截圖工具** ([dev/window-capturer/](dev/window-capturer/)) - 啟動桌面程式，依指定邏輯尺寸擷取視窗畫面，可先點選切到指定頁面。 → [詳細說明](dev/window-capturer/README.zh-TW.md)
+- **程式啟動量測工具** ([dev/app-startup-benchmark/](dev/app-startup-benchmark/)) - 重複啟動桌面程式，量測視窗出現時間與閒置記憶體。 → [詳細說明](dev/app-startup-benchmark/README.zh-TW.md)
 
 ## 🚀 快速開始
 

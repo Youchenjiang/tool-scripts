@@ -131,7 +131,9 @@ tool-scripts/
     ├── code-split/                 # Codebase text splitting utility
     ├── git-branch-split/           # Split a mixed git branch into topic branches by file path
     ├── project-scaffold/           # Project scaffolding and engineering standard initializer
-    └── slide-deck-auditor/         # Presentation layout & semantic linter (dead space, letterbox, color semantics)
+    ├── slide-deck-auditor/         # Presentation layout & semantic linter (dead space, letterbox, color semantics)
+    ├── window-capturer/            # Window screenshots at set sizes
+    └── app-startup-benchmark/      # Desktop program startup time and memory
 ```
 
 ## 🛠️ Available Tools
@@ -201,6 +203,8 @@ Practical script tools categorized by function:
 - **Git Branch Split** ([dev/git-branch-split/](dev/git-branch-split/)) - Split a branch that mixes several topics into one branch per topic, verify nothing was lost, and scan the history for risky files before publishing. → [Details](dev/git-branch-split/README.md)
 - **Project Scaffolding System** ([dev/project-scaffold/](dev/project-scaffold/)) - Automated engineering standards, git hooks, and three-stage security CI covering PR gates, post-merge validation, SBOM, DefectDojo, Dependency-Track, Greenbone, Faraday, and Wazuh. → [Details](dev/project-scaffold/README.md) · [Security CI](dev/project-scaffold/SECURITY-CI.md)
 - **Slide Deck Auditor** ([dev/slide-deck-auditor/](dev/slide-deck-auditor/)) - Automated static analysis tool for presentations and cards, eliminating dead-space voids, letterbox borders, inverted defense colors, and AI fluff. → [Details](dev/slide-deck-auditor/README.md)
+- **Window Capturer** ([dev/window-capturer/](dev/window-capturer/)) - Launches a desktop program and saves screenshots of its window at set logical sizes, optionally clicking through to a page first. → [Details](dev/window-capturer/README.md)
+- **App Startup Benchmark** ([dev/app-startup-benchmark/](dev/app-startup-benchmark/)) - Measures window appearance time and idle memory of a desktop program over repeated launches. → [Details](dev/app-startup-benchmark/README.md)
 
 ## 🚀 Quick Start
 
