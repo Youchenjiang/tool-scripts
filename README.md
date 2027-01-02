@@ -105,6 +105,7 @@ tool-scripts/
 │   ├── exam-seating-planner/       # Exam seat arrangement & projection seating chart generator
 │   ├── grade-auto-recorder/        # Student grading, suffix conflict resolver & Excel exporter
 │   ├── homework-submission-analyzer/# Homework submission analysis utility
+│   ├── lesson-plan-builder/        # Lesson plan (.docx) from a YAML content file
 │   └── photo-splitter/             # Student photo extraction/splitting tool
 ├── setup/                      # Installers and system care
 │   ├── tapster/                    # Lightweight input automation utility (typer, key hold, clicker)
@@ -169,6 +170,7 @@ Practical script tools categorized by function:
 - **Exam Seating Planner** ([teaching/exam-seating-planner/](teaching/exam-seating-planner/)) - Arranges exam seats in real room layouts (grid rooms or irregular rooms read from a PowerPoint drawing), with exact seat spacing, required rooms and consecutive-ID separation, then generates projection-ready seating chart slides. → [Details](teaching/exam-seating-planner/README.md)
 - **Student Grade Auto-Recorder** ([teaching/grade-auto-recorder/](teaching/grade-auto-recorder/)) - Automated student grading assistant supporting multi-column paste, smart last-two-digit conflict resolution, over-quota sanity check, and styled Excel report generation. → [Details](teaching/grade-auto-recorder/README.md)
 - **Homework Submission Analyzer** ([teaching/homework-submission-analyzer/](teaching/homework-submission-analyzer/)) - A Node.js utility for eeclass assignments that automatically parses PDF certificates, matches names, and generates a CSV report. → [Details](teaching/homework-submission-analyzer/README.md)
+- **Lesson Plan Builder** ([teaching/lesson-plan-builder/](teaching/lesson-plan-builder/)) - Builds a formatted ten-field lesson plan in Word from one YAML content file, and lists empty fields and leftover placeholders. → [Details](teaching/lesson-plan-builder/README.md)
 - **Photo Splitter** ([teaching/photo-splitter/](teaching/photo-splitter/)) - Extract individual student portraits from group photos using face detection and roster mapping. → [Details](teaching/photo-splitter/README.md)
 
 ### 🔧 Setup & System Care

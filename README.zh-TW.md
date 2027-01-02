@@ -99,6 +99,7 @@ tool-scripts/
 │   ├── exam-seating-planner/       # 考場座位安排與投影座位表產生工具
 │   ├── grade-auto-recorder/        # 學生成績登記、學號衝突消解與美化 Excel 導出工具
 │   ├── homework-submission-analyzer/# 學生作業繳交狀態自動統計工具
+│   ├── lesson-plan-builder/        # 由 YAML 內容檔產生教案 Word 檔
 │   └── photo-splitter/             # 學生照片自動分割工具
 ├── setup/                      # 安裝與系統維護
 │   ├── tapster/                    # 輕量化輸入自動化工具 (打字、長按、連點)
@@ -163,6 +164,7 @@ tool-scripts/
 - **考場座位安排工具** ([teaching/exam-seating-planner/](teaching/exam-seating-planner/)) - 照實際教室格局（方格教室或從 PowerPoint 平面圖讀取的不規則教室）安排考試座位，精確控制座位間隔、指定教室與學號相鄰隔開，並產生可直接投影的座位表投影片。 → [詳細說明](teaching/exam-seating-planner/README.zh-TW.md)
 - **學生成績自動登記與衝突比對工具** ([teaching/grade-auto-recorder/](teaching/grade-auto-recorder/)) - 專為助教設計的自動化成績登記工具，支援多欄表格貼上、後兩碼重複自動消解、一人多次提交防呆警報與美化 Excel 報表自動導出。 → [詳細說明](teaching/grade-auto-recorder/README.md)
 - **學生作業狀態統計工具** ([teaching/homework-submission-analyzer/](teaching/homework-submission-analyzer/)) - 專為 eeclass 作業包設計，能自動解析 PDF 證書、比對姓名並輸出 CSV 統計報表的 Node.js 腳本。 → [詳細說明](teaching/homework-submission-analyzer/README.zh-TW.md)
+- **教案產生器** ([teaching/lesson-plan-builder/](teaching/lesson-plan-builder/)) - 把教案內容寫在一份 YAML 檔，產生十個欄位、排版好的 Word 檔，並列出沒填的欄位和忘記改掉的提示文字。 → [詳細說明](teaching/lesson-plan-builder/README.zh-TW.md)
 - **學生照片分割工具** ([teaching/photo-splitter/](teaching/photo-splitter/)) - 使用人臉偵測技術與名單映射，從團體照中自動提取個人肖像。 → [詳細說明](teaching/photo-splitter/README.md)
 
 ### 🔧 安裝與系統維護
