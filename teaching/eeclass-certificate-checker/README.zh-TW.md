@@ -8,6 +8,7 @@
 
 請確保以下檔案置於同一個資料夾下：
 * `run-report.js`：核心自動化統計腳本。
+* `roster.csv`：全班名單（`學號,姓名`，第一列可為標題）。含真實個資，已列入 `.gitignore`，不要 commit；格式見 `roster.example.csv`。
 * `index.html`：`eeclass` 下載時自動產生的學生成績索引網頁。
 * `[學生學號 (姓名)]/`：各學生的作業繳交子資料夾（包含 `content.html` 與上傳的實體附件）。
 * `README.md`：本說明文件。
@@ -19,13 +20,16 @@
 本機已安裝 **Node.js**，腳本在首次執行時會自動偵測並下載相關的 PDF 解析套件 (`pdf-parse`)，您不需要手動配置。
 
 ### 執行步驟：
-1. **解壓新作業包**：在 6/20 截止後，將從 eeclass 下載下來的所有同學作業資料夾解壓並覆蓋至本資料夾。
-2. **開啟終端機**：在 `hw_68801` 資料夾路徑下開啟命令提示字元 (CMD) 或 PowerShell。
-3. **執行統計指令**：
+1. **準備名單**：複製 `roster.example.csv` 為 `roster.csv`，填入全班學號與姓名（可從 eeclass 匯出成員名單）。
+2. **解壓新作業包**：作業截止後，將從 eeclass 下載下來的所有同學作業資料夾解壓並覆蓋至本資料夾。
+3. **開啟終端機**：在本資料夾開啟命令提示字元 (CMD) 或 PowerShell。
+4. **執行統計指令**：
    ```bash
    node run-report.js
+   # 名單放在別處時：
+   node run-report.js D:\private\roster.csv
    ```
-4. **取得報表**：執行完成後（約 3 ~ 5 秒），同目錄下會更新 **`submission_report.csv`** 統計表。
+5. **取得報表**：執行完成後（約 3 ~ 5 秒），同目錄下會更新 **`submission_report.csv`** 統計表。
 
 ---
 
@@ -35,8 +39,8 @@
 
 | 欄位名稱 | 標記規格 | 說明 |
 | :--- | :--- | :--- |
-| **學號** | `100000000` 等 | 名冊中 42 名學生的學號。 |
-| **姓名** | `王小明` 等 | 名冊中 42 名學生的姓名。若無繳交資料夾，後續欄位均為空白（代表**未繳交**）。 |
+| **學號** | `100000001` 等 | 名單中每位學生的學號。 |
+| **姓名** | `王小明` 等 | 名單中每位學生的姓名。若無繳交資料夾，後續欄位均為空白（代表**未繳交**）。 |
 | **選項1 (Intro)** | `v` 或 異常說明 | **Introduction to Cybersecurity 證書**<br>若內文查驗正確顯示 `v`；若上傳錯誤證書會寫出實際課名。 |
 | **選項2 (Essential)** | `v`、`v (Junior...)` | **Cybersecurity Essentials 證書**<br>若為 Essentials 單科證書顯示 `v`；若為新平台自動產生的三合一 `Junior Cybersecurity Analyst Career Path` 證書，會標記為 `v (Junior Cybersecurity Analyst Career Path)`，兩者皆屬合格。 |
 | **選項3 (PicoCTF/CDX)** | `v (內容 - 類型)` | **PicoCTF 或 CDX 實作**<br>會自動截取其檔名的簡要內容並加上**檔案類型判定**：<br>• `.docx/.pdf` ➔ 標記為 `v (實作標題 - 詳細文件)`<br>• `.jpg/.png` ➔ 標記為 `v (實作標題 - 僅結果圖)` |

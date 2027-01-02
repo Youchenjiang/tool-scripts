@@ -6,51 +6,33 @@ const baseDir = __dirname;
 const indexPath = path.join(baseDir, "index.html");
 const csvPath = path.join(baseDir, "submission_report.csv");
 
-// 1. Fixed roster of all 42 enrolled students
-const CLASS_LIST = [
-    { id: "redacted01", name: "redacted01" },
-    { id: "redacted02", name: "redacted02" },
-    { id: "redacted03", name: "redacted03" },
-    { id: "redacted04", name: "redacted04" },
-    { id: "redacted05", name: "redacted05" },
-    { id: "redacted06", name: "redacted06" },
-    { id: "redacted07", name: "redacted07" },
-    { id: "redacted08", name: "redacted08" },
-    { id: "redacted09", name: "redacted09" },
-    { id: "redacted10", name: "redacted10" },
-    { id: "redacted11", name: "redacted11" },
-    { id: "redacted12", name: "redacted12" },
-    { id: "redacted13", name: "redacted13" },
-    { id: "redacted14", name: "redacted14" },
-    { id: "redacted15", name: "redacted15" },
-    { id: "redacted16", name: "redacted16" },
-    { id: "redacted17", name: "redacted17" },
-    { id: "redacted18", name: "redacted18" },
-    { id: "redacted19", name: "redacted19" },
-    { id: "redacted20", name: "redacted20" },
-    { id: "redacted21", name: "redacted21" },
-    { id: "redacted22", name: "redacted22" },
-    { id: "redacted23", name: "redacted23" },
-    { id: "redacted24", name: "redacted24" },
-    { id: "redacted25", name: "redacted25" },
-    { id: "redacted26", name: "redacted26" },
-    { id: "redacted27", name: "redacted27" },
-    { id: "redacted28", name: "redacted28" },
-    { id: "redacted29", name: "redacted29" },
-    { id: "redacted30", name: "redacted30" },
-    { id: "redacted31", name: "redacted31" },
-    { id: "redacted32", name: "redacted32" },
-    { id: "redacted33", name: "redacted33" },
-    { id: "redacted34", name: "redacted34" },
-    { id: "redacted35", name: "redacted35" },
-    { id: "redacted36", name: "redacted36" },
-    { id: "redacted37", name: "redacted37" },
-    { id: "redacted38", name: "redacted38" },
-    { id: "redacted39", name: "redacted39" },
-    { id: "redacted40", name: "redacted40" },
-    { id: "redacted41", name: "redacted41" },
-    { id: "redacted42", name: "redacted42" }
-];
+// 1. Roster: one row per enrolled student, read from a CSV kept out of git.
+//    Columns: student ID, name (header row optional). Default: roster.csv next to this script.
+//    Usage: node run-report.js [roster.csv]
+const rosterPath = path.resolve(process.argv[2] || path.join(baseDir, "roster.csv"));
+
+function loadRoster(file) {
+    if (!fs.existsSync(file)) {
+        console.error(`找不到名單檔：${file}`);
+        console.error("請參考 roster.example.csv 建立 roster.csv（學號,姓名），或用 node run-report.js <名單.csv> 指定。");
+        process.exit(1);
+    }
+    const lines = fs.readFileSync(file, "utf-8").replace(/^\uFEFF/, "").split(/\r?\n/);
+    const roster = [];
+    for (const line of lines) {
+        const cells = line.split(",").map(c => c.trim().replace(/^"|"$/g, ""));
+        if (cells.length < 2 || !cells[0] || !cells[1]) continue;
+        if (/^(學號|id|student_?id)$/i.test(cells[0])) continue;
+        roster.push({ id: cells[0], name: cells[1] });
+    }
+    if (roster.length === 0) {
+        console.error(`名單檔沒有資料：${file}`);
+        process.exit(1);
+    }
+    return roster;
+}
+
+const CLASS_LIST = loadRoster(rosterPath);
 
 // 2. Ensure pdf-parse is installed
 try {
@@ -325,7 +307,7 @@ async function run() {
     fs.writeFileSync(csvPath, csvContent, "utf-8");
     console.log(`\n統計完成！`);
     console.log(`CSV 報告已生成於: ${csvPath}`);
-    console.log(`全體 42 名學生統計結果已寫入。請在 6/20 取得最終繳交檔案後直接執行: node run-report.js`);
+    console.log(`共 ${CLASS_LIST.length} 名學生。新作業包解壓到此資料夾後重新執行: node run-report.js`);
 }
 
 run();
