@@ -32,7 +32,7 @@
 - **模組化程式碼與測試**：核心邏輯分拆為獨立子模組，並附帶完整單元測試。
 
 ```text
-grade-auto-recorder/
+grade-recorder/
 ├── data/                    # [已 Git 忽略] 真實名冊與各次成績 (.csv, .xlsx)
 ├── data.example/            # 脫敏名冊範例 (供測試)
 ├── grade_recorder/          # 模組化核心套件

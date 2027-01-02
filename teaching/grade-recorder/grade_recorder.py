@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-學生成績自動化登記與衝突比對系統 (Grade Auto-Recorder)
+學生成績自動化登記與衝突比對系統 (Grade Recorder)
 向後相容入口點，底層重構轉發至 grade_recorder 模組。
 """
 

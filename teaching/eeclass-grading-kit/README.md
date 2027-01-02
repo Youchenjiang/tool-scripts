@@ -1,4 +1,4 @@
-# Assignment Grading Kit
+# eeclass Grading Kit
 
 [閱讀繁體中文版](README.zh-TW.md)
 
@@ -22,17 +22,17 @@ pip install -r requirements.txt
 
 ```powershell
 # Which assignment is this package?
-python assignment_grading_kit.py organize <package> --identify
+python eeclass_grading_kit.py organize <package> --identify
 
 # Build the grading folder
-python assignment_grading_kit.py organize <package> <grading-folder> --tag A3
+python eeclass_grading_kit.py organize <package> <grading-folder> --tag A3
 
 # The assignment requires DFKai
-python assignment_grading_kit.py fonts <grading-folder>/集中檔案 --font 標楷體
+python eeclass_grading_kit.py fonts <grading-folder>/集中檔案 --font 標楷體
 
 # Save records and export grades
-python assignment_grading_kit.py records --subagents <subagent-transcripts> --out <grading-folder>/個別分析記錄 --table <grade-table.xlsx>
-python assignment_grading_kit.py export --table <grade-table.xlsx> --roster <roster.xlsx> --out <grades.xlsx> --records <grading-folder>/個別分析記錄
+python eeclass_grading_kit.py records --subagents <subagent-transcripts> --out <grading-folder>/個別分析記錄 --table <grade-table.xlsx>
+python eeclass_grading_kit.py export --table <grade-table.xlsx> --roster <roster.xlsx> --out <grades.xlsx> --records <grading-folder>/個別分析記錄
 ```
 
 Grade table format: row 1 is a header; column 1 holds the student ID, column 2 the score, column 3 the comment.

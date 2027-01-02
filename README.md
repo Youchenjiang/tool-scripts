@@ -77,7 +77,7 @@ tool-scripts/
 ├── .gitignore
 ├── documents/                  # Documents and format conversion
 │   ├── pdf-printer/                # Low-level Windows CLI direct print tool (bypasses browser OOM)
-│   ├── image-text-verifier/        # Questionnaire image to CSV verification tool
+│   ├── survey-scan-verifier/       # Questionnaire image to CSV verification tool
 │   ├── aac-to-mp3/                 # AAC/M4A to MP3 batch audio converter
 │   ├── image-to-pdf/               # Simple image to PDF converter
 │   ├── mhtml-to-pdf/               # MHTML to PDF converter (Google Slides)
@@ -101,9 +101,9 @@ tool-scripts/
 │   ├── hacker-news-scraper/        # The Hacker News 3-week article scraper & digest builder
 │   └── cylab-challenge-exporter/   # CyLab Security Academy challenge exporter & checklist generator
 ├── teaching/                   # Teaching assistant work
-│   ├── assignment-grading-kit/     # eeclass package organiser, font check & grading records
+│   ├── eeclass-grading-kit/        # eeclass package organiser, font check & grading records
 │   ├── exam-seating-planner/       # Exam seat arrangement & projection seating chart generator
-│   ├── grade-auto-recorder/        # Student grading, suffix conflict resolver & Excel exporter
+│   ├── grade-recorder/             # Student grading, suffix conflict resolver & Excel exporter
 │   ├── homework-submission-analyzer/# Homework submission analysis utility
 │   ├── lesson-plan-builder/        # Lesson plan (.docx) from a YAML content file
 │   └── photo-splitter/             # Student photo extraction/splitting tool
@@ -117,7 +117,7 @@ tool-scripts/
 │   ├── remote-desktop-installer/   # Remote desktop privacy and virtual display installer
 │   └── sqlmap-installer/           # Automated native Windows sqlmap installer & PATH configurator
 ├── security/                   # Security and analysis
-│   ├── a2-reproduction/            # Agentic Android Analysis reproduction
+│   ├── a2-paper-reproduction/      # Agentic Android Analysis reproduction
 │   ├── android-intent-dast-suite/  # Android Intent Redirection DAST scanner & testbed suite
 │   ├── password-security-checker/  # HIBP breach and strength checker
 │   ├── pdf-password-cracker/       # High-performance PDF password recovery & crypto tool
@@ -140,7 +140,7 @@ Practical script tools categorized by function:
 
 ### 📄 Documents & Format Conversion
 - **Direct PDF Printer** ([documents/pdf-printer/](documents/pdf-printer/)) - Low-level Windows .NET sequential direct print tool that bypasses Chromium print preview memory crashes and spooler OOM. → [Details](documents/pdf-printer/README.md)
-- **Image-Text Verifier** ([documents/image-text-verifier/](documents/image-text-verifier/)) - Extract answers from scanned questionnaire images and automatically verify/fix them against an existing CSV dataset with targeted risk management. → [Details](documents/image-text-verifier/README.md)
+- **Survey Scan Verifier** ([documents/survey-scan-verifier/](documents/survey-scan-verifier/)) - Extract answers from scanned questionnaire images and automatically verify/fix them against an existing CSV dataset with targeted risk management. → [Details](documents/survey-scan-verifier/README.md)
 - **AAC to MP3 Converter** ([documents/aac-to-mp3/](documents/aac-to-mp3/)) - High-performance multithreaded audio converter to batch convert AAC, M4A, and ADTS audio files into high-quality MP3s with metadata preservation. → [Details](documents/aac-to-mp3/README.md)
 - **MHTML to PDF Converter** ([documents/mhtml-to-pdf/](documents/mhtml-to-pdf/)) - Convert Google Slides MHTML exports into zero-whitespace 16:9 PDFs. Features GUI file picker and offline mode. → [Details](documents/mhtml-to-pdf/README.md)
 - **PDF Merger** ([documents/pdf-merger/](documents/pdf-merger/)) - Simple utility to merge multiple PDF files into a single document with customizable order. → [Details](documents/pdf-merger/README.md)
@@ -166,9 +166,9 @@ Practical script tools categorized by function:
 - **CyLab Challenge Exporter** ([web/cylab-challenge-exporter/](web/cylab-challenge-exporter/)) - Export all challenges from CyLab Security Academy (picoCTF) and generate progress checklists. → [Details](web/cylab-challenge-exporter/README.md)
 
 ### 🎓 Teaching Assistant
-- **Assignment Grading Kit** ([teaching/assignment-grading-kit/](teaching/assignment-grading-kit/)) - Organises eeclass assignment packages (collected attachments and per-student extracted text), checks PDF fonts, saves per-student subagent review records and exports the final grade sheet; includes the grading workflow and a subagent review prompt. → [Details](teaching/assignment-grading-kit/README.md)
+- **eeclass Grading Kit** ([teaching/eeclass-grading-kit/](teaching/eeclass-grading-kit/)) - Organises eeclass assignment packages (collected attachments and per-student extracted text), checks PDF fonts, saves per-student subagent review records and exports the final grade sheet; includes the grading workflow and a subagent review prompt. → [Details](teaching/eeclass-grading-kit/README.md)
 - **Exam Seating Planner** ([teaching/exam-seating-planner/](teaching/exam-seating-planner/)) - Arranges exam seats in real room layouts (grid rooms or irregular rooms read from a PowerPoint drawing), with exact seat spacing, required rooms and consecutive-ID separation, then generates projection-ready seating chart slides. → [Details](teaching/exam-seating-planner/README.md)
-- **Student Grade Auto-Recorder** ([teaching/grade-auto-recorder/](teaching/grade-auto-recorder/)) - Automated student grading assistant supporting multi-column paste, smart last-two-digit conflict resolution, over-quota sanity check, and styled Excel report generation. → [Details](teaching/grade-auto-recorder/README.md)
+- **Student Grade Recorder** ([teaching/grade-recorder/](teaching/grade-recorder/)) - Automated student grading assistant supporting multi-column paste, smart last-two-digit conflict resolution, over-quota sanity check, and styled Excel report generation. → [Details](teaching/grade-recorder/README.md)
 - **Homework Submission Analyzer** ([teaching/homework-submission-analyzer/](teaching/homework-submission-analyzer/)) - A Node.js utility for eeclass assignments that automatically parses PDF certificates, matches names, and generates a CSV report. → [Details](teaching/homework-submission-analyzer/README.md)
 - **Lesson Plan Builder** ([teaching/lesson-plan-builder/](teaching/lesson-plan-builder/)) - Builds a formatted ten-field lesson plan in Word from one YAML content file, and lists empty fields and leftover placeholders. → [Details](teaching/lesson-plan-builder/README.md)
 - **Photo Splitter** ([teaching/photo-splitter/](teaching/photo-splitter/)) - Extract individual student portraits from group photos using face detection and roster mapping. → [Details](teaching/photo-splitter/README.md)
@@ -184,7 +184,7 @@ Practical script tools categorized by function:
 - **sqlmap Installer (Windows)** ([setup/sqlmap-installer/](setup/sqlmap-installer/)) - Automated native Windows installer for sqlmap with UAC elevation, smart Python 3 detection, Git/ZIP fallback, wrapper generation, and system `PATH` registration. → [Details](setup/sqlmap-installer/README.md)
 
 ### 🛡️ Security Analysis
-- **A2: Agentic Android Analysis** ([security/a2-reproduction/](security/a2-reproduction/)) - Reproduction of the A2 framework for automated mobile app vulnerability discovery and validation using multi-agent systems. → [Details](security/a2-reproduction/README.md)
+- **A2: Agentic Android Analysis** ([security/a2-paper-reproduction/](security/a2-paper-reproduction/)) - Reproduction of the A2 framework for automated mobile app vulnerability discovery and validation using multi-agent systems. → [Details](security/a2-paper-reproduction/README.md)
 - **Android Intent DAST Suite** ([security/android-intent-dast-suite/](security/android-intent-dast-suite/)) - Dynamic application security testing scanner, automated verification scripts, and companion vulnerable/attacker testbed apps for Android Intent Redirection vulnerabilities. → [Details](security/android-intent-dast-suite/README.md)
 - **Password Security Checker** ([security/password-security-checker/](security/password-security-checker/)) - PowerShell tool to check if passwords have been exposed in data breaches using HIBP API. → [Details](security/password-security-checker/README.md)
 - **PDF Password Cracker** ([security/pdf-password-cracker/](security/pdf-password-cracker/)) - High-performance Python tool for cracking Standard Security Handler (R2-R4, 40/128-bit RC4) password-protected PDFs. → [Details](security/pdf-password-cracker/README.md)

@@ -9,7 +9,7 @@
 提示詞裡要寫「學生：<學號> <姓名>」，腳本才找得到每位學生對應的子代理。
 
 用法：
-    python assignment_grading_kit.py records --subagents <subagents 資料夾> \
+    python eeclass_grading_kit.py records --subagents <subagents 資料夾> \
         --out <評分分區>/個別分析記錄 --table <評分主表.xlsx> --suffix _<作業代號>
 已存在的記錄預設不覆蓋，要覆蓋請加 --force。
 """

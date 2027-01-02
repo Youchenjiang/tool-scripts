@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-Grade Auto-Recorder - 一鍵啟動入口
+Grade Recorder - 一鍵啟動入口
 """
 
 import sys

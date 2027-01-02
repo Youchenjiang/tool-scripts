@@ -71,7 +71,7 @@ tool-scripts/
 ├── .gitignore
 ├── documents/                  # 文件與格式轉換
 │   ├── pdf-printer/                # Windows 底層直接送印工具 (防瀏覽器預覽 OOM 卡死)
-│   ├── image-text-verifier/        # 問卷影像辨識與 CSV 校對修正工具
+│   ├── survey-scan-verifier/       # 問卷影像辨識與 CSV 校對修正工具
 │   ├── aac-to-mp3/                 # AAC/M4A 轉 MP3 高效音訊轉檔工具
 │   ├── image-to-pdf/               # 圖片轉 PDF 工具
 │   ├── mhtml-to-pdf/               # MHTML 轉 PDF 工具 (Google 簡報)
@@ -95,9 +95,9 @@ tool-scripts/
 │   ├── hacker-news-scraper/        # Hacker News 新聞爬取器
 │   └── cylab-challenge-exporter/   # CyLab Security Academy 題目匯出與刷題進度產生器
 ├── teaching/                   # 助教與教學工作
-│   ├── assignment-grading-kit/     # eeclass 作業包整理、字型檢查與評分記錄工具組
+│   ├── eeclass-grading-kit/        # eeclass 作業包整理、字型檢查與評分記錄工具組
 │   ├── exam-seating-planner/       # 考場座位安排與投影座位表產生工具
-│   ├── grade-auto-recorder/        # 學生成績登記、學號衝突消解與美化 Excel 導出工具
+│   ├── grade-recorder/             # 學生成績登記、學號衝突消解與美化 Excel 導出工具
 │   ├── homework-submission-analyzer/# 學生作業繳交狀態自動統計工具
 │   ├── lesson-plan-builder/        # 由 YAML 內容檔產生教案 Word 檔
 │   └── photo-splitter/             # 學生照片自動分割工具
@@ -111,7 +111,7 @@ tool-scripts/
 │   ├── remote-desktop-installer/   # 遠端桌面隱私與虛擬螢幕一鍵安裝工具
 │   └── sqlmap-installer/           # 原生 Windows 環境 sqlmap 一鍵安裝與系統 PATH 設定工具
 ├── security/                   # 安全性與分析工具
-│   ├── a2-reproduction/            # A2: Agentic Android Analysis 漏洞分析復現
+│   ├── a2-paper-reproduction/      # A2: Agentic Android Analysis 漏洞分析復現
 │   ├── android-intent-dast-suite/  # Android Intent 重定向 DAST 掃描器與漏洞靶場工具組
 │   ├── password-security-checker/  # 密碼安全檢查工具 (HIBP API)
 │   ├── pdf-password-cracker/       # PDF 密碼破解與加密分析工具 (MD5+RC4 高速多行程)
@@ -134,7 +134,7 @@ tool-scripts/
 
 ### 📄 文件與格式轉換
 - **Windows 底層直接送印工具** ([documents/pdf-printer/](documents/pdf-printer/)) - 繞過 Chrome/Edge 瀏覽器預覽行程記憶體溢位問題，使用 Windows .NET 底層逐頁直接送入印表機列印。 → [詳細說明](documents/pdf-printer/README.zh-TW.md)
-- **問卷影像辨識與校對工具** ([documents/image-text-verifier/](documents/image-text-verifier/)) - 用於將實體問卷掃描圖自動辨識，並與現有 CSV 資料自動比對、偵測風險與修正的工具。 → [詳細說明](documents/image-text-verifier/README.zh-TW.md)
+- **問卷影像辨識與校對工具** ([documents/survey-scan-verifier/](documents/survey-scan-verifier/)) - 用於將實體問卷掃描圖自動辨識，並與現有 CSV 資料自動比對、偵測風險與修正的工具。 → [詳細說明](documents/survey-scan-verifier/README.zh-TW.md)
 - **AAC 轉 MP3 高效音訊轉檔工具** ([documents/aac-to-mp3/](documents/aac-to-mp3/)) - 高效多執行緒音訊轉檔工具，支援 AAC、M4A、ADTS 批次轉高品質 MP3 並保留完整 ID3 歌曲資訊。 → [詳細說明](documents/aac-to-mp3/README.zh-TW.md)
 - **MHTML 轉 PDF 轉檔工具** ([documents/mhtml-to-pdf/](documents/mhtml-to-pdf/)) - 將 Google 簡報匯出的 MHTML 檔案轉換為零留白 16:9 PDF。支援 GUI 選擇器與離線模式。 → [詳細說明](documents/mhtml-to-pdf/README.md)
 - **PDF 合併工具** ([documents/pdf-merger/](documents/pdf-merger/)) - 將多個 PDF 檔案按自定義順序合併為單一文件的簡單工具。 → [詳細說明](documents/pdf-merger/README.md)
@@ -160,9 +160,9 @@ tool-scripts/
 - **CyLab 題目匯出與刷題進度產生器** ([web/cylab-challenge-exporter/](web/cylab-challenge-exporter/)) - 導出 CyLab Security Academy (picoCTF) 全站題目並生成進度勾選清單。 → [詳細說明](web/cylab-challenge-exporter/README.zh-TW.md)
 
 ### 🎓 助教工作
-- **助教評分工具組** ([teaching/assignment-grading-kit/](teaching/assignment-grading-kit/)) - 整理 eeclass 作業包（集中附件、每人一份提取文字）、檢查 PDF 字型、為每位學生存子代理覆核記錄並匯出成績表；附評分流程與子代理檢驗提示範本。 → [詳細說明](teaching/assignment-grading-kit/README.zh-TW.md)
+- **eeclass 助教評分工具組** ([teaching/eeclass-grading-kit/](teaching/eeclass-grading-kit/)) - 整理 eeclass 作業包（集中附件、每人一份提取文字）、檢查 PDF 字型、為每位學生存子代理覆核記錄並匯出成績表；附評分流程與子代理檢驗提示範本。 → [詳細說明](teaching/eeclass-grading-kit/README.zh-TW.md)
 - **考場座位安排工具** ([teaching/exam-seating-planner/](teaching/exam-seating-planner/)) - 照實際教室格局（方格教室或從 PowerPoint 平面圖讀取的不規則教室）安排考試座位，精確控制座位間隔、指定教室與學號相鄰隔開，並產生可直接投影的座位表投影片。 → [詳細說明](teaching/exam-seating-planner/README.zh-TW.md)
-- **學生成績自動登記與衝突比對工具** ([teaching/grade-auto-recorder/](teaching/grade-auto-recorder/)) - 專為助教設計的自動化成績登記工具，支援多欄表格貼上、後兩碼重複自動消解、一人多次提交防呆警報與美化 Excel 報表自動導出。 → [詳細說明](teaching/grade-auto-recorder/README.md)
+- **學生成績自動登記與衝突比對工具** ([teaching/grade-recorder/](teaching/grade-recorder/)) - 專為助教設計的自動化成績登記工具，支援多欄表格貼上、後兩碼重複自動消解、一人多次提交防呆警報與美化 Excel 報表自動導出。 → [詳細說明](teaching/grade-recorder/README.md)
 - **學生作業狀態統計工具** ([teaching/homework-submission-analyzer/](teaching/homework-submission-analyzer/)) - 專為 eeclass 作業包設計，能自動解析 PDF 證書、比對姓名並輸出 CSV 統計報表的 Node.js 腳本。 → [詳細說明](teaching/homework-submission-analyzer/README.zh-TW.md)
 - **教案產生器** ([teaching/lesson-plan-builder/](teaching/lesson-plan-builder/)) - 把教案內容寫在一份 YAML 檔，產生十個欄位、排版好的 Word 檔，並列出沒填的欄位和忘記改掉的提示文字。 → [詳細說明](teaching/lesson-plan-builder/README.zh-TW.md)
 - **學生照片分割工具** ([teaching/photo-splitter/](teaching/photo-splitter/)) - 使用人臉偵測技術與名單映射，從團體照中自動提取個人肖像。 → [詳細說明](teaching/photo-splitter/README.md)
@@ -178,7 +178,7 @@ tool-scripts/
 - **sqlmap 自動安裝工具 (Windows)** ([setup/sqlmap-installer/](setup/sqlmap-installer/)) - 原生 Windows 環境一鍵安裝 sqlmap，具備自動 UAC 提權、智慧 Python 3 偵測、Git/ZIP 雙模式下載、wrapper 產生與系統 `PATH` 註冊。 → [詳細說明](setup/sqlmap-installer/README.zh-TW.md)
 
 ### 🛡️ 資安分析
-- **A2: Agentic Android Analysis** ([security/a2-reproduction/](security/a2-reproduction/)) - Android 漏洞自動化發現與驗證系統，基於多代理人架構的復現專案。 → [詳細說明](security/a2-reproduction/README.md)
+- **A2: Agentic Android Analysis** ([security/a2-paper-reproduction/](security/a2-paper-reproduction/)) - Android 漏洞自動化發現與驗證系統，基於多代理人架構的復現專案。 → [詳細說明](security/a2-paper-reproduction/README.md)
 - **Android Intent 重定向 DAST 掃描與測試套件** ([security/android-intent-dast-suite/](security/android-intent-dast-suite/)) - 提供 Android Intent 重定向動態掃描器（DAST）、自動化漏洞利用與修復驗證腳本，以及配套的 Vulnerable/Attacker 測試 App 靶場。 → [詳細說明](security/android-intent-dast-suite/README.md)
 - **密碼安全檢查工具** ([security/password-security-checker/](security/password-security-checker/)) - 使用 HIBP API 檢查密碼是否在資料外洩事件中曝光，並提供破解時間估算。 → [詳細說明](security/password-security-checker/README.md)
 - **PDF 密碼破解與加密分析工具** ([security/pdf-password-cracker/](security/pdf-password-cracker/)) - 高效能 Python 工具，支援 Standard Security Handler (R2-R4, 40/128-bit RC4) 加密分析與多行程破解。 → [詳細說明](security/pdf-password-cracker/README.zh-TW.md)

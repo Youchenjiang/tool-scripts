@@ -1,4 +1,4 @@
-# 助教評分工具組
+# eeclass 助教評分工具組
 
 [Read English Version](README.md)
 
@@ -22,17 +22,17 @@ pip install -r requirements.txt
 
 ```powershell
 # 這包是哪份作業？
-python assignment_grading_kit.py organize <作業包> --identify
+python eeclass_grading_kit.py organize <作業包> --identify
 
 # 整理成評分分區
-python assignment_grading_kit.py organize <作業包> <評分分區> --tag A3
+python eeclass_grading_kit.py organize <作業包> <評分分區> --tag A3
 
 # 作業要求標楷體
-python assignment_grading_kit.py fonts <評分分區>/集中檔案 --font 標楷體
+python eeclass_grading_kit.py fonts <評分分區>/集中檔案 --font 標楷體
 
 # 存分析記錄、匯出成績
-python assignment_grading_kit.py records --subagents <子代理記錄資料夾> --out <評分分區>/個別分析記錄 --table <評分主表.xlsx>
-python assignment_grading_kit.py export --table <評分主表.xlsx> --roster <學員名單.xlsx> --out <成績.xlsx> --records <評分分區>/個別分析記錄
+python eeclass_grading_kit.py records --subagents <子代理記錄資料夾> --out <評分分區>/個別分析記錄 --table <評分主表.xlsx>
+python eeclass_grading_kit.py export --table <評分主表.xlsx> --roster <學員名單.xlsx> --out <成績.xlsx> --records <評分分區>/個別分析記錄
 ```
 
 評分主表的格式：第 1 列是標題，第一欄含學號、第二欄分數、第三欄評語。

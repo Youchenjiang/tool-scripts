@@ -1,4 +1,4 @@
-"""助教評分工具組：整理 eeclass 作業包、檢查 PDF 字型、存分析記錄、匯出成績。
+"""eeclass 助教評分工具組：整理 eeclass 作業包、檢查 PDF 字型、存分析記錄、匯出成績。
 
 子指令：
     organize  集中附件並抽出每位學生的文字（--identify 只看是哪份作業）
@@ -6,7 +6,7 @@
     records   從子代理執行記錄為每位學生存一份分析記錄
     export    依學員名單順序匯出最終成績 Excel
 
-每個子指令加 -h 看參數，例如：python assignment_grading_kit.py organize -h
+每個子指令加 -h 看參數，例如：python eeclass_grading_kit.py organize -h
 """
 import os
 import sys

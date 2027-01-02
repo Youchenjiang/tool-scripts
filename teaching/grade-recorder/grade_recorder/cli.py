@@ -409,7 +409,7 @@ def run_interactive_audit(audit_data: Dict, roster: Roster) -> Dict[str, str]:
 
 def main():
     parser = argparse.ArgumentParser(
-        description="學生成績自動化登記與衝突比對系統 (Grade Auto-Recorder)",
+        description="學生成績自動化登記與衝突比對系統 (Grade Recorder)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 範例使用方式：
@@ -509,7 +509,7 @@ def main():
         # 真人互動選單
         is_interactive = True
         print("=" * 60)
-        print("  學生成績自動化登記與衝突比對系統 (Grade Auto-Recorder)")
+        print("  學生成績自動化登記與衝突比對系統 (Grade Recorder)")
         print(f"  名冊路徑: {roster_path.name} (共 {len(roster)} 位學生)")
         print("=" * 60)
         print("\n請選擇操作方式：")

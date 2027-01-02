@@ -4,7 +4,7 @@
 工作表「分數分布」：各分數人數與平均（公式，Excel 開檔時自動重算）。
 
 用法：
-    python assignment_grading_kit.py export --table <主表.xlsx> --roster <學員名單.xlsx> \
+    python eeclass_grading_kit.py export --table <主表.xlsx> --roster <學員名單.xlsx> \
         --out <輸出.xlsx> [--records <個別分析記錄資料夾>] [--summary <判定摘要.md>]
 主表格式：第 1 列標題，第一欄含學號、第二欄分數、第三欄評語。
 學員名單格式：平台匯出的 xlsx，第 1 列標題、第 2 列欄名（姓名、帳號…），第 3 列起為學生。
