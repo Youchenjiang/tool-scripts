@@ -3,7 +3,7 @@
 CLI 啟動入口
 執行方式：
     python run.py
-    python run.py --config config.yaml --weeks 18
+    python run.py --config <設定檔路徑> --end-week 16
 """
 
 import argparse
@@ -48,6 +48,7 @@ def main():
 
     if not os.path.exists(config_file):
         print(f"[Error] 找不到設定檔 {config_file}")
+        print("請複製 config.example.yaml 填寫，再以 --config 指定位置")
         sys.exit(1)
 
     with open(config_file, "r", encoding="utf-8") as f:

@@ -1,0 +1,100 @@
+# 設定檔範本：複製成 config.yaml 或放到私有倉庫，再填入實際內容。
+# 真實紀錄含姓名與課堂情形，不要 commit 到這個公開倉庫。
+# 執行：python run.py --config <設定檔路徑>
+
+# 課程與 TA 基本設定
+course:
+  semester_title: "○○○學年度第○學期AI融入課程教學紀錄表"
+  course_name: "○○○○"
+  teacher_name: "○○○"
+  ta_name: "○○○"
+  start_date: "2026-01-05"   # 起始週的上課日
+  start_time: "14:00"        # 未填每週時間時使用
+  end_time: "16:50"
+  official_start_time: "14:00"  # 表定時間，助教請假週填此時間
+  official_end_time: "16:50"
+  duration_minutes: 170
+  total_semester_weeks: 16
+
+# 檔案路徑設定
+paths:
+  template_file: "templates/course_record_template.xlsx"
+  output_file: "output/AI輔助教學TA補助計畫課程紀錄表-全學期.xlsx"
+
+# 儲存格座標映射 (Cell Mapping)
+cell_mapping:
+  semester_title: "A1"     # 表格大標題
+  course_name: "B2"        # 課程名稱
+  teacher_name: "H2"       # 授課教師姓名
+  ta_name: "K2"            # 觀課助理姓名
+  date: "B3"               # 觀課日期
+  start_time: "H3"         # 觀課開始時間
+  end_time: "I3"           # 觀課結束時間
+  duration: "K3"           # 課程長度(分鐘)
+  attended_yes: "G4"       # 出席狀態：是
+  attended_no: "G5"        # 出席狀態：否
+  # AI教學內容列起始 (Row 9)；Row 10~13 多餘列已被精簡刪除
+  content_row: 9
+  # 精準拆欄：對齊第 8 列之各表頭
+  col_objective: "A"       # 教學目標
+  col_platform: "B"        # 運用平台
+  col_pre_name: "C"        # 課前：教學活動名稱
+  col_pre_content: "D"     # 課前：教學設計與活動內容
+  col_pre_eval: "E"        # 課前：評量策略
+  col_in_name: "F"         # 課中：教學活動名稱
+  col_in_content: "G"      # 課中：教學設計與活動內容
+  col_in_eval: "H"         # 課中：評量策略
+  col_post_name: "I"       # 課後：教學活動名稱
+  col_post_content: "J"    # 課後：教學設計與活動內容
+  col_post_eval: "K"       # 課後：評量策略
+  reflection: "F10"        # 刪除多餘列後，整體觀察與省思緊接在 Row 10
+
+# 未填寫的週次一律留空，不自動補內容，避免產生沒發生過的紀錄
+default_record:
+  platform: ""
+  objective: ""
+  pre_class: {name: "", content: "", eval: ""}
+  in_class: {name: "", content: "", eval: ""}
+  post_class: {name: "", content: "", eval: ""}
+  reflection: ""
+
+# 每週紀錄（以下三種情形各一例）
+weeks:
+  5:  # 一般上課週
+    date: "2026-01-05"
+    start_time: "14:00"   # 填實際觀課時間
+    end_time: "16:50"
+    objective: "（本週教學目標）"
+    platform: "（使用的 AI 工具）"
+    pre_class:
+      name: "（活動名稱）"
+      content: "（課前做了什麼）"
+      eval: "【證據】（蒐集到什麼）\n【判準】（怎樣算達成）"
+    in_class:
+      name: "（活動名稱）"
+      content: "【學生端】（學生做什麼）\n【AI 使用】（AI 用在哪裡）\n【教師端】（老師與助教做什麼）"
+      eval: "【證據】\n【判準】"
+    post_class:
+      name: "（活動名稱）"
+      content: "（作業內容）"
+      eval: "【證據】\n【判準】"
+    reflection: "1. 使用方式與過程：\n實際案例：（誰輸入什麼、AI 回什麼、怎麼查證、最後採用或修改）\n2. 學生反應與狀況：\n3. 困難與問題：\n4. 效益與特色："
+
+  6:  # 停課週：時間與長度留空
+    date: "2026-01-12"
+    is_holiday: true
+    holiday_reason: "（停課原因）"
+
+  7:  # 課程照常，但助教未到：填表定時間，課中與課後填 unknown_text
+    date: "2026-01-19"
+    is_holiday: true
+    ta_absent: true
+    holiday_reason: "（未到原因）"
+    unknown_text: "未知（助教未到課）"
+    objective: "（本週教學目標）"
+    platform: "未觀察（助教未到課）"
+    pre_class:
+      name: "（公告的教材）"
+      content: "（教材內容）"
+      eval: "【證據】"
+    reflection: "1. 已知部分：\n2. 未知部分：\n3. 事後了解："

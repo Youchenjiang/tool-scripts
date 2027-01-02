@@ -51,11 +51,11 @@ class TACourseRecorder:
         self.map = self.config.get("cell_mapping", {})
 
         course_cfg = self.config["course"]
-        self.course_name = course_cfg.get("course_name", "電腦網路安全")
-        self.teacher_name = course_cfg.get("teacher_name", "陳奕明")
-        self.ta_name = course_cfg.get("ta_name", "蔣侑宸")
+        self.course_name = course_cfg.get("course_name", "")
+        self.teacher_name = course_cfg.get("teacher_name", "")
+        self.ta_name = course_cfg.get("ta_name", "")
         self.semester_title = course_cfg.get(
-            "semester_title", "115學年度第一學期AI融入課程教學紀錄表"
+            "semester_title", "AI融入課程教學紀錄表"
         )
 
         start_date_str = course_cfg.get("start_date", "2026-10-09")

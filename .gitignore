@@ -41,3 +41,4 @@ __pycache__/
 # TA Course record generated outputs
 *課程紀錄表-全學期.xlsx
 **/ta-course-recorder/output/
+**/ta-course-recorder/config.yaml
