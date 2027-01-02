@@ -57,7 +57,7 @@ jobs:
             echo "pr_preflight.py not present in base/tools; skipping PR body contract check."
           fi
       - name: Validate PR Title, Commits & Metadata
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             const allowedTypes = [
