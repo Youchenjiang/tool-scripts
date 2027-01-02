@@ -104,7 +104,7 @@ tool-scripts/
 │   ├── eeclass-grading-kit/        # eeclass package organiser, font check & grading records
 │   ├── exam-seating-planner/       # Exam seat arrangement & projection seating chart generator
 │   ├── grade-recorder/             # Student grading, suffix conflict resolver & Excel exporter
-│   ├── homework-submission-analyzer/# Homework submission analysis utility
+│   ├── eeclass-certificate-checker/ # eeclass certificate & CTF report checker
 │   ├── lesson-plan-builder/        # Lesson plan (.docx) from a YAML content file
 │   └── photo-splitter/             # Student photo extraction/splitting tool
 ├── setup/                      # Installers and system care
@@ -169,7 +169,7 @@ Practical script tools categorized by function:
 - **eeclass Grading Kit** ([teaching/eeclass-grading-kit/](teaching/eeclass-grading-kit/)) - Organises eeclass assignment packages (collected attachments and per-student extracted text), checks PDF fonts, saves per-student subagent review records and exports the final grade sheet; includes the grading workflow and a subagent review prompt. → [Details](teaching/eeclass-grading-kit/README.md)
 - **Exam Seating Planner** ([teaching/exam-seating-planner/](teaching/exam-seating-planner/)) - Arranges exam seats in real room layouts (grid rooms or irregular rooms read from a PowerPoint drawing), with exact seat spacing, required rooms and consecutive-ID separation, then generates projection-ready seating chart slides. → [Details](teaching/exam-seating-planner/README.md)
 - **Student Grade Recorder** ([teaching/grade-recorder/](teaching/grade-recorder/)) - Automated student grading assistant supporting multi-column paste, smart last-two-digit conflict resolution, over-quota sanity check, and styled Excel report generation. → [Details](teaching/grade-recorder/README.md)
-- **Homework Submission Analyzer** ([teaching/homework-submission-analyzer/](teaching/homework-submission-analyzer/)) - A Node.js utility for eeclass assignments that automatically parses PDF certificates, matches names, and generates a CSV report. → [Details](teaching/homework-submission-analyzer/README.md)
+- **eeclass Certificate Checker** ([teaching/eeclass-certificate-checker/](teaching/eeclass-certificate-checker/)) - A Node.js utility for eeclass assignments that automatically parses PDF certificates, matches names, and generates a CSV report. → [Details](teaching/eeclass-certificate-checker/README.md)
 - **Lesson Plan Builder** ([teaching/lesson-plan-builder/](teaching/lesson-plan-builder/)) - Builds a formatted ten-field lesson plan in Word from one YAML content file, and lists empty fields and leftover placeholders. → [Details](teaching/lesson-plan-builder/README.md)
 - **Photo Splitter** ([teaching/photo-splitter/](teaching/photo-splitter/)) - Extract individual student portraits from group photos using face detection and roster mapping. → [Details](teaching/photo-splitter/README.md)
 

@@ -1,4 +1,4 @@
-# 🎓 Homework Submission Analyzer
+# 🎓 eeclass Certificate Checker
 
 A Node.js tool designed to accelerate the statistics and review of student homework submissions and certificates downloaded from eeclass.
 
